@@ -44,8 +44,10 @@ public class HighRiskApprovalController {
         String reason = text(body, "reason");
         Map<String, Object> metadata = body != null && body.get("metadata") instanceof Map<?, ?> map
             ? castMap(map) : null;
-        return Result.ok(service.request(actionType, targetType, targetId, amount, currency, reason, metadata),
-            TraceContext.getOrCreate());
+        Integer expiresInSeconds = body != null && body.get("expiresInSeconds") instanceof Number n
+            ? n.intValue() : null;
+        return Result.ok(service.request(actionType, targetType, targetId, amount, currency, reason, metadata,
+            expiresInSeconds), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:approval:handle")
@@ -70,6 +72,12 @@ public class HighRiskApprovalController {
     public Result<Map<String, Object>> breakGlass(@RequestBody(required = false) Map<String, Object> body) {
         return Result.ok(service.breakGlass(text(body, "actionType"), text(body, "targetType"),
             text(body, "targetId"), text(body, "reason")), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:approval:view|sc:approval:handle")
+    @GetMapping("/anomalies")
+    public Result<Map<String, Object>> anomalies() {
+        return Result.ok(service.anomalies(), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:approval:handle")

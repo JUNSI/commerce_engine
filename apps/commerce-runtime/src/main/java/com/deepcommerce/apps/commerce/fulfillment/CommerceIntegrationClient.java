@@ -101,6 +101,23 @@ public class CommerceIntegrationClient {
             body, idempotencyKey, scope);
     }
 
+    public Map<String, Object> omsInventorySync(TransactionScope scope, Map<String, Object> body,
+                                                String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/oms/inventory/sync", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> omsInventoryAvailability(TransactionScope scope, String sku, String nodeCode) {
+        String path = "/api/v1/integrations/oms/inventory/availability?sku=" + encode(sku);
+        if (nodeCode != null && !nodeCode.isBlank()) path += "&nodeCode=" + encode(nodeCode);
+        return call("GET", path, null, null, scope);
+    }
+
+    public Map<String, Object> omsInventoryFeed(TransactionScope scope, String since) {
+        String path = "/api/v1/integrations/oms/inventory/feed";
+        if (since != null && !since.isBlank()) path += "?since=" + encode(since);
+        return call("GET", path, null, null, scope);
+    }
+
     public Map<String, Object> omsInventoryReserve(TransactionScope scope, Map<String, Object> body,
                                                    String idempotencyKey) {
         return call("POST", "/api/v1/integrations/oms/inventory/reserve", body, idempotencyKey, scope);

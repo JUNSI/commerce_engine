@@ -42,6 +42,7 @@ interface MenuItem {
 
 function maisonGovernanceChildren(): MenuChild[] {
   return [
+    { to: '/sc/exceptions', labelKey: 'menu.exceptionCenter', permissions: ['ic:dlq:view', 'ic:rec:view', 'ic:adapter:view', 'dc:dashboard:view'] },
     { to: '/sc/approvals', labelKey: 'menu.approvalMgmt', permission: 'sc:approval:view' },
     { to: '/sc/audit', labelKey: 'menu.auditLogs', permission: 'sc:audit:view' },
     { to: '/sc/configmgmt', labelKey: 'menu.configMgmt', permission: 'sc:config:view' },
@@ -51,6 +52,7 @@ function maisonGovernanceChildren(): MenuChild[] {
 
 function groupGovernanceChildren(): MenuChild[] {
   return [
+    { to: '/sc/exceptions', labelKey: 'menu.exceptionCenter', permissions: ['ic:dlq:view', 'ic:rec:view', 'ic:adapter:view', 'dc:dashboard:view'] },
     { to: '/sc/services', labelKey: 'menu.serviceRegistry', permission: 'sc:config:view' },
     { to: '/sc/saga-management', labelKey: 'menu.sagaManagement', permission: 'sc:saga:view' },
     { to: '/sc/configmgmt', labelKey: 'menu.configMgmt', permission: 'sc:config:view' },

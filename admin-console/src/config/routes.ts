@@ -47,6 +47,7 @@ export const ROUTE_META: RouteMeta[] = [
   { path: '/sc/audit', titleKey: 'menu.auditLogs', breadcrumbKey: 'menu.auditLogs', permissions: ['sc:audit:view'], workspaceTypes: ['group', 'maison'] },
   { path: '/sc/approvals', titleKey: 'menu.approvalMgmt', breadcrumbKey: 'menu.approvalMgmt', permissions: ['sc:approval:view'], workspaceTypes: ['group', 'maison'] },
   { path: '/sc/permissions', titleKey: 'menu.permissionMgmt', breadcrumbKey: 'menu.permissionMgmt', permissions: ['sc:role:view'], workspaceTypes: ['group'] },
+  { path: '/sc/exceptions', titleKey: 'menu.exceptionCenter', breadcrumbKey: 'menu.administration', permissions: ['ic:dlq:view', 'ic:rec:view', 'ic:adapter:view', 'dc:dashboard:view'], workspaceTypes: ['group', 'maison'] },
   { path: '/sc/saga-management', titleKey: 'menu.sagaManagement', breadcrumbKey: 'menu.sagaManagement', permissions: ['sc:saga:view'], workspaceTypes: ['group'] },
   { path: '/sc/saga-designer', titleKey: 'menu.sagaManagement', breadcrumbKey: 'menu.sagaManagement', permissions: ['sc:saga:edit'], workspaceTypes: ['group'] },
   { path: '/dc/infra', titleKey: 'menu.infrastructure', breadcrumbKey: 'menu.infrastructure', permissions: ['dc:infra:view'], workspaceTypes: ['group'] },

@@ -63,6 +63,19 @@ public class SpokeOperationsController {
         return execute(() -> operationsService.omsInventorySync(body, idempotencyKey));
     }
 
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/oms/inventory/availability")
+    public ResponseEntity<?> omsInventoryAvailability(@RequestParam("sku") String sku,
+                                                      @RequestParam(required = false) String nodeCode) {
+        return execute(() -> operationsService.omsInventoryAvailability(sku, nodeCode));
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/oms/inventory/feed")
+    public ResponseEntity<?> omsInventoryFeed(@RequestParam(required = false) String since) {
+        return execute(() -> operationsService.omsInventoryFeed(since));
+    }
+
     @RequirePermission("ic:adapter:operate")
     @PostMapping("/oms/inventory/reserve")
     public ResponseEntity<?> omsInventoryReserve(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,

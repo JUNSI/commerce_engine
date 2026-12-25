@@ -200,6 +200,102 @@ public class StaffSyncService {
         }
     }
 
+    /** C-04 periodic SCIM reconciliation against an authoritative user/role export. */
+    @Transactional
+    public Map<String, Object> reconcile(Map<String, Object> body) {
+        requireEnabled();
+        boolean apply = body == null || !(body.get("apply") instanceof Boolean b) || b;
+        Object rawUsers = body == null ? null : body.get("users");
+        if (!(rawUsers instanceof List<?> incoming)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "users array is required for SCIM reconciliation");
+        }
+        Map<String, Map<String, Object>> authoritative = new LinkedHashMap<>();
+        List<Map<String, Object>> rejected = new ArrayList<>();
+        for (Object raw : incoming) {
+            if (!(raw instanceof Map<?, ?> map)) continue;
+            Map<String, Object> user = castMap(map);
+            String externalId = scimExternalId(user);
+            String username = text(user.get("username"), text(user.get("userName"), null));
+            if (externalId == null || username == null) {
+                rejected.add(Map.of("externalId", externalId == null ? "" : externalId,
+                    "reason", "externalId and username are required"));
+                continue;
+            }
+            try {
+                normalizeRoles(extractRoles(user.get("roles")));
+            } catch (DcException e) {
+                rejected.add(Map.of("externalId", externalId, "reason", e.getMessage()));
+                continue;
+            }
+            authoritative.put(externalId, user);
+        }
+        int created = 0, updated = 0, deactivated = 0, repaired = 0;
+        List<Map<String, Object>> details = new ArrayList<>();
+        for (Map.Entry<String, Map<String, Object>> entry : authoritative.entrySet()) {
+            String externalId = entry.getKey();
+            Map<String, Object> user = entry.getValue();
+            String username = text(user.get("username"), text(user.get("userName"), null));
+            List<String> roles = normalizeRoles(extractRoles(user.get("roles")));
+            Object activeRaw = user.get("active");
+            boolean active = activeRaw instanceof Boolean b ? b : parseBoolean(activeRaw);
+            var existing = staffIdentityRepository.findByExternalId(externalId);
+            List<String> existingRoles = staffRoleMappingRepository.findByExternalId(externalId).stream()
+                .map(StaffRoleMapping::getRoleKey).sorted().toList();
+            boolean drifted = existing.isEmpty()
+                || !username.equals(existing.get().getUsername())
+                || !Boolean.valueOf(active).equals(existing.get().getActive())
+                || !existingRoles.equals(roles.stream().sorted().toList());
+            if (!drifted) continue;
+            repaired++;
+            if (!apply) {
+                details.add(Map.of("externalId", externalId, "planned", true, "active", active, "roles", roles));
+                continue;
+            }
+            StaffSyncRequest request = new StaffSyncRequest();
+            request.setExternalId(externalId);
+            request.setUsername(username);
+            request.setActive(active);
+            request.setRoles(roles);
+            request.setReason("SCIM reconciliation");
+            Map<String, Object> result = sync(request, "SCIM_RECONCILE");
+            if ("CREATED".equals(result.get("outcome"))) created++; else updated++;
+            details.add(Map.of("externalId", externalId, "outcome", result.get("outcome"),
+                "active", active, "roles", roles));
+        }
+        // Missing from authoritative export -> deactivate locally (revocation push if enabled).
+        for (StaffIdentity local : staffIdentityRepository.findAll()) {
+            if (authoritative.containsKey(local.getExternalId())) continue;
+            if (!Boolean.TRUE.equals(local.getActive())) continue;
+            repaired++;
+            if (!apply) {
+                details.add(Map.of("externalId", local.getExternalId(), "planned", true, "deactivate", true));
+                continue;
+            }
+            StaffSyncRequest request = new StaffSyncRequest();
+            request.setExternalId(local.getExternalId());
+            request.setUsername(local.getUsername());
+            request.setActive(false);
+            request.setRoles(List.of());
+            request.setReason("Missing from authoritative MyAccess export");
+            sync(request, "SCIM_RECONCILE");
+            deactivated++;
+            details.add(Map.of("externalId", local.getExternalId(), "outcome", "DEACTIVATED"));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("applied", apply);
+        out.put("authoritativeUsers", authoritative.size());
+        out.put("repaired", repaired);
+        out.put("created", created);
+        out.put("updated", updated);
+        out.put("deactivated", deactivated);
+        out.put("rejected", rejected);
+        out.put("details", details);
+        out.put("reconciledAt", LocalDateTime.now());
+        audit("SCIM", "RECONCILE", "SUCCESS",
+            "apply=" + apply + ";repaired=" + repaired + ";rejected=" + rejected.size());
+        return out;
+    }
+
     public Map<String, Object> status() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("enabled", enabled);

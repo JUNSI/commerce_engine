@@ -9,4 +9,8 @@ public interface NotificationRecordRepository extends JpaRepository<Notification
     Page<NotificationRecord> findByTenantId(String tenantId, Pageable pageable);
 
     Page<NotificationRecord> findAllBy(Pageable pageable);
+
+    java.util.List<NotificationRecord> findByTenantIdAndStatusOrderByCreatedAtDesc(String tenantId, String status);
+
+    long countByTenantIdAndStatus(String tenantId, String status);
 }

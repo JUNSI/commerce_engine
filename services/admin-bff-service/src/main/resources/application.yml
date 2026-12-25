@@ -34,6 +34,10 @@ spring:
       port: 6382
 
 
+grpc:
+  server:
+    port: ${CE_ADMIN_GRPC_PORT:9090}
+
 service:
   registry:
     path: ${SERVICE_REGISTRY_PATH:contracts/dependencies.yaml}
@@ -100,6 +104,17 @@ ce:
       pull-enabled: ${CE_ADMIN_INTEGRATION_AUDIT_PULL_ENABLED:true}
       timeout-ms: ${CE_ADMIN_INTEGRATION_AUDIT_TIMEOUT_MS:800}
     auth:
+      oidc:
+        enabled: ${CE_ADMIN_OIDC_ENABLED:false}
+        authorization-endpoint: ${CE_ADMIN_OIDC_AUTHORIZATION_ENDPOINT:}
+        token-endpoint: ${CE_ADMIN_OIDC_TOKEN_ENDPOINT:}
+        userinfo-endpoint: ${CE_ADMIN_OIDC_USERINFO_ENDPOINT:}
+        client-id: ${CE_ADMIN_OIDC_CLIENT_ID:}
+        client-secret-ref: ${CE_ADMIN_OIDC_CLIENT_SECRET_REF:}
+        redirect-uri: ${CE_ADMIN_OIDC_REDIRECT_URI:}
+        timeout-ms: ${CE_ADMIN_OIDC_TIMEOUT_MS:2500}
+        state-ttl-seconds: ${CE_ADMIN_OIDC_STATE_TTL_SECONDS:300}
+        refresh-ttl-seconds: ${CE_ADMIN_OIDC_REFRESH_TTL_SECONDS:28800}
       mode: ${CE_ADMIN_AUTH_MODE:jwt}
       trusted-headers: ${CE_ADMIN_TRUSTED_HEADERS:false}
       jwks-url: ${KEYCLOAK_JWKS_URL:}
@@ -126,7 +141,15 @@ ce:
         timeout-ms: ${CE_KUBERNETES_TIMEOUT_MS:1500}
         cache-ttl-ms: ${CE_KUBERNETES_CACHE_TTL_MS:15000}
 
+    audit:
+      export-alert-threshold: ${CE_ADMIN_AUDIT_EXPORT_ALERT_THRESHOLD:100}
+    risk-review:
+      sla-hours: ${CE_ADMIN_RISK_REVIEW_SLA_HOURS:24}
+    dlq:
+      replay-url: ${CE_ADMIN_DLQ_REPLAY_URL:}
+      replay-timeout-ms: ${CE_ADMIN_DLQ_REPLAY_TIMEOUT_MS:2000}
     high-risk-approval:
+      enforcement-enabled: ${CE_HIGH_RISK_APPROVAL_ENFORCEMENT_ENABLED:false}
       break-glass-enabled: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_ENABLED:false}
       break-glass-minutes: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_MINUTES:15}
       expiry-hours: ${CE_ADMIN_HIGH_RISK_EXPIRY_HOURS:24}

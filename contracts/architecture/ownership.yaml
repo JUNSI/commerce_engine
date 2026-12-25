@@ -1,0 +1,190 @@
+version: 1
+description: >-
+  D-01 single-writer aggregate ownership and runtime data boundary manifest.
+  Each aggregate/capability has exactly one owning runtime; cross-runtime reads
+  must go through governed runtime APIs or events, never direct database access.
+runtimes:
+  commerce-runtime:
+    ownerPackage: com.deepcommerce.apps.commerce
+    database: commerce_db
+    migrationLocation: db/ce-application/commerce
+    responsibilities:
+      - orders
+      - carts
+      - quotes
+      - fulfillment-orchestration
+      - inventory-reservation-projection
+      - rma
+      - marketplace-order-readonly-projection
+      - customization
+      - dct-ingress
+  payment-runtime:
+    ownerPackage: com.deepcommerce.apps.payment
+    embeddedPackages: [com.deepcommerce.payment]
+    database: payment_db
+    migrationLocation: db/ce-application/payment
+    responsibilities:
+      - payment-intents
+      - payment-attempts
+      - refunds
+      - payment-reconciliation
+      - psp-routing
+  integration-runtime:
+    ownerPackage: com.deepcommerce.apps.integration
+    database: integration_db
+    migrationLocation: db/ce-application/integration
+    responsibilities:
+      - oms-adapter-governance
+      - spoke-transport
+      - master-data-projections
+      - external-sync-checkpoints
+      - callback-receipts
+      - adapter-mapping-versions
+      - fapiao-lifecycle
+      - carrier-callbacks
+      - crm-projection
+      - marketplace-mirror
+  management-runtime:
+    ownerPackage: com.deepcommerce.apps.management
+    database: management_db
+    migrationLocation: db/ce-application/management
+    responsibilities:
+      - policy-releases
+      - config-governance
+      - dynamic-feature-flags
+      - notification
+      - consent-ledger
+      - customer-ciam
+      - social-account-binding
+      - staff-scim-sync
+      - channel-partner-device-identity
+  admin-bff:
+    ownerPackage: com.deepcommerce.adminbff
+    database: admin_bff_db
+    migrationLocation: db/migration
+    responsibilities:
+      - admin-console-aggregation
+      - high-risk-approvals
+      - identity-revocations
+      - reconciliation-work-items
+      - exception-workbench
+      - privacy-lifecycle
+      - pdp-delegation-access-review
+aggregates:
+  - name: order
+    owner: commerce-runtime
+    singleWriter: true
+  - name: cart
+    owner: commerce-runtime
+    singleWriter: true
+  - name: quote
+    owner: commerce-runtime
+    singleWriter: true
+  - name: fulfillment-process
+    owner: commerce-runtime
+    singleWriter: true
+  - name: inventory-reservation-projection
+    owner: commerce-runtime
+    singleWriter: true
+    authority: OMS
+  - name: rma
+    owner: commerce-runtime
+    singleWriter: true
+  - name: customization-request
+    owner: commerce-runtime
+    singleWriter: true
+  - name: payment-intent
+    owner: payment-runtime
+    singleWriter: true
+  - name: refund
+    owner: payment-runtime
+    singleWriter: true
+  - name: payment-reconciliation-record
+    owner: payment-runtime
+    singleWriter: true
+  - name: external-spoke-call
+    owner: integration-runtime
+    singleWriter: true
+  - name: adapter-mapping-version
+    owner: integration-runtime
+    singleWriter: true
+  - name: fapiao-request
+    owner: integration-runtime
+    singleWriter: true
+    authority: FAPIAO_PROVIDER
+  - name: carrier-tracking-event
+    owner: integration-runtime
+    singleWriter: true
+  - name: crm-customer-projection
+    owner: integration-runtime
+    singleWriter: true
+    authority: CRM
+  - name: marketplace-mirror-record
+    owner: integration-runtime
+    singleWriter: true
+    authority: MARKETPLACE2
+  - name: policy-release
+    owner: management-runtime
+    singleWriter: true
+  - name: feature-flag-override
+    owner: management-runtime
+    singleWriter: true
+  - name: notification-record
+    owner: management-runtime
+    singleWriter: true
+  - name: consent-record
+    owner: management-runtime
+    singleWriter: true
+  - name: customer-session-otp
+    owner: management-runtime
+    singleWriter: true
+  - name: social-account-binding
+    owner: management-runtime
+    singleWriter: true
+  - name: staff-identity
+    owner: management-runtime
+    singleWriter: true
+    authority: MYACCESS
+  - name: channel-client-device-partner
+    owner: management-runtime
+    singleWriter: true
+  - name: high-risk-approval
+    owner: admin-bff
+    singleWriter: true
+  - name: reconciliation-work-item
+    owner: admin-bff
+    singleWriter: true
+  - name: privacy-lifecycle
+    owner: admin-bff
+    singleWriter: true
+  - name: exception-workbench-action
+    owner: admin-bff
+    singleWriter: true
+
+prohibited_cross_runtime:
+  - description: Runtime modules must not import another runtime's application package.
+    packages:
+      - com.deepcommerce.apps.commerce
+      - com.deepcommerce.payment
+      - com.deepcommerce.apps.integration
+      - com.deepcommerce.apps.management
+
+legacyLifecycle:
+  archivedServices:
+    - order-service
+    - payment-service
+    - inventory-service
+    - cart-service
+    - catalog-service
+    - customer-service
+    - campaign-service
+    - store-service
+    - care-service
+    - delivery-service
+    - address-service
+    - subscription-service
+    - retail-document-service
+    - import-export-service
+    - scheduler-service
+    - auth-forwarder-service
+  rule: retired/embedded services must not be re-enabled as independent write owners; see contracts/dependencies.yaml

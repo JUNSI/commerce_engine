@@ -18,6 +18,7 @@ import TracePage from './pages/trace/TracePage'
 import TradeManagementPage from './pages/commerce/TradeManagementPage'
 import SCPage from './pages/sc'
 import PlatformReadinessPage from './pages/sc/PlatformReadinessPage'
+import ExceptionCenterPage from './pages/sc/ExceptionCenterPage'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
@@ -270,6 +271,7 @@ function AppLayout() {
         <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaManagementPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:saga:edit"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaDesignerPage /></ModuleGate></WorkspaceGuard>} />
+        <Route path="/sc/exceptions" element={<WorkspaceGuard allow="any" permissions={['ic:dlq:view', 'ic:rec:view', 'ic:adapter:view', 'dc:dashboard:view']}><ExceptionCenterPage /></WorkspaceGuard>} />
         <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><ModuleGate module="approvals" titleKey="menu.approvalMgmt" breadcrumbKey="menu.administration"><SCPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/audit" element={<WorkspaceGuard allow="any" permission="sc:audit:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/permissions" element={<WorkspaceGuard allow="group" permission="sc:role:view"><SCPage /></WorkspaceGuard>} />

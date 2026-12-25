@@ -6,6 +6,8 @@ import com.deepcommerce.platform.ownership.TransactionScope;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -36,12 +38,16 @@ public class InventoryReservationService {
     private final InventoryReservationRepository repository;
     private final ExternalActionLedgerService ledgerService;
     private final CommerceIntegrationClient integrationClient;
+    private final Environment environment;
 
     @Value("${ce.inventory.reservation.enabled:false}")
     private boolean reservationEnabled;
 
     @Value("${ce.inventory.reservation.ttl-minutes:20}")
     private long ttlMinutes;
+
+    @Value("${ce.inventory.reservation.expiry-sweep-enabled:false}")
+    private boolean expirySweepEnabled;
 
     public boolean isEnabled() {
         return reservationEnabled;
@@ -57,6 +63,12 @@ public class InventoryReservationService {
     public List<InventoryReservation> reserveOrder(TransactionScope scope, String orderNo,
                                                     List<ReservationItem> items, String storeCode,
                                                     String channel) {
+        return reserveOrder(scope, orderNo, items, storeCode, channel, null);
+    }
+
+    public List<InventoryReservation> reserveOrder(TransactionScope scope, String orderNo,
+                                                    List<ReservationItem> items, String storeCode,
+                                                    String channel, Integer expiresInSeconds) {
         requireEnabled();
         requireScope(scope);
         if (orderNo == null || orderNo.isBlank()) {
@@ -109,7 +121,11 @@ public class InventoryReservationService {
                 row.setChannel(channel);
                 row.setStatus("PENDING");
                 row.setIdempotencyKey(idempotencyKey);
-                row.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(ttlMinutes, 1)));
+                if (expiresInSeconds != null) {
+                    row.setExpiresAt(LocalDateTime.now().plusSeconds(Math.max(expiresInSeconds, 0)));
+                } else {
+                    row.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(ttlMinutes, 1)));
+                }
                 row = repository.save(row);
             }
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -139,6 +155,56 @@ public class InventoryReservationService {
             }
         }
         return result;
+    }
+
+    public Map<String, Object> adjust(TransactionScope scope, Map<String, Object> body) {
+        requireEnabled();
+        requireScope(scope);
+        if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required for inventory adjustment");
+        }
+        String sku = String.valueOf(body.get("sku")).trim();
+        Object qtyRaw = body.get("quantity");
+        if (!(qtyRaw instanceof Number n) || n.intValue() == 0) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "non-zero numeric quantity is required for adjustment");
+        }
+        int quantity = n(qtyRaw).intValue();
+        String nodeCode = body.get("nodeCode") == null ? "DEFAULT" : String.valueOf(body.get("nodeCode")).trim();
+        String reason = body.get("reason") == null ? "MANUAL_ADJUSTMENT" : String.valueOf(body.get("reason")).trim();
+        String targetId = body.get("targetId") == null ? sku : String.valueOf(body.get("targetId")).trim();
+        com.deepcommerce.common.web.security.HighRiskApprovalClient.requireApproved(
+            environment, "INVENTORY_ADJUST", "INVENTORY", targetId, null);
+        String key = "inventory-adjust:" + sku + ":" + quantity + ":" + nodeCode + ":"
+            + (body.get("idempotencyKey") == null ? UUID.randomUUID().toString().substring(0, 8)
+                : String.valueOf(body.get("idempotencyKey")));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sku", sku);
+        payload.put("quantity", Math.abs(quantity));
+        payload.put("delta", quantity);
+        payload.put("nodeCode", nodeCode);
+        payload.put("reason", reason);
+        payload.put("adjustment", true);
+        if (scope.getMaisonId() != null) payload.put("maisonId", scope.getMaisonId());
+        payload.put("tenantId", scope.getTenantId());
+        Map<String, Object> response = ledgerService.execute(scope, null,
+            body.get("orderNo") == null ? "ADJUST-" + sku : String.valueOf(body.get("orderNo")),
+            "INVENTORY_ADJUST", key, null,
+            () -> integrationClient.omsInventorySync(scope, payload, key));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sku", sku);
+        out.put("delta", quantity);
+        out.put("nodeCode", nodeCode);
+        out.put("reason", reason);
+        out.put("status", response.getOrDefault("status", "SYNCED"));
+        out.put("simulated", response.getOrDefault("simulated", false));
+        out.put("source", response.getOrDefault("source", "SPOKE_HTTP:oms"));
+        out.put("omsResponse", response);
+        out.put("idempotencyKey", key);
+        return out;
+    }
+
+    private static Number n(Object raw) {
+        return raw instanceof Number number ? number : null;
     }
 
     public List<InventoryReservation> releaseOrder(TransactionScope scope, String orderNo, String reason) {
@@ -272,6 +338,22 @@ public class InventoryReservationService {
             repository.save(row);
             if (e instanceof DcException dc) throw dc;
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "Inventory release failed");
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${ce.inventory.reservation.expiry-sweep-ms:60000}",
+        initialDelayString = "${ce.inventory.reservation.expiry-sweep-initial-delay-ms:60000}")
+    public void scheduledExpireDue() {
+        if (!reservationEnabled || !expirySweepEnabled) return;
+        try {
+            int expired = expireDue();
+            if (expired > 0) {
+                org.slf4j.LoggerFactory.getLogger(InventoryReservationService.class)
+                    .info("Inventory reservation expiry sweep released {} reservation(s)", expired);
+            }
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(InventoryReservationService.class)
+                .warn("Inventory reservation expiry sweep failed: {}", e.getMessage());
         }
     }
 

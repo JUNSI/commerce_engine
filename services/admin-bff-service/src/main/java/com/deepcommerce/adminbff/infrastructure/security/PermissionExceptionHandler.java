@@ -19,7 +19,7 @@ public class PermissionExceptionHandler {
             case NOT_FOUND, ORDER_NOT_FOUND, PAYMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE, ORDER_IDEMPOTENT -> HttpStatus.CONFLICT;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-            case DOWNSTREAM_ERROR -> HttpStatus.SERVICE_UNAVAILABLE;
+            case DOWNSTREAM_ERROR, DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.FORBIDDEN;
         };
         if (status == HttpStatus.FORBIDDEN && e.getMessage() != null

@@ -43,6 +43,34 @@ public class IntegrationSyncController {
         }
     }
 
+    @RequirePermission("ic:adapter:config")
+    @PostMapping("/{key}/checkpoint/reset")
+    public ResponseEntity<?> resetCheckpoint(@PathVariable String key) {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                syncService.resetCheckpoint(TransactionScopeContext.require(), key), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return error(e);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/conflicts")
+    public ResponseEntity<?> conflicts() {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                Map.of("data", syncService.conflicts(TransactionScopeContext.require())), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return error(e);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+        }
+    }
+
     @RequirePermission("ic:adapter:view")
     @GetMapping("/status")
     public ResponseEntity<?> status() {

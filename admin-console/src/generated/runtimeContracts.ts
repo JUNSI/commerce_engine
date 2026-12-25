@@ -137,6 +137,20 @@ export const RUNTIME_CONTRACTS = [
       "commerce-runtime",
       "payment-runtime"
     ]
+  },
+  {
+    "file": "active/transformation-gap-closure.yaml",
+    "title": "Gap Closure Capability APIs",
+    "version": "1.0.0",
+    "lifecycle": "active",
+    "ownerRuntime": "management-runtime",
+    "runtimes": [
+      "management-runtime",
+      "commerce-runtime",
+      "integration-runtime",
+      "payment-runtime",
+      "admin-bff"
+    ]
   }
 ] as const satisfies readonly RuntimeContractMeta[]
 
@@ -4691,6 +4705,785 @@ export const RUNTIME_OPERATIONS = [
     ],
     "hasRequestBody": false,
     "deprecated": false
+  },
+  {
+    "id": "createAccessReviewCampaign",
+    "method": "POST",
+    "path": "/admin/api/v1/access-reviews",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Launch access review campaign with certifiable/revocable items",
+    "tags": [
+      "AccessReview"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "verifyAuditHashChain",
+    "method": "GET",
+    "path": "/admin/api/v1/audit-logs/integrity/verify",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Verify tamper-evident audit hash chain",
+    "tags": [
+      "Audit"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "adminOidcAuthorize",
+    "method": "POST",
+    "path": "/admin/api/v1/auth/oidc/authorize",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Start admin OIDC authorization-code + PKCE login",
+    "tags": [
+      "AdminAuth"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "adminOidcCallback",
+    "method": "POST",
+    "path": "/admin/api/v1/auth/oidc/callback",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Exchange code/state and issue admin session + rotating refresh token",
+    "tags": [
+      "AdminAuth"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "adminOidcRefresh",
+    "method": "POST",
+    "path": "/admin/api/v1/auth/oidc/refresh",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Rotate admin refresh token with reuse detection",
+    "tags": [
+      "AdminAuth"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listDlqEvents",
+    "method": "GET",
+    "path": "/admin/api/v1/dlq",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List dead-letter events with operations status",
+    "tags": [
+      "DLQ"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "replayDlqEvent",
+    "method": "POST",
+    "path": "/admin/api/v1/dlq/{id}/replay",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Replay dead-letter event through configured replay endpoint",
+    "tags": [
+      "DLQ"
+    ],
+    "pathParams": [
+      "id"
+    ],
+    "parameters": [
+      {
+        "name": "id",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listExceptions",
+    "method": "GET",
+    "path": "/admin/api/v1/exceptions",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Aggregate DLQ, reconciliation, sync, notification, carrier and approval exceptions",
+    "tags": [
+      "ExceptionCenter"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "actOnException",
+    "method": "POST",
+    "path": "/admin/api/v1/exceptions/actions",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Dispatch audited remediation action for an exception",
+    "tags": [
+      "ExceptionCenter"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listHighRiskAnomalies",
+    "method": "GET",
+    "path": "/admin/api/v1/high-risk-approvals/anomalies",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Detect break-glass/SoD/after-hours/repeated high-risk anomalies",
+    "tags": [
+      "HighRisk"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "createPdpDelegation",
+    "method": "POST",
+    "path": "/admin/api/v1/pdp/delegations",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Create delegated admin grant bounded by delegator permissions/scopes",
+    "tags": [
+      "PDP"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "evaluatePdp",
+    "method": "POST",
+    "path": "/admin/api/v1/pdp/evaluate",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Unified default-deny PDP evaluation with scope and field decisions",
+    "tags": [
+      "PDP"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "erasePrivacySubject",
+    "method": "POST",
+    "path": "/admin/api/v1/privacy/subjects/{customerId}/erase",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "PIPL erasure/anonymization blocked by active legal holds",
+    "tags": [
+      "Privacy"
+    ],
+    "pathParams": [
+      "customerId"
+    ],
+    "parameters": [
+      {
+        "name": "customerId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "runReconciliationDomain",
+    "method": "POST",
+    "path": "/admin/api/v1/reconciliation/run/{domain}",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Run cross-domain reconciliation and create deduplicated work items",
+    "tags": [
+      "Reconciliation"
+    ],
+    "pathParams": [
+      "domain"
+    ],
+    "parameters": [
+      {
+        "name": "domain",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listReconciliationWorkItems",
+    "method": "GET",
+    "path": "/admin/api/v1/reconciliation/work-items",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List reconciliation discrepancy work items",
+    "tags": [
+      "Reconciliation"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "createReconciliationWorkItem",
+    "method": "POST",
+    "path": "/admin/api/v1/reconciliation/work-items",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Create a reconciliation work item manually",
+    "tags": [
+      "Reconciliation"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "confirmCustomizationSelection",
+    "method": "POST",
+    "path": "/api/v1/customization/confirm",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Confirm customization with server contentHash (tamper rejected)",
+    "tags": [
+      "Customization"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "validateCustomizationSelection",
+    "method": "POST",
+    "path": "/api/v1/customization/validate",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Validate external customization options/attachments and return preview contentHash",
+    "tags": [
+      "Customization"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listFeatureFlagOverrides",
+    "method": "GET",
+    "path": "/api/v1/feature-flags",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List scoped feature flag overrides",
+    "tags": [
+      "FeatureFlags"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "upsertFeatureFlagOverride",
+    "method": "POST",
+    "path": "/api/v1/feature-flags",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Upsert tenant/Maison/channel override with rollout/whitelist/kill switch",
+    "tags": [
+      "FeatureFlags"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "evaluateFeatureFlag",
+    "method": "GET",
+    "path": "/api/v1/feature-flags/evaluate",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Evaluate feature flag with scope specificity and kill switch",
+    "tags": [
+      "FeatureFlags"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "createChannelClient",
+    "method": "POST",
+    "path": "/api/v1/identity/access/clients",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Register channel client credential with scope/store/quota constraints",
+    "tags": [
+      "ChannelIdentity"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "bindRetailDevice",
+    "method": "POST",
+    "path": "/api/v1/identity/access/devices",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Bind POS/CRC/Retail device certificate fingerprint to store scope",
+    "tags": [
+      "ChannelIdentity"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "registerPartner",
+    "method": "POST",
+    "path": "/api/v1/identity/access/partners",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Register partner pending approval",
+    "tags": [
+      "ChannelIdentity"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "validateChannelClient",
+    "method": "POST",
+    "path": "/api/v1/identity/access/validate",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Validate channel client secret, scope, store scope and quota",
+    "tags": [
+      "ChannelIdentity"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "requestCustomerOtp",
+    "method": "POST",
+    "path": "/api/v1/identity/ciam/otp/request",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Request customer OTP via configured SMS provider (rate-limited)",
+    "tags": [
+      "CIAM"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "verifyCustomerOtp",
+    "method": "POST",
+    "path": "/api/v1/identity/ciam/otp/verify",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Verify customer OTP and issue short-lived step-up proof",
+    "tags": [
+      "CIAM"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "issueCustomerSession",
+    "method": "POST",
+    "path": "/api/v1/identity/ciam/sessions",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Issue customer session",
+    "tags": [
+      "CIAM"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "revokeCustomerSession",
+    "method": "POST",
+    "path": "/api/v1/identity/ciam/sessions/{sessionId}/revoke",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Revoke customer session",
+    "tags": [
+      "CIAM"
+    ],
+    "pathParams": [
+      "sessionId"
+    ],
+    "parameters": [
+      {
+        "name": "sessionId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listCarrierAnomalies",
+    "method": "GET",
+    "path": "/api/v1/integrations/carrier/anomalies",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List carrier tracking anomaly events",
+    "tags": [
+      "Carrier"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "getCrmCustomer360",
+    "method": "GET",
+    "path": "/api/v1/integrations/crm/customers/{customerId}/360",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "CRM customer projection with source/version/stale metadata",
+    "tags": [
+      "CRM"
+    ],
+    "pathParams": [
+      "customerId"
+    ],
+    "parameters": [
+      {
+        "name": "customerId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "syncCrmCustomerConsent",
+    "method": "POST",
+    "path": "/api/v1/integrations/crm/customers/{customerId}/consent",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Propagate consent grant/withdrawal to CRM",
+    "tags": [
+      "CRM"
+    ],
+    "pathParams": [
+      "customerId"
+    ],
+    "parameters": [
+      {
+        "name": "customerId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listFapiaoRequests",
+    "method": "GET",
+    "path": "/api/v1/integrations/fapiao/requests",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List fapiao lifecycle requests for the tenant/Maison",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "applyFapiaoRequest",
+    "method": "POST",
+    "path": "/api/v1/integrations/fapiao/requests",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Apply for fapiao (duplicate check, provider issue, idempotency key)",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "downloadFapiaoRequest",
+    "method": "GET",
+    "path": "/api/v1/integrations/fapiao/requests/{requestNo}/download",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Audited fapiao download metadata with watermark",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [
+      "requestNo"
+    ],
+    "parameters": [
+      {
+        "name": "requestNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "redFlushFapiaoRequest",
+    "method": "POST",
+    "path": "/api/v1/integrations/fapiao/requests/{requestNo}/red-flush",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Red-flush an issued fapiao (requires high-risk approval when enforced)",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [
+      "requestNo"
+    ],
+    "parameters": [
+      {
+        "name": "requestNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "reissueFapiaoRequest",
+    "method": "POST",
+    "path": "/api/v1/integrations/fapiao/requests/{requestNo}/reissue",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Reissue fapiao after red-flush",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [
+      "requestNo"
+    ],
+    "parameters": [
+      {
+        "name": "requestNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "retryFapiaoRequest",
+    "method": "POST",
+    "path": "/api/v1/integrations/fapiao/requests/{requestNo}/retry",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Retry a failed fapiao issue using the same idempotency key",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [
+      "requestNo"
+    ],
+    "parameters": [
+      {
+        "name": "requestNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listMarketplaceMirrorDiscrepancies",
+    "method": "GET",
+    "path": "/api/v1/integrations/marketplace2/mirror/discrepancies",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List settlement discrepancies for reconciliation work items",
+    "tags": [
+      "Marketplace"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "syncMarketplaceMirror",
+    "method": "POST",
+    "path": "/api/v1/integrations/marketplace2/mirror/sync",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Read-only marketplace after-sales/settlement mirror sync",
+    "tags": [
+      "Marketplace"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "listFailedNotifications",
+    "method": "GET",
+    "path": "/api/v1/notifications/ops/failed",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List failed notifications with masked recipients",
+    "tags": [
+      "Notification"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "notificationOpsSummary",
+    "method": "GET",
+    "path": "/api/v1/notifications/ops/summary",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Notification delivery/preference operational summary",
+    "tags": [
+      "Notification"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "carrierCallback",
+    "method": "POST",
+    "path": "/callbacks/carrier/{provider}",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Signed carrier tracking callback with duplicate/conflict/anomaly handling",
+    "tags": [
+      "Carrier"
+    ],
+    "pathParams": [
+      "provider"
+    ],
+    "parameters": [
+      {
+        "name": "provider",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "fapiaoCallback",
+    "method": "POST",
+    "path": "/callbacks/fapiao/{provider}",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Signed fapiao provider callback (HMAC + replay protection)",
+    "tags": [
+      "Fapiao"
+    ],
+    "pathParams": [
+      "provider"
+    ],
+    "parameters": [
+      {
+        "name": "provider",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "notificationProviderReceipt",
+    "method": "POST",
+    "path": "/callbacks/notifications/{provider}",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Signed delivery/unsubscribe/complaint receipt webhook",
+    "tags": [
+      "Notification"
+    ],
+    "pathParams": [
+      "provider"
+    ],
+    "parameters": [
+      {
+        "name": "provider",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
   }
 ] as const satisfies readonly RuntimeOperation[]
 
@@ -4723,8 +5516,8 @@ export function createRuntimeContractClient(transport: RuntimeContractTransport)
 }
 
 export const RUNTIME_CONTRACT_SUMMARY = {
-  contracts: 7,
-  operations: 187,
+  contracts: 8,
+  operations: 232,
   errorSchema: 'contracts/openapi/_common.yaml#/components/schemas/Error',
   compatibilityMatrix: 'contracts/openapi/COMPATIBILITY_MATRIX.md',
 } as const

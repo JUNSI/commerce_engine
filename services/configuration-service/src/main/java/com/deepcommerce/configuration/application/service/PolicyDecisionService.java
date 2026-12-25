@@ -118,8 +118,15 @@ public class PolicyDecisionService {
                 throw new DcException(DcErrorCode.INVALID_REQUEST, "Preview policy content is not valid JSON");
             }
         } else {
-            release = policyReleaseService.findActive(tenantId, maisonId, request.getMarketId(), request.getSellingEntityId())
-                .orElse(null);
+            java.util.Optional<PolicyRelease> scoped = policyReleaseService.findActiveScoped(
+                tenantId, maisonId, request.getMarketId(), request.getSellingEntityId(),
+                request.getChannel(), request.getStoreCode());
+            if ((scoped == null || scoped.isEmpty())
+                && (request.getStoreCode() == null || request.getStoreCode().isBlank())) {
+                scoped = policyReleaseService.findActive(tenantId, maisonId,
+                    request.getMarketId(), request.getSellingEntityId());
+            }
+            release = scoped.orElse(null);
             if (release == null) {
                 throw new DcException(DcErrorCode.NOT_FOUND,
                     "No trusted active policy release for scope " + tenantId + "/" + maisonId

@@ -236,3 +236,47 @@ groups:
         annotations:
           summary: "External spoke circuit breaker opened"
           description: "Spoke {{ $labels.spoke }} circuit opened {{ $value }} time(s) in the last 5m; outbound calls are fail-closed until recovery."
+
+      - alert: BusinessInventoryReservationFailure
+        expr: increase(ce_business_events_total{domain=~"spoke_oms_inventory-reserve.*",outcome="failure"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          slo: business-inventory
+        annotations:
+          summary: "Inventory reservation failures detected"
+          description: "OMS inventory reservation failed {{ $value }} time(s) in the last 5m. Check OMS availability and manual compensation queue."
+          runbook_url: "docs/operations/BUSINESS_SLO_RUNBOOK.md#inventory"
+
+      - alert: BusinessNotificationFailure
+        expr: increase(ce_business_events_total{domain="notification",outcome="failure"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          slo: business-notification
+        annotations:
+          summary: "Notification delivery failures detected"
+          description: "Notification provider delivery failed {{ $value }} time(s) in the last 5m. Triage in Exception Center and retry."
+          runbook_url: "docs/operations/BUSINESS_SLO_RUNBOOK.md#notification"
+
+      - alert: BusinessFapiaoFailure
+        expr: increase(ce_business_events_total{domain="fapiao",outcome="failure"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          slo: business-fapiao
+        annotations:
+          summary: "Fapiao lifecycle failures detected"
+          description: "Fapiao issue/red-flush failed {{ $value }} time(s) in the last 5m; provider state is authoritative and no ISSUED state was faked."
+          runbook_url: "docs/operations/BUSINESS_SLO_RUNBOOK.md#fapiao"
+
+      - alert: BusinessHighRiskApprovalAnomaly
+        expr: increase(ce_business_events_total{domain="order",outcome=~"risk_review|risk_reject|risk_rpc_error"}[10m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          slo: business-risk
+        annotations:
+          summary: "Elevated risk review/rejection volume"
+          description: "Risk gating blocked {{ $value }} orders in 10m; check risk provider health and manual review SLA."
+          runbook_url: "docs/operations/BUSINESS_SLO_RUNBOOK.md#risk"

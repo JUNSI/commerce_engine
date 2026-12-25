@@ -14,6 +14,7 @@
 | `active/cart.yaml` | active | commerce-runtime | Admin BFF, commerce flows | x-ce 1.0 | OpenAPI coverage + Commerce Runtime tests |
 | `active/payment.yaml` | active | payment-runtime | Admin BFF, Payment Runtime flows | x-ce 1.0 | OpenAPI coverage + Payment Runtime tests |
 | `active/runtime-s0.yaml` | active | commerce-runtime (joint payment intents) | Admin Console S0 transaction/continuity flows | x-ce 1.0 | OpenAPI coverage + full S0 tests |
+| `active/transformation-gap-closure.yaml` | active | management-runtime (cross-runtime gap closure) | Admin Console, runtime clients, mock contract tests | x-ce 1.0 | OpenAPI coverage + compatibility baseline + SDK generation |
 | `legacy/*.yaml` | legacy / retired | archived services | historical reference only | 0.1 | Not used for new clients; hidden by Admin Console module gates |
 
 ## Typed Clients

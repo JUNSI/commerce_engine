@@ -53,6 +53,10 @@ contracts:
       ownerRuntime: commerce-runtime
       runtimes: [commerce-runtime, payment-runtime]
       version: "1.0.0"
+    - file: active/transformation-gap-closure.yaml
+      ownerRuntime: management-runtime
+      runtimes: [management-runtime, commerce-runtime, integration-runtime, payment-runtime, admin-bff]
+      version: "1.0.0"
   legacy:
     - file: legacy/address.yaml
     - file: legacy/auth-forwarder.yaml

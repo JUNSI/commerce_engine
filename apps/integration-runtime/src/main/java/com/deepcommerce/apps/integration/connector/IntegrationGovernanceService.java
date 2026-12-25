@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.core.env.Environment;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -61,6 +62,7 @@ public class IntegrationGovernanceService {
     private final ConnectorInstanceRepository instanceRepository;
     private final MaisonConnectorBindingRepository bindingRepository;
     private final SpokeGate spokeGate;
+    private final Environment runtimeEnvironment;
 
     @Value("${ce.synthetic.enabled:false}")
     private boolean syntheticEnabled;
@@ -943,6 +945,8 @@ public class IntegrationGovernanceService {
     @Transactional
     public Map<String, Object> switchOms(String connectorId, String reason, String actor,
                                          String instanceId, String environment, boolean acknowledgeUnprobed) {
+        com.deepcommerce.common.web.security.HighRiskApprovalClient.requireApproved(
+            runtimeEnvironment, "ADAPTER_SWITCH", "ADAPTER", connectorId, null);
         spokeGate.requireLive("oms");
         TransactionScope scope = TransactionScopeContext.require();
         requireMaisonScope(scope, "switch the OMS binding");

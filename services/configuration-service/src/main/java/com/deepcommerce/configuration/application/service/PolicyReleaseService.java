@@ -124,6 +124,13 @@ public class PolicyReleaseService {
     @Transactional
     public PolicyRelease createDraft(String tenantId, String maisonId, String marketId,
                                      String sellingEntityId, String contentJson, String actor) {
+        return createDraft(tenantId, maisonId, marketId, sellingEntityId, null, null, contentJson, actor);
+    }
+
+    @Transactional
+    public PolicyRelease createDraft(String tenantId, String maisonId, String marketId,
+                                     String sellingEntityId, String channel, String storeCode,
+                                     String contentJson, String actor) {
         requireScope(tenantId, maisonId);
         requireActor(actor);
         if (PolicyCrypto.isBlank(contentJson)) {
@@ -135,6 +142,8 @@ public class PolicyReleaseService {
         release.setMaisonId(maisonId);
         release.setMarketId(normalizeOptional(marketId));
         release.setSellingEntityId(normalizeOptional(sellingEntityId));
+        release.setChannel(normalizeUpper(channel));
+        release.setStoreCode(normalizeUpper(storeCode));
         release.setStatus(STATUS_DRAFT);
         release.setContentJson(contentJson);
         release.setContentHash(hashLenient(contentJson));
@@ -540,8 +549,56 @@ public class PolicyReleaseService {
                 .thenComparing(bySpecificity));
     }
 
+    @Transactional(readOnly = true)
+    public Optional<PolicyRelease> findActiveScoped(String tenantId, String maisonId, String marketId,
+                                                    String sellingEntityId, String channel, String storeCode) {
+        requireScope(tenantId, maisonId);
+        String normalizedMarket = normalizeOptional(marketId);
+        String normalizedSellingEntity = normalizeOptional(sellingEntityId);
+        String normalizedChannel = normalizeUpper(channel);
+        String normalizedStore = normalizeUpper(storeCode);
+        List<PolicyRelease> active = releaseRepository.findByTenantIdAndMaisonIdAndStatus(
+                tenantId, maisonId, STATUS_ACTIVE);
+        if (active == null || active.isEmpty()) return Optional.empty();
+        LocalDateTime now = LocalDateTime.now();
+        List<PolicyRelease> candidateScoped = new ArrayList<>();
+        for (PolicyRelease release : active) {
+            if (release == null || !STATUS_ACTIVE.equals(release.getStatus()) || release.getRevokedAt() != null) continue;
+            if (release.getExpiresAt() != null && !now.isBefore(release.getExpiresAt())) continue;
+            if (normalizedMarket != null && release.getMarketId() != null
+                && !Objects.equals(release.getMarketId(), normalizedMarket)) continue;
+            if (normalizedSellingEntity != null && release.getSellingEntityId() != null
+                && !Objects.equals(release.getSellingEntityId(), normalizedSellingEntity)) continue;
+            if (normalizedChannel != null && release.getChannel() != null
+                && !Objects.equals(release.getChannel(), normalizedChannel)) continue;
+            if (normalizedStore != null && release.getStoreCode() != null
+                && !Objects.equals(release.getStoreCode(), normalizedStore)) continue;
+            candidateScoped.add(release);
+        }
+        if (candidateScoped.isEmpty()) return Optional.empty();
+        Comparator<PolicyRelease> bySpecificity = Comparator.comparingInt(release ->
+                (release.getMarketId() == null ? 0 : 1)
+                    + (release.getSellingEntityId() == null ? 0 : 1)
+                    + (release.getChannel() == null ? 0 : 1)
+                    + (release.getStoreCode() == null ? 0 : 1));
+        return candidateScoped.stream().max(bySpecificity.thenComparing(PolicyRelease::getActivatedAt,
+                Comparator.nullsFirst(Comparator.naturalOrder())));
+    }
+
+    private String normalizeUpper(String value) {
+        String v = normalizeOptional(value);
+        return v == null ? null : v.toUpperCase(Locale.ROOT);
+    }
+
     public PolicyRelease getActive(String tenantId, String maisonId, String marketId, String sellingEntityId) {
         return findActive(tenantId, maisonId, marketId, sellingEntityId)
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                        "No active policy release for requested scope"));
+    }
+
+    public PolicyRelease getActive(String tenantId, String maisonId, String marketId,
+                                   String sellingEntityId, String channel, String storeCode) {
+        return findActiveScoped(tenantId, maisonId, marketId, sellingEntityId, channel, storeCode)
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
                         "No active policy release for requested scope"));
     }
@@ -762,6 +819,8 @@ public class PolicyReleaseService {
         scope.put("maisonId", release.getMaisonId());
         scope.put("marketId", release.getMarketId());
         scope.put("sellingEntityId", release.getSellingEntityId());
+        scope.put("channel", release.getChannel());
+        scope.put("storeCode", release.getStoreCode());
         manifest.put("scope", scope);
         manifest.put("componentVersions", parseComponentVersions());
         return PolicyCrypto.canonicalJsonObject(manifest);

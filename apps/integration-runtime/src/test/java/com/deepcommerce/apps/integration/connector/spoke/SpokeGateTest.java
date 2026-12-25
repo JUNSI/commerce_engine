@@ -113,7 +113,7 @@ class SpokeGateTest {
         SpokeReadinessService readiness = new SpokeReadinessService();
         ReflectionTestUtils.setField(readiness, "omsMode", "live");
         return new IntegrationGovernanceService(connectorRepository, instanceRepository, bindingRepository,
-            new SpokeGate(readiness));
+            new SpokeGate(readiness), new org.springframework.mock.env.MockEnvironment());
     }
 
     @Test
@@ -178,7 +178,8 @@ class SpokeGateTest {
         SpokeReadinessService readiness = new SpokeReadinessService();
         ReflectionTestUtils.setField(readiness, "omsMode", "simulated");
         IntegrationGovernanceService service = new IntegrationGovernanceService(
-            connectorRepository, instanceRepository, bindingRepository, new SpokeGate(readiness));
+            connectorRepository, instanceRepository, bindingRepository, new SpokeGate(readiness),
+            new org.springframework.mock.env.MockEnvironment());
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
 
         // Gate passes; the pre-existing "no OMS binding" validation is reached unchanged.

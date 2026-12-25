@@ -49,7 +49,7 @@ class IntegrationGovernanceServiceTest {
     void setUp() {
         // Default spoke settings are non-live, so the fail-closed live gate passes through.
         service = new IntegrationGovernanceService(connectorRepository, instanceRepository, bindingRepository,
-            new SpokeGate(new SpokeReadinessService()));
+            new SpokeGate(new SpokeReadinessService()), org.mockito.Mockito.mock(org.springframework.core.env.Environment.class));
         ReflectionTestUtils.setField(service, "simulatorAllowed", true);
         ReflectionTestUtils.setField(service, "authorizationRepository", authorizationRepository);
         ReflectionTestUtils.setField(service, "switchHistoryRepository", switchHistoryRepository);

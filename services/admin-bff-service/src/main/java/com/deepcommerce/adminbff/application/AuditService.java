@@ -12,10 +12,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -25,7 +30,7 @@ public class AuditService {
     private final SensitiveDataRedactor redactor;
 
     @SneakyThrows
-    public void record(AuditLog logEntry) {
+    public synchronized void record(AuditLog logEntry) {
         try {
             // Defense in depth: every audit persistence path is redacted even if callers build snapshots manually.
             logEntry.setBeforeSnapshot(redactor.redactSnapshot(logEntry.getBeforeSnapshot()));
@@ -39,9 +44,67 @@ public class AuditService {
                     logEntry.setWorkspaceId(ctx.getWorkspaceId());
                 }
             }
+            // Tamper-evident hash chain: sequence + previous hash + canonical entry digest.
+            AuditLog previous = auditLogRepository.findTopByOrderByIdDesc().orElse(null);
+            logEntry.setSequenceNo(previous == null || previous.getSequenceNo() == null
+                ? 1L : previous.getSequenceNo() + 1);
+            logEntry.setPrevHash(previous == null ? "GENESIS" : previous.getEntryHash());
+            logEntry.setRecordedAt(LocalDateTime.now());
+            logEntry.setEntryHash(hashEntry(logEntry));
             auditLogRepository.save(logEntry);
         } catch (Exception e) {
             log.error("Failed to save audit log: {}", e.getMessage());
+        }
+    }
+
+    public Map<String, Object> verifyChain() {
+        List<AuditLog> rows = auditLogRepository.findAllByOrderByIdAsc();
+        String expectedPrev = "GENESIS";
+        long checked = 0;
+        for (AuditLog row : rows) {
+            if (row.getEntryHash() == null) continue; // legacy rows before hash chain
+            checked++;
+            if (row.getPrevHash() != null && !expectedPrev.equals(row.getPrevHash())) {
+                return Map.of("valid", false, "checked", checked, "brokenAtId", row.getId(),
+                    "reason", "PREV_HASH_MISMATCH");
+            }
+            String recomputed = hashEntry(row);
+            if (!recomputed.equals(row.getEntryHash())) {
+                return Map.of("valid", false, "checked", checked, "brokenAtId", row.getId(),
+                    "reason", "ENTRY_HASH_MISMATCH");
+            }
+            expectedPrev = row.getEntryHash();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("valid", true);
+        out.put("checked", checked);
+        out.put("totalRows", rows.size());
+        out.put("tailHash", expectedPrev);
+        out.put("algorithm", "SHA-256 chain");
+        return out;
+    }
+
+    private static String hashEntry(AuditLog a) {
+        String canonical = String.join("|",
+            String.valueOf(a.getSequenceNo()),
+            String.valueOf(a.getPrevHash()),
+            String.valueOf(a.getRecordedAt()),
+            String.valueOf(a.getEntityType()),
+            String.valueOf(a.getEntityId()),
+            String.valueOf(a.getAction()),
+            String.valueOf(a.getOperator()),
+            String.valueOf(a.getOperatorId()),
+            String.valueOf(a.getResult()),
+            String.valueOf(a.getTenantId()),
+            String.valueOf(a.getWorkspaceId()),
+            String.valueOf(a.getTraceId()),
+            String.valueOf(a.getBeforeSnapshot()),
+            String.valueOf(a.getAfterSnapshot()));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 

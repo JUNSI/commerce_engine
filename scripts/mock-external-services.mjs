@@ -26,6 +26,7 @@ const port = Number(argValue('--port', process.env.MOCK_EXTERNAL_PORT || '19000'
 const requests = []
 const scenarios = new Map()
 const idempotency = new Map()
+const consentStatuses = new Map()
 
 function json(res, status, body) {
   const payload = JSON.stringify(body)
@@ -248,6 +249,22 @@ async function handle(req, res) {
       nodeCode: body.nodeCode || 'DEFAULT', syncedAt: nowIso(),
     }])
   }
+  if (path === '/oms/inventory/availability' && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      sku: urlObj.searchParams.get('sku') || null,
+      nodeCode: urlObj.searchParams.get('nodeCode') || 'DEFAULT',
+      available: true, availableQty: 12, reservedQty: 2, source: 'OMS_MOCK', checkedAt: nowIso(),
+    }])
+  }
+  if (path === '/oms/inventory/feed' && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      items: [
+        { sku: 'RING-001', nodeCode: 'SH001', availableQty: 12, reservedQty: 2, version: 'v2', updatedAt: nowIso() },
+        { sku: 'NECK-001', nodeCode: 'SH001', availableQty: 8, reservedQty: 0, version: 'v1', updatedAt: nowIso() },
+      ],
+      snapshotAt: nowIso(),
+    }])
+  }
   if (path === '/oms/inventory/reserve' && method === 'POST') {
     return sendScenarioOr(res, path, () => {
       const reservationNo = body.reservationNo || deterministicId('RES', body.orderNo || body.sku || Date.now())
@@ -342,6 +359,29 @@ async function handle(req, res) {
     })
   }
 
+  const crmCustomer = path.match(/^\/crm\/customers\/([^/]+)$/)
+  if (crmCustomer && method === 'GET') {
+    const customerId = decodeURIComponent(crmCustomer[1])
+    return sendScenarioOr(res, path, () => [200, {
+      customerId, identityId: deterministicId('CRM', customerId), displayName: 'CRM Client',
+      tier: 'gold', phone: '13800001234', email: 'crm.client@example.invalid',
+      consentStatus: consentStatuses.get(customerId) || 'GRANTED',
+      consent: { notification: consentStatuses.get(customerId) || 'GRANTED', marketing: consentStatuses.get(customerId) || 'GRANTED' },
+      sourceSystem: 'CRM', version: 'crm-v1', checkedAt: nowIso(),
+    }])
+  }
+  const crmCustomerConsent = path.match(/^\/crm\/customers\/([^/]+)\/consent$/)
+  if (crmCustomerConsent && method === 'POST') {
+    const customerId = decodeURIComponent(crmCustomerConsent[1])
+    return sendScenarioOr(res, path, () => {
+      consentStatuses.set(customerId, String(body.status || 'GRANTED').toUpperCase())
+      return [200, {
+        acknowledged: true, customerId, status: consentStatuses.get(customerId),
+        purpose: body.purpose || 'NOTIFICATION', syncedAt: nowIso(),
+      }]
+    })
+  }
+
   // ---- OCP/BTQ master data feed ----
   if (path === '/ocp/feed' && method === 'GET') {
     return sendScenarioOr(res, path, () => [200, ocpFeed(urlObj)])
@@ -394,15 +434,49 @@ async function handle(req, res) {
 
   // ---- Fapiao provider ----
   if (path === '/fapiao/issue' && method === 'POST') {
+    return sendScenarioOr(res, path, () => {
+      const cacheKey = `fapiao-issue:${req.headers['idempotency-key'] || body.requestNo || body.orderNo || Date.now()}`
+      if (idempotency.has(cacheKey)) return [200, idempotency.get(cacheKey)]
+      const fapiaoNo = deterministicId('FP', body.reissueFrom ? `${body.orderNo}-R` : (body.orderNo || Date.now()))
+      const response = {
+        status: 'ISSUED', fapiaoNo,
+        serialNo: deterministicId('XFS', Date.now()),
+        providerReference: deterministicId('OMS-FP', fapiaoNo),
+        pdfUrl: `/fapiao/files/${fapiaoNo}.pdf`,
+      }
+      idempotency.set(cacheKey, response)
+      return [200, response]
+    })
+  }
+  if (path === '/fapiao/red-flush' && method === 'POST') {
     return sendScenarioOr(res, path, () => [200, {
-      status: 'ISSUED', fapiaoNo: deterministicId('FP', body.orderNo || Date.now()),
-      serialNo: deterministicId('XFS', Date.now()), pdfUrl: null,
+      status: 'RED_FLUSHED', fapiaoNo: body.fapiaoNo || null,
+      redFlushNo: deterministicId('RED', body.fapiaoNo || Date.now()), reason: body.reason || null, redFlushedAt: nowIso(),
     }])
   }
 
   // ---- Marketplace2 read-only feed ----
   if (path === '/marketplace2/orders' && method === 'GET') {
     return sendScenarioOr(res, path, () => [200, marketplaceFeed(urlObj)])
+  }
+
+  if (path === '/marketplace2/after-sales' && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      items: [
+        { externalId: 'TMALL-AS-001', orderNo: 'TMALL-MOCK-001', channel: 'tmall', type: 'RETURN_REFUND', status: 'APPROVED', refundAmount: 52000, currency: 'CNY', version: 'v1', updatedAt: nowIso() },
+        { externalId: 'MKT2-AS-002', orderNo: 'MKT2-MOCK-002', channel: 'marketplace2', type: 'CANCEL', status: 'CLOSED', version: 'v1', updatedAt: nowIso() },
+      ],
+      hasMore: false, snapshotAt: nowIso(),
+    }])
+  }
+  if (path === '/marketplace2/settlements' && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      items: [
+        { externalId: 'SETTLE-001', orderNo: 'TMALL-MOCK-001', channel: 'tmall', status: 'SETTLED', commissionAmount: 6400, expectedSettlementAmount: 121600, actualSettlementAmount: 121600, currency: 'CNY', version: 'v1', updatedAt: nowIso() },
+        { externalId: 'SETTLE-002', orderNo: 'MKT2-MOCK-002', channel: 'marketplace2', status: 'PENDING', commissionAmount: 2600, expectedSettlementAmount: 49400, actualSettlementAmount: 47400, currency: 'CNY', version: 'v1', updatedAt: nowIso() },
+      ],
+      hasMore: false, snapshotAt: nowIso(),
+    }])
   }
 
   // ---- PSP ----
@@ -477,6 +551,55 @@ async function handle(req, res) {
       sub: 'social-user-1', preferred_username: 'alice', name: 'Alice Social',
       email: 'alice.social@example.invalid',
     })
+  }
+
+  // ---- Admin OIDC IdP (mock) ----
+  if (path === '/idp/admin/token' && method === 'POST') {
+    return sendScenarioOr(res, path, () => {
+      const form = new URLSearchParams(rawBody)
+      const grant = form.get('grant_type')
+      const validClient = form.get('client_id') === 'commerce-admin-oidc'
+        && form.get('client_secret') === 'admin-oidc-secret'
+      if (!validClient) return [400, { error: 'invalid_client' }]
+      if (grant === 'authorization_code') {
+        if (form.get('code') !== 'admin-mock-code' || !form.get('code_verifier')) {
+          return [400, { error: 'invalid_grant' }]
+        }
+        return [200, {
+          access_token: 'admin-access-token', token_type: 'Bearer', expires_in: 900,
+          refresh_token: 'admin-refresh-token-1', id_token: 'mock-admin-id-token', scope: 'openid profile email',
+        }]
+      }
+      if (grant === 'refresh_token') {
+        return [200, {
+          access_token: 'admin-access-token-refreshed', token_type: 'Bearer', expires_in: 900,
+          refresh_token: `admin-refresh-token-${Date.now()}`, id_token: 'mock-admin-id-token', scope: 'openid profile email',
+        }]
+      }
+      return [400, { error: 'unsupported_grant_type' }]
+    })
+  }
+  if (path === '/idp/admin/userinfo' && method === 'GET') {
+    if (!String(req.headers.authorization || '').startsWith('Bearer admin-access-token')) {
+      return json(res, 401, { error: 'invalid_token' })
+    }
+    return json(res, 200, {
+      sub: 'oidc-admin-1', preferred_username: 'oidc_admin', name: 'OIDC Admin',
+      email: 'oidc.admin@example.invalid', roles: ['sys_admin'], realm_access: { roles: ['sys_admin'] },
+    })
+  }
+  // ---- SMS provider (mock) ----
+  if (path === '/sms/send' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'SENT', messageId: deterministicId('SMS', body.challengeId || Date.now()),
+      providerReference: deterministicId('SMS-PROV', body.phone || 'unknown'), acceptedAt: nowIso(),
+    }])
+  }
+  // ---- DLQ replay endpoint (mock) ----
+  if (path === '/dlq/replay' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'REPLAYED', eventId: body.eventId || null, eventType: body.eventType || null, replayedAt: nowIso(),
+    }])
   }
 
   // ---- Anti-fraud / risk ----

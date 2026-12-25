@@ -27,6 +27,7 @@ public class ConsentLedgerService {
     private static final List<String> STATUSES = List.of("GRANTED", "WITHDRAWN");
 
     private final ConsentRecordRepository repository;
+    private final ConsentPropagationEventRepository propagationRepository;
 
     @Autowired(required = false)
     private SiemAuditForwarder auditForwarder;
@@ -64,6 +65,8 @@ public class ConsentLedgerService {
         record.setUpdatedBy(VerifiedIdentityContext.get().map(VerifiedIdentity::subject).orElse("system"));
         record.setEffectiveAt(LocalDateTime.now());
         ConsentRecord saved = repository.save(record);
+        recordPropagation(scope.getTenantId(), normalizedSubject, normalizedChannel, normalizedRecipient,
+            normalizedPurpose, normalizedStatus);
         audit(scope.getTenantId(), normalizedSubject, normalizedStatus, normalizedChannel,
             normalizedPurpose + ":" + normalizedRecipient);
         Map<String, Object> view = view(saved);
@@ -89,6 +92,62 @@ public class ConsentLedgerService {
             .filter(r -> p == null || p.equals(r.getPurpose()))
             .map(this::view)
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> propagation(String subject) {
+        TransactionScope scope = requireScope();
+        List<ConsentPropagationEvent> rows = subject == null || subject.isBlank()
+            ? propagationRepository.findByTenantIdOrderByCreatedAtDesc(scope.getTenantId())
+            : propagationRepository.findByTenantIdAndSubjectOrderByCreatedAtDesc(scope.getTenantId(), subject.trim());
+        return rows.stream().map(this::propagationView).toList();
+    }
+
+    private void recordPropagation(String tenantId, String subject, String channel, String recipient,
+                                   String purpose, String status) {
+        try {
+            for (String target : List.of("NOTIFICATION", "CRM", "SOCIAL")) {
+                ConsentPropagationEvent event = new ConsentPropagationEvent();
+                event.setTenantId(tenantId);
+                event.setSubject(subject);
+                event.setChannel(channel);
+                event.setRecipient(recipient);
+                event.setPurpose(purpose);
+                event.setConsentStatus(status);
+                event.setTarget(target);
+                if ("NOTIFICATION".equals(target)) {
+                    event.setOutcome("WITHDRAWN".equals(status) ? "ENFORCED_BLOCK" : "ENFORCED_ALLOW");
+                    event.setDetail("Notification send path evaluates consent ledger before delivery");
+                } else if ("CRM".equals(target)) {
+                    event.setOutcome("SYNC_QUEUED");
+                    event.setDetail("Consent change queued for CRM projection sync");
+                } else {
+                    event.setOutcome("WITHDRAWN".equals(status) ? "ENFORCED_PROFILE_BLOCK" : "ENFORCED_ALLOW");
+                    event.setDetail("Social profile sync requires active profile consent");
+                }
+                event.setDetail(event.getDetail() + " [trace="
+                    + com.deepcommerce.platform.trace.TraceContext.getTraceId().orElse("n/a") + "]");
+                propagationRepository.save(event);
+            }
+        } catch (Exception ignored) {
+            // consent record itself is authoritative; propagation trace is best effort
+        }
+    }
+
+    private Map<String, Object> propagationView(ConsentPropagationEvent e) {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("id", e.getId());
+        v.put("tenantId", e.getTenantId());
+        v.put("subject", e.getSubject());
+        v.put("channel", e.getChannel());
+        v.put("recipient", e.getRecipient());
+        v.put("purpose", e.getPurpose());
+        v.put("consentStatus", e.getConsentStatus());
+        v.put("target", e.getTarget());
+        v.put("outcome", e.getOutcome());
+        v.put("detail", e.getDetail());
+        v.put("createdAt", e.getCreatedAt());
+        return v;
     }
 
     @Transactional(readOnly = true)

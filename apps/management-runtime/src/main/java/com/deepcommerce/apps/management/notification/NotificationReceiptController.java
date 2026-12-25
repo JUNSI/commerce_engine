@@ -1,8 +1,11 @@
 package com.deepcommerce.apps.management.notification;
 
+import com.deepcommerce.apps.management.consent.ConsentLedgerService;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +34,7 @@ import java.util.Map;
 public class NotificationReceiptController {
 
     private final NotificationService notificationService;
+    private final ConsentLedgerService consentLedgerService;
     private final Environment environment;
 
     @Value("${ce.notification.webhook-secret-ref:${CE_NOTIFICATION_WEBHOOK_SECRET_REF:}}")
@@ -61,9 +65,41 @@ public class NotificationReceiptController {
             String eventId = firstNonBlank(text(body, "eventId"), timestamp);
             Map<String, Object> updated = notificationService.applyReceipt(
                 notificationNo, provider, providerStatus, detail, eventId);
+            String normalizedStatus = providerStatus == null ? "" : providerStatus.trim().toUpperCase(Locale.ROOT);
+            boolean unsubscribe = Boolean.TRUE.equals(body.get("unsubscribe"))
+                || "UNSUBSCRIBED".equals(normalizedStatus)
+                || "COMPLAINED".equals(normalizedStatus);
+            boolean consentWithdrawn = false;
+            if (unsubscribe) {
+                String channel = firstNonBlank(text(body, "channel"), stringOf(updated.get("channel")), "EMAIL");
+                String recipient = firstNonBlank(text(body, "recipient"), stringOf(updated.get("recipient")));
+                String subject = firstNonBlank(text(body, "subject"), text(body, "customerId"), recipient);
+                String purpose = firstNonBlank(text(body, "purpose"), "NOTIFICATION");
+                String policyVersion = firstNonBlank(text(body, "policyVersion"), "provider-webhook");
+                if (channel != null && recipient != null) {
+                    String tenant = stringOf(updated.get("tenantId"));
+                    TransactionScope previousScope = TransactionScopeContext.get().orElse(null);
+                    try {
+                        if (tenant != null && !tenant.isBlank()) {
+                            TransactionScopeContext.set(TransactionScope.builder()
+                                .tenantId(tenant)
+                                .maisonId(stringOf(updated.get("maisonId")))
+                                .build());
+                        }
+                        consentLedgerService.upsert(subject, channel, recipient, purpose, "WITHDRAWN",
+                            policyVersion, "provider " + provider + " status=" + normalizedStatus + " eventId=" + eventId);
+                        consentWithdrawn = true;
+                    } finally {
+                        if (previousScope == null) TransactionScopeContext.clear();
+                        else TransactionScopeContext.set(previousScope);
+                    }
+                }
+            }
             Map<String, Object> out = new LinkedHashMap<>(updated);
             out.put("received", true);
             out.put("provider", provider);
+            out.put("consentWithdrawn", consentWithdrawn);
+            out.put("unsubscribe", unsubscribe);
             return ResponseEntity.ok(Result.ok(out, TraceContext.getOrCreate()));
         } catch (DcException e) {
             HttpStatus status = switch (e.getErrorCode()) {
@@ -144,5 +180,9 @@ public class NotificationReceiptController {
     private static String firstNonBlank(String... values) {
         for (String v : values) if (v != null && !v.isBlank()) return v.trim();
         return null;
+    }
+
+    private static String stringOf(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 }

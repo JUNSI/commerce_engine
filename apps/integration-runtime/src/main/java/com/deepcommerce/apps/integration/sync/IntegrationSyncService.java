@@ -1,6 +1,8 @@
 package com.deepcommerce.apps.integration.sync;
 
 import com.deepcommerce.apps.integration.connector.spoke.InternalServiceTokenIssuer;
+import com.deepcommerce.apps.integration.connector.lifecycle.SyncConflict;
+import com.deepcommerce.apps.integration.connector.lifecycle.SyncConflictRepository;
 import com.deepcommerce.apps.integration.connector.spoke.SpokeHttpTransport;
 import com.deepcommerce.apps.integration.masterdata.MasterDataProjection;
 import com.deepcommerce.apps.integration.masterdata.MasterDataProjectionRepository;
@@ -49,6 +51,7 @@ public class IntegrationSyncService {
     private final SpokeHttpTransport transport;
     private final MasterDataProjectionRepository projectionRepository;
     private final IntegrationSyncCheckpointRepository checkpointRepository;
+    private final SyncConflictRepository conflictRepository;
     private final InternalServiceTokenIssuer tokenIssuer;
     private final ObjectMapper objectMapper;
 
@@ -82,15 +85,21 @@ public class IntegrationSyncService {
         Map<String, Object> summary = new LinkedHashMap<>();
         int totalItems = 0;
         int staleMarked = 0;
+        int conflicts = 0;
         String lastCursor = null;
         String staleBefore = null;
+        String mode = resolveMode(body);
         try {
             for (String domain : domains) {
                 String cursor = body != null && body.get("cursor") != null
                     ? String.valueOf(body.get("cursor")) : null;
+                if ("full".equals(mode) || "backfill".equals(mode) || "replay".equals(mode)) {
+                    cursor = body != null && body.get("cursor") != null ? String.valueOf(body.get("cursor")) : null;
+                }
                 DomainResult result = syncDomain(scope, domain, cursor);
                 totalItems += result.items();
                 staleMarked += result.staleMarked();
+                conflicts += result.conflicts();
                 if (result.nextCursor() != null) lastCursor = result.nextCursor();
                 if (result.staleBefore() != null) staleBefore = result.staleBefore();
                 summary.put(domain, result.items());
@@ -104,6 +113,8 @@ public class IntegrationSyncService {
             out.put("domains", domains);
             out.put("itemsSynced", totalItems);
             out.put("staleMarked", staleMarked);
+            out.put("conflicts", conflicts);
+            out.put("mode", mode);
             out.put("cursor", checkpoint.getCursor());
             out.put("staleBefore", checkpoint.getStaleBefore());
             out.put("lastSyncedAt", checkpoint.getLastSyncedAt());
@@ -119,6 +130,7 @@ public class IntegrationSyncService {
         String cursor = initialCursor;
         int items = 0;
         int staleMarked = 0;
+        int conflicts = 0;
         String staleBefore = null;
         int pages = 0;
         while (pages < MAX_PAGES) {
@@ -136,11 +148,20 @@ public class IntegrationSyncService {
                 throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
                     "OCP feed response is missing items array for domain " + domain);
             }
+            // Validate the whole page before writing any item so an invalid feed preserves the last valid version.
+            List<Map<String, Object>> pageItems = new ArrayList<>();
             for (Object raw : list) {
-                if (!(raw instanceof Map<?, ?> map)) continue;
+                if (!(raw instanceof Map<?, ?> map)) {
+                    throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                        "OCP feed item is not an object for domain " + domain);
+                }
                 @SuppressWarnings("unchecked")
                 Map<String, Object> item = (Map<String, Object>) map;
-                upsertProjection(scope, domain, item);
+                validateFeedItem(domain, item);
+                pageItems.add(item);
+            }
+            for (Map<String, Object> item : pageItems) {
+                if (upsertProjection(scope, domain, item)) conflicts++;
                 items++;
             }
             Object removed = response.get("removedSourceIds");
@@ -160,16 +181,35 @@ public class IntegrationSyncService {
             }
             cursor = nextCursor;
         }
-        return new DomainResult(items, staleMarked, cursor, staleBefore);
+        return new DomainResult(items, staleMarked, conflicts, cursor, staleBefore);
     }
 
-    private void upsertProjection(TransactionScope scope, String domain, Map<String, Object> item) {
+    private void validateFeedItem(String domain, Map<String, Object> item) {
         String sourceId = item.get("sourceId") == null ? null : String.valueOf(item.get("sourceId")).trim();
         if (sourceId == null || sourceId.isBlank()) {
-            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "OCP feed item missing sourceId");
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OCP feed item missing sourceId for domain " + domain);
         }
+        if (sourceId.length() > 255) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OCP feed sourceId exceeds 255 characters for domain " + domain);
+        }
+        Object version = item.get("version");
+        if (version == null || String.valueOf(version).isBlank()) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OCP feed item missing version for " + sourceId);
+        }
+    }
+
+    /** Returns true when the incoming item was older and skipped as a conflict. */
+    private boolean upsertProjection(TransactionScope scope, String domain, Map<String, Object> item) {
+        String sourceId = String.valueOf(item.get("sourceId")).trim();
         String itemDomain = item.get("domain") == null ? domain : String.valueOf(item.get("domain")).trim().toLowerCase(Locale.ROOT);
         Object payload = item.get("payload") == null ? item : item.get("payload");
+        if (payload == null || (payload instanceof Map<?, ?> map && map.isEmpty())) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OCP feed payload is missing for " + sourceId);
+        }
         String payloadJson;
         try {
             payloadJson = payload instanceof String s ? s : objectMapper.writeValueAsString(payload);
@@ -177,19 +217,102 @@ public class IntegrationSyncService {
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "OCP feed payload is not serializable");
         }
         String maisonId = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
+        String incomingVersion = item.get("version") == null ? null : String.valueOf(item.get("version")).trim();
         MasterDataProjection projection = projectionRepository
             .findByTenantIdAndMaisonIdAndDomainAndSourceId(scope.getTenantId(), maisonId, itemDomain, sourceId)
-            .orElseGet(MasterDataProjection::new);
+            .orElse(null);
+        if (projection != null && compareVersions(incomingVersion, projection.getEntityVersion()) < 0) {
+            SyncConflict conflict = new SyncConflict();
+            conflict.setTenantId(scope.getTenantId());
+            conflict.setMaisonId(maisonId);
+            conflict.setDomain(itemDomain);
+            conflict.setSourceId(sourceId);
+            conflict.setExistingVersion(projection.getEntityVersion());
+            conflict.setIncomingVersion(incomingVersion);
+            conflict.setResolution("KEPT_EXISTING_OLDER_INCOMING");
+            conflictRepository.save(conflict);
+            log.warn("OCP sync ignored older version for {}/{}: existing={} incoming={}",
+                itemDomain, sourceId, projection.getEntityVersion(), incomingVersion);
+            return true;
+        }
+        if (projection == null) projection = new MasterDataProjection();
         projection.setTenantId(scope.getTenantId());
         projection.setMaisonId(maisonId);
         projection.setDomain(itemDomain);
         projection.setSourceSystem("OCP_BTQ");
         projection.setSourceId(sourceId);
-        projection.setEntityVersion(item.get("version") == null ? null : String.valueOf(item.get("version")));
+        projection.setEntityVersion(incomingVersion);
         projection.setPayloadJson(payloadJson);
         projection.setSyncStatus("SYNCED");
         projection.setSyncedAt(LocalDateTime.now());
         projectionRepository.save(projection);
+        return false;
+    }
+
+    private static int compareVersions(String incoming, String existing) {
+        if (incoming == null || existing == null) return 0;
+        Long in = numericVersion(incoming);
+        Long ex = numericVersion(existing);
+        if (in != null && ex != null) return Long.compare(in, ex);
+        return incoming.compareTo(existing);
+    }
+
+    private static Long numericVersion(String version) {
+        if (version == null) return null;
+        String digits = version.replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) return null;
+        try { return Long.parseLong(digits); } catch (NumberFormatException e) { return null; }
+    }
+
+    private static String resolveMode(Map<String, Object> body) {
+        if (body == null || body.get("mode") == null) return "incremental";
+        String mode = String.valueOf(body.get("mode")).trim().toLowerCase(Locale.ROOT);
+        return List.of("incremental", "full", "backfill", "replay").contains(mode) ? mode : "incremental";
+    }
+
+    public Map<String, Object> resetCheckpoint(TransactionScope scope, String key) {
+        requireCommercialScope(scope);
+        String maisonId = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
+        String normalized = key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("ocp", "marketplace2", "marketplace").contains(normalized)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported checkpoint key: " + key);
+        }
+        String syncKey = normalized.startsWith("marketplace") ? "marketplace2" : "ocp";
+        IntegrationSyncCheckpoint checkpoint = checkpointRepository
+            .findByTenantIdAndMaisonIdAndSyncKey(scope.getTenantId(), maisonId, syncKey)
+            .orElseGet(IntegrationSyncCheckpoint::new);
+        checkpoint.setTenantId(scope.getTenantId());
+        checkpoint.setMaisonId(maisonId);
+        checkpoint.setSyncKey(syncKey);
+        checkpoint.setCursor(null);
+        checkpoint.setLastError(null);
+        checkpoint.setLastStatus("IDLE");
+        IntegrationSyncCheckpoint saved = checkpointRepository.save(checkpoint);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("syncKey", syncKey);
+        out.put("status", saved.getLastStatus());
+        out.put("cursor", null);
+        out.put("repairedAt", LocalDateTime.now());
+        return out;
+    }
+
+    public List<Map<String, Object>> conflicts(TransactionScope scope) {
+        requireCommercialScope(scope);
+        String maisonId = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (SyncConflict conflict : conflictRepository.findByTenantIdAndMaisonIdOrderByCreatedAtDesc(
+                scope.getTenantId(), maisonId)) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", conflict.getId());
+            row.put("domain", conflict.getDomain());
+            row.put("sourceId", conflict.getSourceId());
+            row.put("existingVersion", conflict.getExistingVersion());
+            row.put("incomingVersion", conflict.getIncomingVersion());
+            row.put("resolution", conflict.getResolution());
+            row.put("createdAt", conflict.getCreatedAt());
+            out.add(row);
+        }
+        return out;
     }
 
     private int markStale(TransactionScope scope, String domain, String sourceId) {
@@ -326,6 +449,8 @@ public class IntegrationSyncService {
                 || row.getLastSyncedAt().isBefore(LocalDateTime.now().minusHours(STALE_HOURS))
                 || "FAILED".equals(row.getLastStatus());
             view.put("stale", stale);
+            view.put("lagSeconds", row.getLastSyncedAt() == null ? null
+                : java.time.Duration.between(row.getLastSyncedAt(), LocalDateTime.now()).getSeconds());
             checkpoints.add(view);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -418,5 +543,5 @@ public class IntegrationSyncService {
         return value.length() <= max ? value : value.substring(0, max);
     }
 
-    private record DomainResult(int items, int staleMarked, String nextCursor, String staleBefore) {}
+    private record DomainResult(int items, int staleMarked, int conflicts, String nextCursor, String staleBefore) {}
 }

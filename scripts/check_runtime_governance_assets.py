@@ -46,6 +46,8 @@ def check_observability():
             "DlqUnresolvedCritical", "InboxPendingLagWarning", "InboxPendingLagCritical",
             "RabbitQueueBacklogWarning", "RabbitDlqNotEmpty", "DbPoolSaturationWarning",
             "DbPoolPendingWarning", "DbPoolTimeoutCritical",
+            "BusinessInventoryReservationFailure", "BusinessNotificationFailure",
+            "BusinessFapiaoFailure", "BusinessHighRiskApprovalAnomaly",
         }
         missing = sorted(required - names)
         require(not missing, f"SLO alert rules missing: {missing}")

@@ -14,6 +14,8 @@ import com.deepcommerce.platform.security.jwt.JwtVerifier;
 import com.deepcommerce.platform.security.role.Role;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -41,6 +43,9 @@ public class PolicyReleaseController {
     private final PolicySnapshotVerifier snapshotVerifier;
     private final WorkspaceTokenService workspaceTokenService;
 
+    @Autowired
+    private Environment environment;
+
     @PostMapping
     public Result<PolicyRelease> createDraft(@RequestBody Map<String, Object> request,
                                              @RequestHeader(value = "Authorization", required = false) String authorization) {
@@ -57,6 +62,8 @@ public class PolicyReleaseController {
                 requestMaison,
                 firstText(request, "marketId", "market"),
                 firstText(request, "sellingEntityId", "sellingEntity"),
+                firstText(request, "channel", "channelType"),
+                firstText(request, "storeCode", "store"),
                 contentJson(request),
                 token.subject());
         return Result.ok(release, TraceContext.getOrCreate());
@@ -123,6 +130,8 @@ public class PolicyReleaseController {
                                                  @RequestHeader(value = "Authorization", required = false) String authorization) {
         JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:activate");
         requireReleaseScope(token, releaseNo);
+        com.deepcommerce.common.web.security.HighRiskApprovalClient.requireApproved(
+            environment, "POLICY_ACTIVATE", "POLICY", releaseNo, null);
         LocalDateTime expiresAt = parseExpiresAt(request);
         PolicyRelease release;
         if (expiresAt != null) {
@@ -148,6 +157,8 @@ public class PolicyReleaseController {
                                                  @RequestHeader(value = "Authorization", required = false) String authorization) {
         JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:rollback");
         requireReleaseScope(token, releaseNo);
+        com.deepcommerce.common.web.security.HighRiskApprovalClient.requireApproved(
+            environment, "POLICY_ROLLBACK", "POLICY", releaseNo, null);
         String tenantId = firstText(request, "tenantId", "tenant");
         String maisonId = firstText(request, "maisonId", "maison");
         if (!PolicyCrypto.isBlank(tenantId) && !PolicyCrypto.isBlank(maisonId)) {
@@ -197,10 +208,14 @@ public class PolicyReleaseController {
                                         @RequestParam("maisonId") String maisonId,
                                         @RequestParam(name = "marketId", required = false) String marketId,
                                         @RequestParam(name = "sellingEntityId", required = false) String sellingEntityId,
+                                        @RequestParam(name = "channel", required = false) String channel,
+                                        @RequestParam(name = "storeCode", required = false) String storeCode,
                                         @RequestHeader(value = "Authorization", required = false) String authorization) {
         JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:read");
         requireScopeTenant(token, tenantId, maisonId);
-        PolicyRelease release = policyReleaseService.getActive(tenantId, maisonId, marketId, sellingEntityId);
+        PolicyRelease release = channel != null || storeCode != null
+            ? policyReleaseService.getActive(tenantId, maisonId, marketId, sellingEntityId, channel, storeCode)
+            : policyReleaseService.getActive(tenantId, maisonId, marketId, sellingEntityId);
         return Result.ok(release, TraceContext.getOrCreate());
     }
 

@@ -49,7 +49,7 @@ class PaymentRefundServiceTest {
     @BeforeEach
     void setUp() {
         service = new PaymentRefundService(refundRepository, intentRepository, paymentRepository,
-            eventPublisher, new ObjectMapper());
+            eventPublisher, new ObjectMapper(), new org.springframework.mock.env.MockEnvironment());
         ReflectionTestUtils.setField(service, "refundEnabled", true);
         ReflectionTestUtils.setField(service, "simulatorAllowed", true);
         ReflectionTestUtils.setField(service, "commerceUrl", "");

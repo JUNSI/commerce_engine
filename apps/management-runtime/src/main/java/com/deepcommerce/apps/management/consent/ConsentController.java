@@ -54,6 +54,12 @@ public class ConsentController {
     }
 
     @RequirePermission("sc:config:view|dc:dashboard:view")
+    @GetMapping("/propagation")
+    public Result<List<Map<String, Object>>> propagation(@RequestParam(required = false) String subject) {
+        return Result.ok(consentLedgerService.propagation(subject), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view|dc:dashboard:view")
     @GetMapping("/check")
     public Result<Map<String, Object>> check(@RequestParam String channel,
                                              @RequestParam String recipient,

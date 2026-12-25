@@ -40,11 +40,14 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Value("${ce.admin.auth.jwks-url:${KEYCLOAK_JWKS_URL:}}")
     private String jwksUrl;
 
-    @Value("${ce.admin.auth.issuer:${KEYCLOAK_ISSUER:}}")
+    @Value("${ce.admin.auth.issuer:${KEYCLOAK_ISSUER:${ce.admin.auth.dev-issuer:ce-local-dev}}}")
     private String issuer;
 
     @Value("${ce.admin.auth.audience:${CE_ADMIN_AUDIENCE:}}")
     private String audience;
+
+    @Value("${ce.admin.auth.dev-issuer:ce-local-dev}")
+    private String devIssuer;
 
     @Value("${ce.admin.auth.hmac-secret:${CE_AUTH_HMAC_SECRET:}}")
     private String hmacSecret;
@@ -77,9 +80,10 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @PostConstruct
     void initialize() {
+        String effectiveIssuer = issuer == null || issuer.isBlank() ? devIssuer : issuer;
         jwtVerifier = JwtVerifier.builder()
             .jwksUrl(jwksUrl)
-            .issuer(issuer)
+            .issuer(effectiveIssuer)
             .audience(audience)
             .hmacSecret(hmacSecret)
             .requireMfa(requireMfa)

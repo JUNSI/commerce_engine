@@ -40,6 +40,7 @@ class IntegrationSyncServiceTest {
     @Mock SpokeHttpTransport transport;
     @Mock MasterDataProjectionRepository projectionRepository;
     @Mock IntegrationSyncCheckpointRepository checkpointRepository;
+    @Mock com.deepcommerce.apps.integration.connector.lifecycle.SyncConflictRepository conflictRepository;
     @Mock InternalServiceTokenIssuer tokenIssuer;
 
     IntegrationSyncService service;
@@ -50,7 +51,7 @@ class IntegrationSyncServiceTest {
     void setUp() {
         TransactionScopeContext.set(scope);
         service = new IntegrationSyncService(transport, projectionRepository, checkpointRepository,
-            tokenIssuer, new ObjectMapper());
+            conflictRepository, tokenIssuer, new ObjectMapper());
         ReflectionTestUtils.setField(service, "ocpEnabled", true);
         ReflectionTestUtils.setField(service, "marketplaceEnabled", true);
         ReflectionTestUtils.setField(service, "commerceUrl", "http://127.0.0.1:1");

@@ -144,10 +144,26 @@ def check_lifecycle_and_mesh():
             "dependencies.yaml: missing management-runtime -> admin-bff revocation dependency")
 
 
+def check_identity_and_contract_governance():
+    auth = ROOT / "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/adapter/web/AuthController.java"
+    text = auth.read_text(encoding="utf-8")
+    require('@Profile({"dev", "local", "test"})' in text,
+            "AuthController dev login must be restricted to dev/local/test profiles")
+    require("CE_ADMIN_DEV_PASSWORD" in text,
+            "AuthController must not hardcode a production dev password")
+    require((ROOT / "docs/development/API_DEPRECATION_POLICY.md").exists(),
+            "missing docs/development/API_DEPRECATION_POLICY.md")
+    require((ROOT / "contracts/openapi/compatibility-baseline.json").exists(),
+            "missing OpenAPI compatibility baseline")
+    require((ROOT / "contracts/events/compatibility-baseline.json").exists(),
+            "missing event compatibility baseline")
+
+
 def main():
     check_helm_defaults()
     check_runtime_config()
     check_lifecycle_and_mesh()
+    check_identity_and_contract_governance()
     if errors:
         print("Transformation governance check FAILED:", file=sys.stderr)
         for err in errors:

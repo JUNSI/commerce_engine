@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.application.DataPermissionService;
+import com.deepcommerce.adminbff.application.HighRiskApprovalService;
 import com.deepcommerce.adminbff.application.DetectionService;
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.RuntimeMetricsService;
@@ -48,6 +49,7 @@ import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -169,6 +171,12 @@ public class AdminController {
     private final CustomerServiceClient customerServiceClient;
     private final CampaignServiceClient campaignServiceClient;
     private final AuditService auditService;
+
+    @Autowired(required = false)
+    private HighRiskApprovalService highRiskApprovalService;
+
+    @Value("${ce.admin.audit.export-alert-threshold:100}")
+    private int auditExportAlertThreshold;
     private final IntegrationAuditPullService integrationAuditPullService;
     private final DataPermissionService dataPermissionService;
     private final InfrastructureHealthService infrastructureHealthService;
@@ -1931,6 +1939,11 @@ public class AdminController {
         LocalDateTime start = parseAuditDate(startDate, false);
         LocalDateTime end = parseAuditDate(endDate, true);
         UserContext auditCtx = UserContext.get();
+        String tenantForApproval = auditCtx != null && auditCtx.getTenantId() != null
+            ? auditCtx.getTenantId() : "default";
+        if (highRiskApprovalService != null) {
+            highRiskApprovalService.requireApproved("AUDIT_EXPORT", "TENANT", tenantForApproval, null);
+        }
         Page<AuditLog> pageResult = auditService.search(entityType, entityId, operator, action, result,
                 start, end, auditCtx != null ? auditCtx.getTenantId() : null,
                 auditCtx != null ? auditCtx.getWorkspaceId() : null,
@@ -1954,12 +1967,21 @@ public class AdminController {
         String operatorName = UserContext.get() != null && UserContext.get().getUsername() != null
                 ? UserContext.get().getUsername()
                 : UserContext.get() != null ? UserContext.get().getUserId() : "system";
+        String watermark = "CE-AUDIT-EXPORT|tenant=" + tenantForApproval + "|operator=" + operatorName
+            + "|trace=" + TraceContext.getOrCreate() + "|at=" + java.time.Instant.now();
         auditService.recordAction("AUDIT_LOG", "export", "EXPORT", operatorName, "SUCCESS",
-                null, "rows=" + pageResult.getNumberOfElements());
+                null, "rows=" + pageResult.getNumberOfElements() + ";watermark=" + watermark);
+        if (pageResult.getNumberOfElements() > Math.max(auditExportAlertThreshold, 1)) {
+            auditService.recordAction("AUDIT_LOG", "export-threshold", "EXPORT_THRESHOLD_ALERT",
+                operatorName, "ALERTED", null, "rows=" + pageResult.getNumberOfElements()
+                    + ";threshold=" + auditExportAlertThreshold);
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("filename", "audit-logs.csv");
         body.put("contentType", "text/csv");
         body.put("total", pageResult.getNumberOfElements());
+        body.put("watermark", watermark);
+        body.put("traceId", TraceContext.getOrCreate());
         body.put("csv", csv.toString());
         return Result.ok(body, TraceContext.getOrCreate());
     }

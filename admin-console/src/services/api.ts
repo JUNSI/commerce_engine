@@ -800,6 +800,33 @@ export const readinessApi = {
   get: (): Promise<any> => api.get('/admin/api/v1/platform/transformation-readiness'),
 }
 
+export const exceptionApi = {
+  list: (params?: { type?: string; status?: string; page?: number; size?: number; includeResolved?: boolean }): Promise<any> =>
+    api.get('/admin/api/v1/exceptions', { params: cleanParams(params) }),
+  summary: (): Promise<any> => api.get('/admin/api/v1/exceptions/summary'),
+  act: (body: { type: string; id: string; action: string; reason?: string }): Promise<any> =>
+    api.post('/admin/api/v1/exceptions/actions', body),
+}
+
+export const reconciliationCenterApi = {
+  list: (params?: { status?: string; domain?: string; page?: number; size?: number }): Promise<any> =>
+    api.get('/admin/api/v1/reconciliation/work-items', { params: cleanParams(params) }),
+  summary: (): Promise<any> => api.get('/admin/api/v1/reconciliation/summary'),
+  run: (domain: string, body?: Record<string, any>): Promise<any> =>
+    api.post(`/admin/api/v1/reconciliation/run/${encodeURIComponent(domain)}`, body || {}),
+  retry: (id: number): Promise<any> => api.post(`/admin/api/v1/reconciliation/work-items/${id}/retry`),
+  ignore: (id: number, reason: string): Promise<any> => api.post(`/admin/api/v1/reconciliation/work-items/${id}/ignore`, { reason }),
+  close: (id: number, reason?: string): Promise<any> => api.post(`/admin/api/v1/reconciliation/work-items/${id}/close`, { reason }),
+  exportCsv: (params?: { status?: string; domain?: string }): Promise<any> =>
+    api.get('/admin/api/v1/reconciliation/work-items/export', { params: cleanParams(params) }),
+}
+
+export const notificationOpsApi = {
+  summary: (): Promise<any> => api.get('/api/v1/notifications/ops/summary'),
+  failed: (): Promise<any> => api.get('/api/v1/notifications/ops/failed'),
+  retry: (notificationNo: string): Promise<any> => api.post(`/api/v1/notifications/ops/retry/${encodeURIComponent(notificationNo)}`),
+}
+
 export const importExportApi = {
   list: (jobType?: string, params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/import-export-jobs', { params: cleanParams({ ...(jobType ? { jobType } : {}), ...params }) }),

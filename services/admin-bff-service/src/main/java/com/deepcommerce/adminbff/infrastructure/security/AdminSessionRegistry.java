@@ -67,6 +67,21 @@ public class AdminSessionRegistry {
         return true;
     }
 
+    public int revokeByUsername(String username, String reason) {
+        if (username == null || username.isBlank()) return 0;
+        int revoked = 0;
+        for (SessionRecord record : sessions.values()) {
+            if (record.revoked) continue;
+            if (username.equalsIgnoreCase(record.username) || username.equalsIgnoreCase(record.subject)) {
+                record.revoked = true;
+                record.revokedReason = reason;
+                record.revokedAt = Instant.now();
+                revoked++;
+            }
+        }
+        return revoked;
+    }
+
     public List<Map<String, Object>> list(String subject) {
         cleanup();
         List<Map<String, Object>> out = new ArrayList<>();

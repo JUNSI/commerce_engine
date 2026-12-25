@@ -36,6 +36,12 @@ public class StaffSyncController {
     }
 
     @RequirePermission("sc:config:edit")
+    @PostMapping("/myaccess/reconcile")
+    public Result<Map<String, Object>> reconcile(@RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(staffSyncService.reconcile(body), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
     @PostMapping("/myaccess/webhook")
     public Result<Map<String, Object>> myAccessWebhook(
             @RequestBody String rawBody,

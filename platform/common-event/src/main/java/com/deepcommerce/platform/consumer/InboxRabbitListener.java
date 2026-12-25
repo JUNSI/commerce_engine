@@ -1,6 +1,7 @@
 package com.deepcommerce.platform.consumer;
 
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
+import com.deepcommerce.platform.trace.TraceContext;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.core.provider.EventFormatProvider;
 import io.cloudevents.jackson.JsonFormat;
@@ -44,11 +45,22 @@ public class InboxRabbitListener {
         if (matching.isEmpty()) {
             throw new IllegalStateException("No inbox handler registered for event type: " + event.getType());
         }
-        for (InboxEventHandler handler : matching) {
-            InboxProcessor.Outcome outcome = inboxProcessor.consume(
-                handler.handlerName(), event.getType(), event, (InboxProcessor.Handler) handler::handle);
-            log.debug("Inbox dispatch: handler={} type={} id={} outcome={}",
-                handler.handlerName(), event.getType(), event.getId(), outcome);
+        Object traceExt = event.getExtension("traceid");
+        Object tenantExt = event.getExtension("tenantid");
+        String previousTrace = TraceContext.getTraceId().orElse(null);
+        String previousTenant = TraceContext.getTenantId().orElse(null);
+        try {
+            if (traceExt != null && !traceExt.toString().isBlank()) TraceContext.setTraceId(traceExt.toString());
+            if (tenantExt != null && !tenantExt.toString().isBlank()) TraceContext.setTenantId(tenantExt.toString());
+            for (InboxEventHandler handler : matching) {
+                InboxProcessor.Outcome outcome = inboxProcessor.consume(
+                    handler.handlerName(), event.getType(), event, (InboxProcessor.Handler) handler::handle);
+                log.debug("Inbox dispatch: handler={} type={} id={} outcome={}",
+                    handler.handlerName(), event.getType(), event.getId(), outcome);
+            }
+        } finally {
+            if (previousTrace == null) TraceContext.clear(); else TraceContext.setTraceId(previousTrace);
+            if (previousTenant != null) TraceContext.setTenantId(previousTenant);
         }
     }
 }

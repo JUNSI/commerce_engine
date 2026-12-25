@@ -14,6 +14,7 @@ NAMESPACES = {"mvn": "http://maven.apache.org/POM/4.0.0"}
 def cmd_validate(args):
     """Validate that runtime modules do not cross application boundaries."""
     print("[harness] Validating reactor module boundaries...")
+    ownership_error = validate_ownership_manifest()
     pom = ROOT / "pom.xml"
     tree = ET.parse(pom)
     modules = [m.text.strip() for m in tree.findall(".//mvn:modules/mvn:module", NAMESPACES)]
@@ -40,8 +41,102 @@ def cmd_validate(args):
         for v in violations:
             print(f"  - {v}")
         return 1
+    if ownership_error:
+        print("[harness] FAIL: ownership/architecture checks failed:")
+        for v in ownership_error:
+            print(f"  - {v}")
+        return 1
+    if violations or ownership_error:
+        return 1
     print("[harness] OK")
     return 0
+
+
+def validate_ownership_manifest():
+    """D-01: validate single-writer ownership, runtime boundaries and prohibited cross-runtime imports."""
+    errors = []
+    manifest_path = ROOT / "contracts/architecture/ownership.yaml"
+    if not manifest_path.exists():
+        return ["missing contracts/architecture/ownership.yaml"]
+    try:
+        import yaml
+        manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    except Exception as exc:
+        return [f"ownership.yaml invalid: {exc}"]
+    runtimes = manifest.get("runtimes") or {}
+    expected_runtimes = {"commerce-runtime", "payment-runtime", "integration-runtime", "management-runtime", "admin-bff"}
+    missing_runtimes = sorted(expected_runtimes - set(runtimes.keys()))
+    if missing_runtimes:
+        errors.append(f"ownership.yaml missing runtimes: {missing_runtimes}")
+    runtime_dirs = {
+        "commerce-runtime": "apps/commerce-runtime",
+        "payment-runtime": "apps/payment-runtime",
+        "integration-runtime": "apps/integration-runtime",
+        "management-runtime": "apps/management-runtime",
+        "admin-bff": "services/admin-bff-service",
+    }
+    for name, cfg in runtimes.items():
+        if name not in runtime_dirs:
+            continue
+        mod_dir = ROOT / runtime_dirs[name]
+        if not mod_dir.exists():
+            errors.append(f"runtime module missing for ownership entry {name}")
+        pkg = str(cfg.get("ownerPackage", "")).replace(".", "/")
+        if not pkg or not (mod_dir / "src/main/java" / pkg).exists():
+            errors.append(f"{name}: ownerPackage {cfg.get('ownerPackage')} does not exist")
+        mig = cfg.get("migrationLocation")
+        if not mig:
+            errors.append(f"{name}: migrationLocation missing")
+        elif name != "admin-bff":
+            candidates = [
+                mod_dir / "src/main/resources" / str(mig),
+                ROOT / "platform/common-persistence/src/main/resources" / str(mig),
+            ]
+            if not any(c.exists() for c in candidates):
+                errors.append(f"{name}: migration location {mig} not found")
+        else:
+            if not (mod_dir / "src/main/resources" / str(mig)).exists():
+                errors.append(f"{name}: migration location {mig} not found")
+    aggregates = manifest.get("aggregates") or []
+    seen = set()
+    for agg in aggregates:
+        if not isinstance(agg, dict):
+            errors.append("ownership.yaml aggregate entry must be an object")
+            continue
+        name = agg.get("name")
+        owner = agg.get("owner")
+        if not name or not owner:
+            errors.append(f"ownership.yaml aggregate missing name/owner: {agg}")
+            continue
+        if name in seen:
+            errors.append(f"ownership.yaml duplicate aggregate owner declaration: {name}")
+        seen.add(name)
+        if owner not in runtimes:
+            errors.append(f"ownership.yaml aggregate {name} has unknown owner {owner}")
+        if agg.get("singleWriter") is not True:
+            errors.append(f"ownership.yaml aggregate {name} must declare singleWriter: true")
+    # Detect prohibited cross-runtime Java imports.
+    prohibited = (manifest.get("prohibited_cross_runtime") or [{}])[0].get("packages") or []
+    app_pkg_map = {
+        "commerce-runtime": "com.deepcommerce.apps.commerce",
+        "integration-runtime": "com.deepcommerce.apps.integration",
+        "management-runtime": "com.deepcommerce.apps.management",
+        "payment-runtime": "com.deepcommerce.apps.payment",
+    }
+    for runtime, own_pkg in app_pkg_map.items():
+        src_root = ROOT / runtime_dirs[runtime] / "src/main/java"
+        if not src_root.exists():
+            continue
+        for java in src_root.rglob("*.java"):
+            text = java.read_text(encoding="utf-8", errors="ignore")
+            for pkg in prohibited:
+                if pkg == own_pkg:
+                    continue
+                if runtime == "payment-runtime" and pkg == "com.deepcommerce.payment":
+                    continue  # embedded payment-service sources are owned by payment-runtime
+                if f"import {pkg}" in text:
+                    errors.append(f"{java.relative_to(ROOT)} imports prohibited cross-runtime package {pkg}")
+    return errors
 
 
 def cmd_migrations(args):

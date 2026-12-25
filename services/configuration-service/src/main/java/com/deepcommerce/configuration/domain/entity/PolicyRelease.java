@@ -35,6 +35,12 @@ public class PolicyRelease {
     @Column(name = "selling_entity_id", length = 64)
     private String sellingEntityId;
 
+    @Column(length = 64)
+    private String channel;
+
+    @Column(name = "store_code", length = 64)
+    private String storeCode;
+
     @Column(nullable = false, length = 24)
     private String status = "DRAFT";
 

@@ -1,5 +1,6 @@
 package com.deepcommerce.adminbff.adapter.web;
 
+import com.deepcommerce.adminbff.application.OidcAuthService;
 import com.deepcommerce.adminbff.infrastructure.security.AdminDevTokenIssuer;
 import com.deepcommerce.adminbff.infrastructure.security.AdminSessionRegistry;
 import com.deepcommerce.adminbff.infrastructure.security.AuthInterceptor;
@@ -38,6 +39,9 @@ public class AuthController {
     private final AdminDevTokenIssuer tokenIssuer;
     private final AdminSessionRegistry sessionRegistry;
     private final AuthInterceptor authInterceptor;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OidcAuthService oidcAuthService;
 
     @Value("${ce.admin.auth.dev-password:${CE_ADMIN_DEV_PASSWORD:}}")
     private String devPassword;
@@ -151,7 +155,11 @@ public class AuthController {
             var token = authInterceptor.verifyToken(authorization);
             String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : "logout";
             boolean revoked = token.jti() != null && sessionRegistry.revoke(token.jti(), reason);
-            return Result.ok(Map.of("success", true, "revoked", revoked, "jti", token.jti() == null ? "" : token.jti()),
+            int refreshRevoked = oidcAuthService == null || token.jti() == null ? 0
+                : oidcAuthService.revokeSessionsForJti(token.jti(), reason);
+            return Result.ok(Map.of("success", true, "revoked", revoked || refreshRevoked > 0,
+                    "sessionRevoked", revoked, "refreshTokensRevoked", refreshRevoked,
+                    "jti", token.jti() == null ? "" : token.jti()),
                 TraceContext.getOrCreate());
         } catch (RuntimeException e) {
             return Result.ok(Map.of("success", false, "message", "Invalid or expired token"), TraceContext.getOrCreate());

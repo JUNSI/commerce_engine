@@ -11,16 +11,20 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Central high-risk approval governance: action thresholds, maker-checker, expiry and
@@ -36,6 +40,8 @@ public class HighRiskApprovalService {
     public static final String STATUS_REJECTED = "REJECTED";
     public static final String STATUS_EXPIRED = "EXPIRED";
     public static final String STATUS_NOT_REQUIRED = "NOT_REQUIRED";
+
+    private static final Set<String> ALERTED_ANOMALIES = ConcurrentHashMap.newKeySet();
 
     private static final List<String> KNOWN_ACTIONS = List.of(
         "REFUND", "POLICY_ACTIVATE", "POLICY_ROLLBACK", "ADAPTER_CONFIG", "ADAPTER_SWITCH",
@@ -57,10 +63,20 @@ public class HighRiskApprovalService {
     @Value("${ce.admin.high-risk-approval.break-glass-minutes:15}")
     private long breakGlassMinutes;
 
+    @Value("${ce.admin.high-risk-approval.enforcement-enabled:${CE_HIGH_RISK_APPROVAL_ENFORCEMENT_ENABLED:false}}")
+    private boolean enforcementEnabled;
+
     @Transactional
     public Map<String, Object> request(String actionType, String targetType, String targetId,
                                        BigDecimal amount, String currency, String reason,
                                        Map<String, Object> metadata) {
+        return request(actionType, targetType, targetId, amount, currency, reason, metadata, null);
+    }
+
+    @Transactional
+    public Map<String, Object> request(String actionType, String targetType, String targetId,
+                                       BigDecimal amount, String currency, String reason,
+                                       Map<String, Object> metadata, Integer expiresInSeconds) {
         String action = normalizeAction(actionType);
         String tType = requireText(targetType, "targetType");
         String tId = requireText(targetId, "targetId");
@@ -89,7 +105,9 @@ public class HighRiskApprovalService {
         entity.setStatus(STATUS_PENDING);
         entity.setBreakGlass(false);
         entity.setMetadataJson(writeJson(metadata));
-        entity.setExpiresAt(LocalDateTime.now().plusHours(Math.max(expiryHours, 1)));
+        entity.setExpiresAt(expiresInSeconds != null
+            ? LocalDateTime.now().plusSeconds(Math.max(expiresInSeconds, 1))
+            : LocalDateTime.now().plusHours(Math.max(expiryHours, 1)));
         HighRiskApproval saved = repository.save(entity);
         audit(saved, "REQUEST", actor, "SUCCESS", "threshold=" + threshold + ";amount=" + amount);
         Map<String, Object> view = view(saved);
@@ -214,13 +232,156 @@ public class HighRiskApprovalService {
         LocalDateTime now = LocalDateTime.now();
         int expired = 0;
         for (HighRiskApproval row : repository.findAll()) {
-            if (STATUS_PENDING.equals(row.getStatus()) && row.getExpiresAt() != null && row.getExpiresAt().isBefore(now)) {
+            boolean pendingExpired = STATUS_PENDING.equals(row.getStatus())
+                && row.getExpiresAt() != null && row.getExpiresAt().isBefore(now);
+            boolean breakGlassExpired = STATUS_APPROVED.equals(row.getStatus())
+                && Boolean.TRUE.equals(row.getBreakGlass())
+                && row.getExpiresAt() != null && row.getExpiresAt().isBefore(now);
+            if (pendingExpired || breakGlassExpired) {
                 row.setStatus(STATUS_EXPIRED);
                 repository.save(row);
+                audit(row, breakGlassExpired ? "BREAK_GLASS_EXPIRED" : "EXPIRED",
+                    row.getRequester(), "SUCCESS", "expiredAt=" + row.getExpiresAt());
                 expired++;
             }
         }
         return expired;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> check(String actionType, String targetType, String targetId) {
+        String action = normalizeAction(actionType);
+        requireText(targetType, "targetType");
+        requireText(targetId, "targetId");
+        HighRiskApproval latest = repository
+            .findFirstByActionTypeAndTargetTypeAndTargetIdOrderByCreatedAtDesc(action, targetType, targetId)
+            .orElse(null);
+        boolean approved = latest != null && STATUS_APPROVED.equals(latest.getStatus())
+            && (latest.getExpiresAt() == null || latest.getExpiresAt().isAfter(LocalDateTime.now()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("actionType", action);
+        out.put("targetType", targetType);
+        out.put("targetId", targetId);
+        out.put("approved", approved);
+        out.put("status", latest == null ? "NOT_FOUND" : latest.getStatus());
+        out.put("requestNo", latest == null ? null : latest.getRequestNo());
+        out.put("approver", latest == null ? null : latest.getApprover());
+        out.put("expiresAt", latest == null ? null : latest.getExpiresAt());
+        out.put("enforcementEnabled", enforcementEnabled);
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public void requireApproved(String actionType, String targetType, String targetId, BigDecimal amount) {
+        if (!enforcementEnabled) return;
+        Map<String, Object> check = check(actionType, targetType, targetId);
+        if (!Boolean.TRUE.equals(check.get("approved"))) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "APPROVAL_REQUIRED: independent approval required for " + actionType
+                    + " on " + targetType + ":" + targetId);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> anomalies() {
+        LocalDateTime now = LocalDateTime.now();
+        List<HighRiskApproval> all = repository.findAll();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Long> burst = new LinkedHashMap<>();
+        for (HighRiskApproval a : all) {
+            String key = a.getRequester() + ":" + a.getActionType();
+            burst.merge(key, 1L, Long::sum);
+            if (Boolean.TRUE.equals(a.getBreakGlass())) {
+                rows.add(anomaly(a, "BREAK_GLASS_USED",
+                    "Break-glass authorization recorded for " + a.getActionType(),
+                    "HIGH"));
+            }
+            if (STATUS_APPROVED.equals(a.getStatus()) && a.getExpiresAt() != null
+                && a.getExpiresAt().isBefore(now) && Boolean.TRUE.equals(a.getBreakGlass())) {
+                rows.add(anomaly(a, "BREAK_GLASS_EXPIRED", "Break-glass authorization expired", "MEDIUM"));
+            }
+            if (STATUS_PENDING.equals(a.getStatus()) && a.getExpiresAt() != null && a.getExpiresAt().isBefore(now)) {
+                rows.add(anomaly(a, "APPROVAL_EXPIRED_PENDING",
+                    "High-risk approval expired while still pending", "MEDIUM"));
+            }
+            if (a.getCreatedAt() != null) {
+                int hour = a.getCreatedAt().getHour();
+                if (hour < 9 || hour >= 21) {
+                    rows.add(anomaly(a, "AFTER_HOURS_HIGH_RISK",
+                        "High-risk operation requested outside business hours (" + hour + ":00)",
+                        "MEDIUM"));
+                }
+            }
+            if (a.getRequester() != null && a.getRequester().equalsIgnoreCase(a.getApprover())
+                && !Boolean.TRUE.equals(a.getBreakGlass())) {
+                rows.add(anomaly(a, "MAKER_CHECKER_VIOLATION",
+                    "Requester and approver are the same actor", "HIGH"));
+            }
+        }
+        for (Map.Entry<String, Long> entry : burst.entrySet()) {
+            if (entry.getValue() >= 5) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("rule", "REPEATED_HIGH_RISK_BURST");
+                row.put("severity", "HIGH");
+                row.put("subject", entry.getKey().split(":")[0]);
+                row.put("detail", "Actor requested " + entry.getValue() + " high-risk operations for "
+                    + entry.getKey().split(":")[1]);
+                row.put("detectedAt", now);
+                rows.add(row);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total", rows.size());
+        out.put("anomalies", rows);
+        out.put("enforcementEnabled", enforcementEnabled);
+        out.put("scannedAt", now);
+        return out;
+    }
+
+    private Map<String, Object> anomaly(HighRiskApproval a, String rule, String detail, String severity) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("rule", rule);
+        row.put("severity", severity);
+        row.put("requestNo", a.getRequestNo());
+        row.put("actionType", a.getActionType());
+        row.put("targetType", a.getTargetType());
+        row.put("targetId", a.getTargetId());
+        row.put("requester", a.getRequester());
+        row.put("approver", a.getApprover());
+        row.put("status", a.getStatus());
+        row.put("detail", detail);
+        row.put("detectedAt", LocalDateTime.now());
+        return row;
+    }
+
+    /** Scheduled expiry includes time-bound break-glass authorizations and pending requests. */
+    @Scheduled(fixedDelayString = "${ce.admin.high-risk-approval.expiry-scan-ms:30000}")
+    public void scheduledExpire() {
+        try { expireDue(); } catch (RuntimeException ignored) { /* next sweep retries */ }
+    }
+
+    /** Scheduled anomaly scan emits audit alerts for break-glass/burst/SoD anomalies. */
+    @Scheduled(fixedDelayString = "${ce.admin.high-risk-approval.anomaly-scan-ms:60000}",
+        initialDelayString = "${ce.admin.high-risk-approval.anomaly-scan-initial-delay-ms:30000}")
+    public void scheduledAnomalyScan() {
+        try {
+            Map<String, Object> report = anomalies();
+            Object raw = report.get("anomalies");
+            if (!(raw instanceof List<?> list)) return;
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> row)) continue;
+                String rule = String.valueOf(row.get("rule"));
+                String severity = String.valueOf(row.get("severity"));
+                if (!"HIGH".equalsIgnoreCase(severity)) continue;
+                String fingerprint = rule + ":" + row.get("requestNo") + ":" + row.get("subject");
+                if (!ALERTED_ANOMALIES.add(fingerprint)) continue;
+                try {
+                    auditService.recordAction("HIGH_RISK_ANOMALY", fingerprint, rule,
+                        row.get("requester") == null ? "system" : String.valueOf(row.get("requester")),
+                        "ALERTED", null, String.valueOf(row.get("detail")));
+                } catch (Exception ignored) { /* scan continues */ }
+            }
+        } catch (RuntimeException ignored) { /* scan never breaks service */ }
     }
 
     private HighRiskApproval require(Long id) {

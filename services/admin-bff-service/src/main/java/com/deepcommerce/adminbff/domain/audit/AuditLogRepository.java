@@ -20,6 +20,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
     @Query("SELECT a FROM AuditLog a ORDER BY a.createdAt DESC")
     List<AuditLog> findRecent(Pageable pageable);
 
+    java.util.Optional<AuditLog> findTopByOrderByIdDesc();
+
+    List<AuditLog> findAllByOrderByIdAsc();
+
     boolean existsByEntityTypeAndEntityIdAndActionAndTraceIdAndTenantId(
         String entityType, String entityId, String action, String traceId, String tenantId);
 }

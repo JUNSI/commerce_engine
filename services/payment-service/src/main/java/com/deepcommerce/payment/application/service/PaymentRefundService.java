@@ -19,6 +19,7 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -74,6 +75,7 @@ public class PaymentRefundService {
     private final PaymentRepository paymentRepository;
     private final PaymentEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final Environment environment;
 
     @Value("${ce.payment.refund.enabled:false}")
     private boolean refundEnabled;
@@ -154,6 +156,9 @@ public class PaymentRefundService {
                     "A different refund already exists for RMA " + rmaNo);
             }
         }
+        com.deepcommerce.common.web.security.HighRiskApprovalClient.requireApproved(
+            environment, "REFUND", "ORDER", orderNo != null ? orderNo : (rmaNo != null ? rmaNo : paymentNo),
+            amount);
         boolean livePsp = pspTransport != null && pspTransport.isLive();
         if (!simulatorAllowed && !livePsp) {
             throw new DcException(DcErrorCode.FORBIDDEN,

@@ -8,6 +8,7 @@ import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.security.identity.VerifiedIdentity;
 import com.deepcommerce.platform.security.identity.VerifiedIdentityContext;
+import com.deepcommerce.platform.metrics.BusinessSloMetrics;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
@@ -85,6 +86,9 @@ public class NotificationService {
 
     @Autowired(required = false)
     private NotificationTemplateService templateService;
+
+    @Autowired(required = false)
+    private BusinessSloMetrics businessSloMetrics;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(2))
@@ -237,6 +241,9 @@ public class NotificationService {
             log.warn("Notification {} FAILED: {}", record.getNotificationNo(), result.error());
         }
         notificationRecordRepository.save(record);
+        if (businessSloMetrics != null) {
+            businessSloMetrics.event("notification", result.success() ? "success" : "failure");
+        }
     }
 
     private ProviderResult callProvider(NotificationRecord record, String credential) {

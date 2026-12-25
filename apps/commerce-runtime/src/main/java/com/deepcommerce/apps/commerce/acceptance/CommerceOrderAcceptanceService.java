@@ -1,5 +1,7 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient;
+import com.deepcommerce.apps.commerce.fulfillment.InventoryReservationService;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.ScopedCommandReceiptRepository;
@@ -20,11 +22,13 @@ import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.outbox.OutboxWriter;
+import com.deepcommerce.platform.metrics.BusinessSloMetrics;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -73,6 +77,15 @@ public class CommerceOrderAcceptanceService {
 
     @Value("${ce.quote.enforce:false}")
     private boolean quoteEnforce;
+
+    @Autowired(required = false)
+    private InventoryReservationService inventoryReservationService;
+
+    @Autowired(required = false)
+    private BusinessSloMetrics businessSloMetrics;
+
+    @Autowired(required = false)
+    private CommerceIntegrationClient commerceIntegrationClient;
 
     private record LineSpec(String sku, String productName, int quantity, BigDecimal unitPrice,
                             String priceSource, String priceVersion, String roundingMode,
@@ -190,6 +203,22 @@ public class CommerceOrderAcceptanceService {
                 .map(line -> new LineSpec(line.sku(), null, line.quantity(), line.price(),
                     "LEGACY_DIRECT_INPUT", null, "HALF_UP", null, null, null, null))
                 .toList();
+        }
+
+        // A-02: when inventory reservation is enabled, ATP is checked against OMS before any order is created.
+        if (inventoryReservationService != null && inventoryReservationService.isEnabled()
+            && commerceIntegrationClient != null) {
+            for (LineSpec line : linesToUse) {
+                Map<String, Object> atp = commerceIntegrationClient.omsInventoryAvailability(scope, line.sku(), storeCode);
+                Object available = atp.get("available");
+                Object availableQtyRaw = atp.get("availableQty");
+                int availableQty = availableQtyRaw instanceof Number n ? n.intValue() : -1;
+                if (Boolean.FALSE.equals(available) || (availableQty >= 0 && availableQty < line.quantity())) {
+                    throw new DcException(DcErrorCode.INVENTORY_INSUFFICIENT,
+                        "Insufficient ATP for sku " + line.sku() + " (requested=" + line.quantity()
+                            + ", available=" + availableQty + ")");
+                }
+            }
         }
 
         Order order = new Order();
@@ -323,6 +352,9 @@ public class CommerceOrderAcceptanceService {
             : "Order risk unavailable from " + (quoteNo == null ? "direct input" : "trusted quote");
         traceService.record(scope.getTenantId(), saved.getOrderNo(), "commerce-runtime", "Order", "order",
             traceStatus, traceMessage, traceDetails);
+        if (businessSloMetrics != null) {
+            businessSloMetrics.event("order", RiskGateService.PASS.equals(risk.decision()) ? "accepted" : "risk_" + risk.decision().toLowerCase(java.util.Locale.ROOT));
+        }
         log.info("Order {} status={} tenant={} quote={} risk={}",
             saved.getOrderNo(), orderStatus, scope.getTenantId(), quoteNo, risk.decision());
         return saved;

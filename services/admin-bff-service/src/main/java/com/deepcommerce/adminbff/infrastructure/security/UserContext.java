@@ -104,6 +104,10 @@ public class UserContext {
         return false;
     }
 
+    public String getSubjectForSessions() {
+        return userId;
+    }
+
     public boolean isMaisonWorkspace() {
         return !isGroupWorkspace();
     }

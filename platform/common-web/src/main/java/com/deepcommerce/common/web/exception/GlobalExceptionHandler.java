@@ -24,9 +24,12 @@ public class GlobalExceptionHandler {
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND, ORDER_NOT_FOUND, PAYMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
+            case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE,
+                 INVENTORY_INSUFFICIENT, INVENTORY_RESERVE_FAILED, PAYMENT_FAILED,
+                 COMPLIANCE_CHECK_FAILED, DETECTION_RISK_REJECT -> HttpStatus.CONFLICT;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case DOWNSTREAM_ERROR -> HttpStatus.BAD_GATEWAY;
+            case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         String code = e.getErrorCode() == null ? "ERROR" : e.getErrorCode().getCode();

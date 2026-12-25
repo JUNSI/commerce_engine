@@ -8,6 +8,7 @@ import com.deepcommerce.apps.integration.connector.MaisonConnectorBinding;
 import com.deepcommerce.apps.integration.connector.MaisonConnectorBindingRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.metrics.BusinessSloMetrics;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.trace.TraceContext;
@@ -39,6 +40,9 @@ public class SpokeOperationsService {
     private final SpokeReadinessService readinessService;
 
     @Autowired(required = false)
+    private BusinessSloMetrics businessSloMetrics;
+
+    @Autowired(required = false)
     private MaisonConnectorBindingRepository bindingRepository;
 
     @Autowired(required = false)
@@ -57,6 +61,10 @@ public class SpokeOperationsService {
             validateCustomization(body.get("customization"));
         }
         Map<String, Object> payload = new LinkedHashMap<>(body);
+        if (body.get("customization") instanceof Map<?, ?> customization && !customization.isEmpty()
+            && (body.get("customizationContentHash") == null || String.valueOf(body.get("customizationContentHash")).isBlank())) {
+            payload.put("customizationContentHash", customizationHash(customization));
+        }
         applyScope(payload);
         return invoke("oms", "handoff", "POST", "/orders/handoff", payload, idempotencyKey, true);
     }
@@ -90,6 +98,19 @@ public class SpokeOperationsService {
         Map<String, Object> payload = new LinkedHashMap<>(body);
         applyScope(payload);
         return invoke("oms", "inventory-sync", "POST", "/inventory/sync", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsInventoryAvailability(String sku, String nodeCode) {
+        String normalized = requirePath(sku, "sku");
+        String path = "/inventory/availability?sku=" + encode(normalized);
+        if (nodeCode != null && !nodeCode.isBlank()) path += "&nodeCode=" + encode(nodeCode.trim());
+        return invoke("oms", "inventory-availability", "GET", path, null, null, true);
+    }
+
+    public Map<String, Object> omsInventoryFeed(String since) {
+        String path = "/inventory/feed";
+        if (since != null && !since.isBlank()) path += "?since=" + encode(since.trim());
+        return invoke("oms", "inventory-feed", "GET", path, null, null, true);
     }
 
     public Map<String, Object> omsInventoryReserve(Map<String, Object> body, String idempotencyKey) {
@@ -330,6 +351,9 @@ public class SpokeOperationsService {
     @SuppressWarnings("unchecked")
     private void recordOperation(TransactionScope scope, String spokeKey, String action,
                                  String status, boolean success, String message, boolean oms) {
+        if (businessSloMetrics != null) {
+            businessSloMetrics.event("spoke_" + spokeKey + "_" + action, success ? "success" : "failure");
+        }
         try {
             if (auditBridge != null) {
                 auditBridge.record(scope.getTenantId(), IntegrationRequestContext.getWorkspaceId(),
@@ -369,6 +393,19 @@ public class SpokeOperationsService {
                 .orElse("oms-unbound");
         }
         return spokeKey + "-spoke";
+    }
+
+    private static String customizationHash(Map<?, ?> customization) {
+        StringBuilder sb = new StringBuilder();
+        customization.entrySet().stream()
+            .sorted(java.util.Comparator.comparing(e -> String.valueOf(e.getKey())))
+            .forEach(e -> sb.append(e.getKey()).append('=').append(e.getValue()).append(';'));
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     private static void requireInventoryFields(Map<String, Object> body) {

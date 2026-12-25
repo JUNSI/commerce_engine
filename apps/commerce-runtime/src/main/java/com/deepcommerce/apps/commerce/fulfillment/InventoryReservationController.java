@@ -43,10 +43,12 @@ public class InventoryReservationController {
         try {
             TransactionScope scope = TransactionScopeContext.require();
             List<InventoryReservationService.ReservationItem> items = items(body);
+            Integer expiresInSeconds = body != null && body.get("expiresInSeconds") instanceof Number n
+                ? n.intValue() : null;
             List<InventoryReservation> result = service.reserveOrder(scope,
                 text(body == null ? null : body.get("orderNo")), items,
                 text(body == null ? null : body.get("storeCode")),
-                text(body == null ? null : body.get("channel")));
+                text(body == null ? null : body.get("channel")), expiresInSeconds);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("data", result.stream().map(this::view).toList());
             out.put("total", result.size());
@@ -80,6 +82,17 @@ public class InventoryReservationController {
                 text(body == null ? null : body.get("orderNo")));
             return ResponseEntity.ok(Result.ok(Map.of("data", result.stream().map(this::view).toList(),
                 "total", result.size()), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:inventory:adjust")
+    @PostMapping("/adjust")
+    public ResponseEntity<?> adjust(@RequestBody(required = false) Map<String, Object> body) {
+        try {
+            return ResponseEntity.ok(Result.ok(service.adjust(TransactionScopeContext.require(), body),
+                TraceContext.getOrCreate()));
         } catch (RuntimeException e) {
             return error(e);
         }

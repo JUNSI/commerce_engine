@@ -455,7 +455,8 @@ public class DtcIngressController {
             case FORBIDDEN, DETECTION_RISK_REJECT -> HttpStatus.FORBIDDEN;
             case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-            case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
+            case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE,
+                 INVENTORY_INSUFFICIENT, INVENTORY_RESERVE_FAILED, PAYMENT_FAILED -> HttpStatus.CONFLICT;
             case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };

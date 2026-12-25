@@ -1,0 +1,371 @@
+openapi: 3.0.3
+x-ce-lifecycle: active
+x-ce-owner-runtime: management-runtime
+x-ce-runtimes: "commerce-runtime,payment-runtime,integration-runtime,management-runtime,admin-bff"
+x-ce-contract-version: "1.0.0"
+info:
+  title: Gap Closure Capability APIs
+  version: 1.0.0
+  description: |
+    Active contract for gap-closure capabilities delivered across runtimes:
+    fapiao lifecycle, carrier callbacks, CRM 360, marketplace mirror, customization
+    preview/confirm, notification ops/CIAM, dynamic feature flags, channel/partner/device
+    identity, reconciliation work items, exception workbench, privacy lifecycle, PDP,
+    access reviews, DLQ operations and admin OIDC.
+paths:
+  /api/v1/integrations/fapiao/requests:
+    get:
+      operationId: listFapiaoRequests
+      tags: [Fapiao]
+      summary: List fapiao lifecycle requests for the tenant/Maison
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '../_common.yaml#/components/schemas/Result'}}}}
+    post:
+      operationId: applyFapiaoRequest
+      tags: [Fapiao]
+      summary: Apply for fapiao (duplicate check, provider issue, idempotency key)
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '../_common.yaml#/components/schemas/Result'}}}}
+        '409': {description: Duplicate active fapiao}
+        '503': {description: Provider unavailable, status not marked ISSUED}
+  /api/v1/integrations/fapiao/requests/{requestNo}/retry:
+    post:
+      operationId: retryFapiaoRequest
+      tags: [Fapiao]
+      summary: Retry a failed fapiao issue using the same idempotency key
+      parameters:
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '503': {description: Provider unavailable}
+  /api/v1/integrations/fapiao/requests/{requestNo}/red-flush:
+    post:
+      operationId: redFlushFapiaoRequest
+      tags: [Fapiao]
+      summary: Red-flush an issued fapiao (requires high-risk approval when enforced)
+      parameters:
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '403': {description: Approval required}
+  /api/v1/integrations/fapiao/requests/{requestNo}/reissue:
+    post:
+      operationId: reissueFapiaoRequest
+      tags: [Fapiao]
+      summary: Reissue fapiao after red-flush
+      parameters:
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/fapiao/requests/{requestNo}/download:
+    get:
+      operationId: downloadFapiaoRequest
+      tags: [Fapiao]
+      summary: Audited fapiao download metadata with watermark
+      parameters:
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /callbacks/fapiao/{provider}:
+    post:
+      operationId: fapiaoCallback
+      tags: [Fapiao]
+      summary: Signed fapiao provider callback (HMAC + replay protection)
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: Invalid signature}
+  /callbacks/carrier/{provider}:
+    post:
+      operationId: carrierCallback
+      tags: [Carrier]
+      summary: Signed carrier tracking callback with duplicate/conflict/anomaly handling
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '409': {description: Event id reused with different payload}
+  /api/v1/integrations/carrier/anomalies:
+    get:
+      operationId: listCarrierAnomalies
+      tags: [Carrier]
+      summary: List carrier tracking anomaly events
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/crm/customers/{customerId}/360:
+    get:
+      operationId: getCrmCustomer360
+      tags: [CRM]
+      summary: CRM customer projection with source/version/stale metadata
+      parameters:
+        - {name: customerId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/crm/customers/{customerId}/consent:
+    post:
+      operationId: syncCrmCustomerConsent
+      tags: [CRM]
+      summary: Propagate consent grant/withdrawal to CRM
+      parameters:
+        - {name: customerId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/marketplace2/mirror/sync:
+    post:
+      operationId: syncMarketplaceMirror
+      tags: [Marketplace]
+      summary: Read-only marketplace after-sales/settlement mirror sync
+      responses:
+        '200': {description: OK}
+        '503': {description: Upstream unavailable, existing mirror marked stale}
+  /api/v1/integrations/marketplace2/mirror/discrepancies:
+    get:
+      operationId: listMarketplaceMirrorDiscrepancies
+      tags: [Marketplace]
+      summary: List settlement discrepancies for reconciliation work items
+      responses:
+        '200': {description: OK}
+  /api/v1/customization/validate:
+    post:
+      operationId: validateCustomizationSelection
+      tags: [Customization]
+      summary: Validate external customization options/attachments and return preview contentHash
+      responses:
+        '200': {description: OK}
+        '400': {description: Invalid customization option or attachment}
+  /api/v1/customization/confirm:
+    post:
+      operationId: confirmCustomizationSelection
+      tags: [Customization]
+      summary: Confirm customization with server contentHash (tamper rejected)
+      responses:
+        '200': {description: OK}
+        '409': {description: Content hash mismatch}
+  /api/v1/notifications/ops/failed:
+    get:
+      operationId: listFailedNotifications
+      tags: [Notification]
+      summary: List failed notifications with masked recipients
+      responses:
+        '200': {description: OK}
+  /api/v1/notifications/ops/summary:
+    get:
+      operationId: notificationOpsSummary
+      tags: [Notification]
+      summary: Notification delivery/preference operational summary
+      responses:
+        '200': {description: OK}
+  /callbacks/notifications/{provider}:
+    post:
+      operationId: notificationProviderReceipt
+      tags: [Notification]
+      summary: Signed delivery/unsubscribe/complaint receipt webhook
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/identity/ciam/otp/request:
+    post:
+      operationId: requestCustomerOtp
+      tags: [CIAM]
+      summary: Request customer OTP via configured SMS provider (rate-limited)
+      responses:
+        '200': {description: OK}
+        '429': {description: OTP rate limit exceeded}
+  /api/v1/identity/ciam/otp/verify:
+    post:
+      operationId: verifyCustomerOtp
+      tags: [CIAM]
+      summary: Verify customer OTP and issue short-lived step-up proof
+      responses:
+        '200': {description: OK}
+        '401': {description: Invalid OTP}
+  /api/v1/identity/ciam/sessions:
+    post:
+      operationId: issueCustomerSession
+      tags: [CIAM]
+      summary: Issue customer session
+      responses:
+        '200': {description: OK}
+  /api/v1/identity/ciam/sessions/{sessionId}/revoke:
+    post:
+      operationId: revokeCustomerSession
+      tags: [CIAM]
+      summary: Revoke customer session
+      parameters:
+        - {name: sessionId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/identity/access/clients:
+    post:
+      operationId: createChannelClient
+      tags: [ChannelIdentity]
+      summary: Register channel client credential with scope/store/quota constraints
+      responses:
+        '200': {description: OK}
+  /api/v1/identity/access/validate:
+    post:
+      operationId: validateChannelClient
+      tags: [ChannelIdentity]
+      summary: Validate channel client secret, scope, store scope and quota
+      responses:
+        '200': {description: OK}
+        '403': {description: Scope or read-only violation}
+        '429': {description: Quota exceeded}
+  /api/v1/identity/access/devices:
+    post:
+      operationId: bindRetailDevice
+      tags: [ChannelIdentity]
+      summary: Bind POS/CRC/Retail device certificate fingerprint to store scope
+      responses:
+        '200': {description: OK}
+  /api/v1/identity/access/partners:
+    post:
+      operationId: registerPartner
+      tags: [ChannelIdentity]
+      summary: Register partner pending approval
+      responses:
+        '200': {description: OK}
+  /api/v1/feature-flags:
+    get:
+      operationId: listFeatureFlagOverrides
+      tags: [FeatureFlags]
+      summary: List scoped feature flag overrides
+      responses:
+        '200': {description: OK}
+    post:
+      operationId: upsertFeatureFlagOverride
+      tags: [FeatureFlags]
+      summary: Upsert tenant/Maison/channel override with rollout/whitelist/kill switch
+      responses:
+        '200': {description: OK}
+  /api/v1/feature-flags/evaluate:
+    get:
+      operationId: evaluateFeatureFlag
+      tags: [FeatureFlags]
+      summary: Evaluate feature flag with scope specificity and kill switch
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/reconciliation/work-items:
+    get:
+      operationId: listReconciliationWorkItems
+      tags: [Reconciliation]
+      summary: List reconciliation discrepancy work items
+      responses:
+        '200': {description: OK}
+    post:
+      operationId: createReconciliationWorkItem
+      tags: [Reconciliation]
+      summary: Create a reconciliation work item manually
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/reconciliation/run/{domain}:
+    post:
+      operationId: runReconciliationDomain
+      tags: [Reconciliation]
+      summary: Run cross-domain reconciliation and create deduplicated work items
+      parameters:
+        - {name: domain, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/exceptions:
+    get:
+      operationId: listExceptions
+      tags: [ExceptionCenter]
+      summary: Aggregate DLQ, reconciliation, sync, notification, carrier and approval exceptions
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/exceptions/actions:
+    post:
+      operationId: actOnException
+      tags: [ExceptionCenter]
+      summary: Dispatch audited remediation action for an exception
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/dlq:
+    get:
+      operationId: listDlqEvents
+      tags: [DLQ]
+      summary: List dead-letter events with operations status
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/dlq/{id}/replay:
+    post:
+      operationId: replayDlqEvent
+      tags: [DLQ]
+      summary: Replay dead-letter event through configured replay endpoint
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: OK}
+        '403': {description: High-risk approval required}
+  /admin/api/v1/high-risk-approvals/anomalies:
+    get:
+      operationId: listHighRiskAnomalies
+      tags: [HighRisk]
+      summary: Detect break-glass/SoD/after-hours/repeated high-risk anomalies
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/audit-logs/integrity/verify:
+    get:
+      operationId: verifyAuditHashChain
+      tags: [Audit]
+      summary: Verify tamper-evident audit hash chain
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/privacy/subjects/{customerId}/erase:
+    post:
+      operationId: erasePrivacySubject
+      tags: [Privacy]
+      summary: PIPL erasure/anonymization blocked by active legal holds
+      parameters:
+        - {name: customerId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '409': {description: Active legal hold blocks erasure}
+  /admin/api/v1/pdp/evaluate:
+    post:
+      operationId: evaluatePdp
+      tags: [PDP]
+      summary: Unified default-deny PDP evaluation with scope and field decisions
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/pdp/delegations:
+    post:
+      operationId: createPdpDelegation
+      tags: [PDP]
+      summary: Create delegated admin grant bounded by delegator permissions/scopes
+      responses:
+        '200': {description: OK}
+        '403': {description: Permission or scope delegation exceeds delegator}
+  /admin/api/v1/access-reviews:
+    post:
+      operationId: createAccessReviewCampaign
+      tags: [AccessReview]
+      summary: Launch access review campaign with certifiable/revocable items
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/auth/oidc/authorize:
+    post:
+      operationId: adminOidcAuthorize
+      tags: [AdminAuth]
+      summary: Start admin OIDC authorization-code + PKCE login
+      responses:
+        '200': {description: OK}
+  /admin/api/v1/auth/oidc/callback:
+    post:
+      operationId: adminOidcCallback
+      tags: [AdminAuth]
+      summary: Exchange code/state and issue admin session + rotating refresh token
+      responses:
+        '200': {description: OK}
+        '403': {description: Invalid or replayed state}
+  /admin/api/v1/auth/oidc/refresh:
+    post:
+      operationId: adminOidcRefresh
+      tags: [AdminAuth]
+      summary: Rotate admin refresh token with reuse detection
+      responses:
+        '200': {description: OK}
+        '401': {description: Invalid/revoked/reused refresh token}
