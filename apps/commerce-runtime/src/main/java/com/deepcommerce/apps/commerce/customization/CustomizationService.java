@@ -2,6 +2,10 @@ package com.deepcommerce.apps.commerce.customization;
 
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -27,8 +31,33 @@ public class CustomizationService {
     @Value("${ce.customization.enabled:false}")
     private boolean enabled;
 
+    @Autowired(required = false)
+    private CommerceIntegrationClient integrationClient;
+
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public Map<String, Object> externalOptions(String sku) {
+        if (!enabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "customization module disabled");
+        }
+        if (sku == null || sku.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
+        }
+        if (integrationClient == null) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "customization external options client is unavailable");
+        }
+        TransactionScope scope = TransactionScopeContext.require();
+        Map<String, Object> response = integrationClient.omsCustomizationOptions(scope, sku.trim());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sku", sku.trim());
+        out.put("options", response.getOrDefault("options", java.util.List.of()));
+        out.put("source", "OMS_SPOKE");
+        out.put("simulated", false);
+        out.put("fetchedAt", response.get("fetchedAt"));
+        return out;
     }
 
     /**

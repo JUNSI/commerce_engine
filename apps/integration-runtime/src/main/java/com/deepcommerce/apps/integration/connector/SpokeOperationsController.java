@@ -121,6 +121,20 @@ public class SpokeOperationsController {
     }
 
     @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/preorder/{preorderNo}/cancel")
+    public ResponseEntity<?> omsPreorderCancel(@PathVariable String preorderNo,
+                                               @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                               @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsPreorderCancel(preorderNo, body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/oms/customization/options")
+    public ResponseEntity<?> omsCustomizationOptions(@RequestParam("sku") String sku) {
+        return execute(() -> operationsService.omsCustomizationOptions(sku));
+    }
+
+    @RequirePermission("ic:adapter:operate")
     @PostMapping("/oms/fapiao")
     public ResponseEntity<?> omsFapiao(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                        @RequestBody(required = false) Map<String, Object> body) {
@@ -146,6 +160,28 @@ public class SpokeOperationsController {
     public ResponseEntity<?> carrierPickup(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                            @RequestBody(required = false) Map<String, Object> body) {
         return execute(() -> operationsService.carrierPickup(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/carrier/rates")
+    public ResponseEntity<?> carrierRates(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                          @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.carrierRates(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/carrier/labels")
+    public ResponseEntity<?> carrierLabel(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                          @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.carrierCreateLabel(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/carrier/pickups/{bookingNo}/cancel")
+    public ResponseEntity<?> carrierCancelPickup(@PathVariable String bookingNo,
+                                                 @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.carrierCancelPickup(bookingNo, body, idempotencyKey));
     }
 
     @RequirePermission("ic:adapter:view")

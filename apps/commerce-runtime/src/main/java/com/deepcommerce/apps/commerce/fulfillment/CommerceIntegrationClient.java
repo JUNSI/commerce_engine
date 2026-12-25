@@ -90,6 +90,17 @@ public class CommerceIntegrationClient {
             body, idempotencyKey, scope);
     }
 
+    public Map<String, Object> omsPreorder(TransactionScope scope, Map<String, Object> body,
+                                           String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/oms/preorder", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> omsPreorderCancel(TransactionScope scope, String preorderNo,
+                                                 Map<String, Object> body, String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/oms/preorder/" + encode(preorderNo) + "/cancel",
+            body, idempotencyKey, scope);
+    }
+
     public Map<String, Object> omsInventoryReserve(TransactionScope scope, Map<String, Object> body,
                                                    String idempotencyKey) {
         return call("POST", "/api/v1/integrations/oms/inventory/reserve", body, idempotencyKey, scope);
@@ -122,6 +133,11 @@ public class CommerceIntegrationClient {
 
     public Map<String, Object> carrierTracking(TransactionScope scope, String trackingNo) {
         return call("GET", "/api/v1/integrations/carrier/tracking/" + encode(trackingNo), null, null, scope);
+    }
+
+    public Map<String, Object> omsCustomizationOptions(TransactionScope scope, String sku) {
+        return call("GET", "/api/v1/integrations/oms/customization/options?sku=" + encode(sku),
+            null, null, scope);
     }
 
     public Map<String, Object> omsFapiao(TransactionScope scope, Map<String, Object> body,

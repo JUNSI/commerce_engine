@@ -2,12 +2,16 @@ package com.deepcommerce.apps.commerce.rma;
 
 import com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient;
 import com.deepcommerce.apps.commerce.fulfillment.ExternalActionLedgerService;
+import com.deepcommerce.apps.commerce.fulfillment.FulfillmentProcessService;
 import com.deepcommerce.apps.commerce.fulfillment.InventoryReservationService;
+import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.trace.TraceService;
 import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.order.domain.entity.Order;
+import com.deepcommerce.order.domain.entity.OrderItem;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
+import com.deepcommerce.order.domain.repository.OrderItemRepository;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -77,6 +81,15 @@ public class RmaService {
 
     @Autowired(required = false)
     private InventoryReservationService inventoryReservationService;
+
+    @Autowired(required = false)
+    private OrderItemRepository orderItemRepository;
+
+    @Autowired(required = false)
+    private CommerceOwnershipOperations ownershipOperations;
+
+    @Autowired(required = false)
+    private FulfillmentProcessService fulfillmentProcessService;
 
     @Value("${ce.rma.enabled:false}")
     private boolean rmaEnabled;
@@ -541,6 +554,9 @@ public class RmaService {
                     text(response.get("externalReference")), rma.getOmsExchangeNo()));
                 rma.setReplacementOrderNo(firstNonBlank(text(response.get("replacementOrderNo")),
                     rma.getReplacementOrderNo()));
+                if (rma.getReplacementOrderNo() != null) {
+                    ensureReplacementOrder(scope, rma, rma.getReplacementOrderNo());
+                }
             } else {
                 rma.setOmsReturnNo(firstNonBlank(text(response.get("omsReturnNo")),
                     text(response.get("externalReference")), rma.getOmsReturnNo()));
@@ -558,6 +574,66 @@ public class RmaService {
             if (e instanceof DcException dc) throw dc;
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
                 "OMS " + returnType + " creation failed");
+        }
+    }
+
+    private void ensureReplacementOrder(TransactionScope scope, ReturnCase rma, String replacementOrderNo) {
+        if (orderRepository == null || orderItemRepository == null || ownershipOperations == null) return;
+        if (orderRepository.findByOrderNo(replacementOrderNo).isPresent()) return;
+        Order original = orderRepository.findByOrderNo(rma.getOrderNo()).orElse(null);
+        if (original == null) return;
+        Order replacement = new Order();
+        replacement.setOrderNo(replacementOrderNo);
+        replacement.setChannel(original.getChannel());
+        replacement.setStoreCode(original.getStoreCode());
+        replacement.setBoutiqueCode(original.getBoutiqueCode());
+        replacement.setCustomerId(original.getCustomerId());
+        replacement.setCustomerExternalId(original.getCustomerExternalId());
+        replacement.setTotalAmount(original.getTotalAmount());
+        replacement.setCurrency(original.getCurrency());
+        replacement.setStatus("DRAFT");
+        replacement.setDraftOrder(true);
+        replacement.setRiskDecision("PASS");
+        replacement.setSourceSystem("RMA_EXCHANGE");
+        replacement.setPreviousOrderNumber(original.getOrderNo());
+        replacement.setReturnNumber(rma.getReturnNo());
+        replacement.setOrderType("EXCHANGE");
+        Order saved = orderRepository.save(replacement);
+        List<OrderItem> originalItems = orderItemRepository.findByOrderId(original.getId());
+        for (OrderItem item : originalItems) {
+            OrderItem copy = new OrderItem();
+            copy.setOrderId(saved.getId());
+            copy.setLineId("line-" + UUID.randomUUID().toString().substring(0, 8));
+            copy.setSkuId(item.getSkuId());
+            copy.setSkuNameSnapshot(item.getSkuNameSnapshot());
+            copy.setQty(item.getQty());
+            copy.setPriceSnapshot(item.getPriceSnapshot());
+            copy.setLineTotal(item.getLineTotal());
+            copy.setCurrency(item.getCurrency());
+            copy.setPriceSource(item.getPriceSource());
+            copy.setPriceVersion(item.getPriceVersion());
+            copy.setRoundingMode(item.getRoundingMode());
+            orderItemRepository.save(copy);
+        }
+        ownershipOperations.saveNewOrder(saved.getId(), saved.getOrderNo(), scope);
+        if (fulfillmentProcessService != null && fulfillmentProcessService.isEnabled()) {
+            try {
+                fulfillmentProcessService.startOrchestration(scope, saved, null);
+            } catch (RuntimeException e) {
+                log.warn("Replacement order {} created but fulfillment orchestration failed: {}",
+                    replacementOrderNo, e.getMessage());
+            }
+        }
+        recordTrace(scope, rma, "rma-exchange-order", "success",
+            "Replacement order " + replacementOrderNo + " created for exchange RMA " + rma.getReturnNo());
+        try {
+            outboxWriter.enqueue("order", replacementOrderNo, "order.exchange.created.v1",
+                objectMapper.writeValueAsString(Map.of(
+                    "orderNo", replacementOrderNo, "previousOrderNo", original.getOrderNo(),
+                    "returnNo", rma.getReturnNo(), "tenantId", rma.getTenantId())),
+                "order.events");
+        } catch (Exception e) {
+            log.warn("Failed to enqueue exchange order event for {}: {}", replacementOrderNo, e.getMessage());
         }
     }
 

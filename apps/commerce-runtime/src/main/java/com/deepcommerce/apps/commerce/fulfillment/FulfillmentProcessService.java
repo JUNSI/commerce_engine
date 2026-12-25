@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -66,6 +67,9 @@ public class FulfillmentProcessService {
 
     @Value("${ce.order.orchestration.enabled:false}")
     private boolean orchestrationEnabled;
+
+    @Value("${ce.order.preorder.ttl-minutes:1440}")
+    private long preorderTtlMinutes;
 
     public boolean isEnabled() {
         return orchestrationEnabled;
@@ -175,6 +179,230 @@ public class FulfillmentProcessService {
         process = processRepository.save(process);
         performHandoff(scope, process);
         return Optional.of(view(processRepository.findById(process.getId()).orElse(process), false));
+    }
+
+    public Map<String, Object> preorder(TransactionScope scope, String orderNo, Map<String, Object> body,
+                                        String idempotencyKey) {
+        requireEnabled();
+        requireScope(scope);
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository
+            .findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                "Fulfillment process not found for order: " + orderNo));
+        if (List.of("FULFILLMENT_COMPLETED", "CANCELLED").contains(process.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Cannot create preorder for terminal fulfillment: " + process.getStatus());
+        }
+        if (process.getPreorderNo() != null && List.of("RESERVED", "CONVERTED").contains(process.getPreorderStatus())) {
+            return view(process, false);
+        }
+        Order order = orderRepository.findByOrderNo(normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found: " + normalized));
+        List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+        String sku = body == null || body.get("sku") == null ? null : String.valueOf(body.get("sku")).trim();
+        OrderItem target = items.stream()
+            .filter(i -> sku == null || sku.isBlank() || sku.equals(i.getSkuId()))
+            .findFirst()
+            .orElseThrow(() -> new DcException(DcErrorCode.INVALID_REQUEST, "No order item matches preorder sku"));
+        int quantity = body != null && body.get("quantity") instanceof Number n ? n.intValue() : target.getQty();
+        if (quantity <= 0 || quantity > target.getQty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Preorder quantity must be between 1 and order item quantity");
+        }
+        String key = idempotencyKey == null || idempotencyKey.isBlank()
+            ? "oms-preorder:" + normalized + ":" + target.getSkuId() : idempotencyKey.trim();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", normalized);
+        payload.put("sku", target.getSkuId());
+        payload.put("quantity", quantity);
+        payload.put("storeCode", process.getStoreCode());
+        payload.put("channel", process.getChannel());
+        Map<String, Object> response = ledgerService.execute(scope, process.getProcessNo(), normalized,
+            "OMS_PREORDER", key, null, () -> integrationClient.omsPreorder(scope, payload, key));
+        process.setPreorderNo(firstNonBlank(text(response.get("preorderNo")),
+            text(response.get("externalReference")), "PRE-" + normalized));
+        process.setPreorderStatus("RESERVED");
+        LocalDateTime expiresAt;
+        if (body != null && body.get("expiresInSeconds") instanceof Number n) {
+            long seconds = Math.max(n.longValue(), 0);
+            expiresAt = LocalDateTime.now().plusSeconds(seconds);
+        } else {
+            expiresAt = LocalDateTime.now().plusMinutes(Math.max(preorderTtlMinutes, 1));
+        }
+        process.setPreorderExpiresAt(expiresAt);
+        if (List.of("INVENTORY_PENDING", "INVENTORY_FAILED").contains(process.getStatus())) {
+            process.setStatus("PREORDER_PENDING");
+            process.setCurrentStep("PREORDER_RESERVED");
+        }
+        process = processRepository.save(process);
+        emitOutbox(process, "order.preorder.reserved.v1", Map.of(
+            "orderNo", normalized, "processNo", process.getProcessNo(),
+            "preorderNo", process.getPreorderNo(), "sku", target.getSkuId(), "quantity", quantity));
+        trace(scope, process, "fulfillment-preorder-reserved", "success",
+            "Preorder " + process.getPreorderNo() + " reserved for order " + normalized,
+            Map.of("preorderNo", process.getPreorderNo()));
+        Map<String, Object> out = new LinkedHashMap<>(view(process, false));
+        out.put("preorderNo", process.getPreorderNo());
+        out.put("preorderStatus", process.getPreorderStatus());
+        out.put("preorderExpiresAt", process.getPreorderExpiresAt());
+        return out;
+    }
+
+    public Map<String, Object> convertPreorder(TransactionScope scope, String orderNo) {
+        requireEnabled();
+        requireScope(scope);
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository
+            .findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                "Fulfillment process not found for order: " + orderNo));
+        if (process.getPreorderNo() == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Order has no reserved preorder to convert");
+        }
+        if ("CONVERTED".equals(process.getPreorderStatus()) && "PAYMENT_PENDING".equals(process.getStatus())) {
+            return view(process, false);
+        }
+        if (process.getPreorderExpiresAt() != null && process.getPreorderExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Preorder has expired and cannot be converted");
+        }
+        Order order = orderRepository.findByOrderNo(normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found: " + normalized));
+        advanceInventory(scope, process, order);
+        if ("INVENTORY_FAILED".equals(process.getStatus())) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Inventory reservation failed during preorder conversion: " + process.getFailureReason());
+        }
+        process.setPreorderStatus("CONVERTED");
+        process.setCurrentStep("PAYMENT_INTENT");
+        process = processRepository.save(process);
+        emitOutbox(process, "order.preorder.converted.v1", Map.of(
+            "orderNo", normalized, "processNo", process.getProcessNo(),
+            "preorderNo", process.getPreorderNo(), "status", process.getStatus()));
+        trace(scope, process, "fulfillment-preorder-converted", "success",
+            "Preorder " + process.getPreorderNo() + " converted to reserved inventory", Map.of());
+        return view(process, false);
+    }
+
+    public Map<String, Object> expirePreorder(TransactionScope scope, String orderNo) {
+        requireEnabled();
+        requireScope(scope);
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository
+            .findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                "Fulfillment process not found for order: " + orderNo));
+        if (!"RESERVED".equals(process.getPreorderStatus()) || process.getPreorderNo() == null) {
+            return view(process, false);
+        }
+        if (process.getPreorderExpiresAt() != null && process.getPreorderExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Preorder is not yet due for expiry: " + process.getPreorderExpiresAt());
+        }
+        String key = "oms-preorder-cancel:" + normalized;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", normalized);
+        payload.put("preorderNo", process.getPreorderNo());
+        payload.put("reason", "PREORDER_EXPIRED");
+        final String preorderNoFinal = process.getPreorderNo();
+        ledgerService.execute(scope, process.getProcessNo(), normalized, "OMS_PREORDER_CANCEL",
+            key, null, () -> integrationClient.omsPreorderCancel(scope, preorderNoFinal, payload, key));
+        if (inventoryService.isEnabled()) {
+            try {
+                inventoryService.releaseOrder(scope, normalized, "PREORDER_EXPIRED");
+            } catch (RuntimeException e) {
+                log.warn("Preorder expiry inventory release failed for {}: {}", normalized, e.getMessage());
+            }
+        }
+        process.setPreorderStatus("EXPIRED");
+        process.setStatus("CANCELLED");
+        process.setCurrentStep("CANCELLED");
+        process.setFailureReason("PREORDER_EXPIRED");
+        process = processRepository.save(process);
+        Order order = orderRepository.findByOrderNo(normalized).orElse(null);
+        if (order != null) {
+            order.setStatus("CANCELLED");
+            orderRepository.save(order);
+        }
+        emitOutbox(process, "order.preorder.expired.v1", Map.of(
+            "orderNo", normalized, "processNo", process.getProcessNo(), "preorderNo", process.getPreorderNo()));
+        trace(scope, process, "fulfillment-preorder-expired", "success",
+            "Preorder " + process.getPreorderNo() + " expired and cancelled", Map.of());
+        return view(process, false);
+    }
+
+    public Map<String, Object> partialCancel(TransactionScope scope, String orderNo, Map<String, Object> body,
+                                             String idempotencyKey) {
+        requireEnabled();
+        requireScope(scope);
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository
+            .findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                "Fulfillment process not found for order: " + orderNo));
+        if (List.of("FULFILLMENT_COMPLETED", "CANCELLED").contains(process.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Cannot partially cancel terminal fulfillment: " + process.getStatus());
+        }
+        if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
+        }
+        String sku = String.valueOf(body.get("sku")).trim();
+        int cancelQty = body.get("quantity") instanceof Number n ? n.intValue() : 0;
+        if (cancelQty <= 0) throw new DcException(DcErrorCode.INVALID_REQUEST, "quantity must be positive");
+        String reason = body.get("reason") == null ? "PARTIAL_CANCEL" : String.valueOf(body.get("reason"));
+        Order order = orderRepository.findByOrderNo(normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found: " + normalized));
+        OrderItem item = orderItemRepository.findByOrderId(order.getId()).stream()
+            .filter(i -> sku.equals(i.getSkuId())).findFirst()
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Order item not found for sku: " + sku));
+        if (cancelQty > item.getQty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "Cancel quantity exceeds order item quantity " + item.getQty());
+        }
+        String requestId = idempotencyKey == null || idempotencyKey.isBlank()
+            ? "partial-cancel:" + normalized + ":" + sku + ":" + cancelQty + ":" + UUID.randomUUID().toString().substring(0, 8)
+            : idempotencyKey.trim();
+        String modifyKey = requestId + ":oms";
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("partialCancel", Map.of("sku", sku, "quantity", cancelQty, "reason", reason));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", normalized);
+        payload.put("omsOrderNo", process.getOmsOrderNo());
+        payload.put("changes", changes);
+        Map<String, Object> modifyResponse = ledgerService.execute(scope, process.getProcessNo(), normalized,
+            "OMS_PARTIAL_CANCEL", modifyKey, null,
+            () -> integrationClient.omsModify(scope, normalized, payload, modifyKey));
+        if (!Boolean.TRUE.equals(modifyResponse.get("idempotentReplay"))) {
+            item.setQty(item.getQty() - cancelQty);
+            item.setLineTotal(item.getPriceSnapshot() == null ? item.getLineTotal()
+                : item.getPriceSnapshot().multiply(BigDecimal.valueOf(item.getQty())));
+            orderItemRepository.save(item);
+            BigDecimal canceledAmount = item.getPriceSnapshot() == null ? BigDecimal.ZERO
+                : item.getPriceSnapshot().multiply(BigDecimal.valueOf(cancelQty));
+            if (order.getTotalAmount() != null) {
+                order.setTotalAmount(order.getTotalAmount().subtract(canceledAmount).max(BigDecimal.ZERO));
+                orderRepository.save(order);
+            }
+            if (inventoryService.isEnabled()) {
+                inventoryService.releasePartial(scope, normalized, sku, cancelQty, reason, requestId);
+            }
+        }
+        trace(scope, process, "fulfillment-partial-cancelled", "success",
+            "Partially cancelled " + cancelQty + " of sku " + sku + " on order " + normalized,
+            Map.of("sku", sku, "quantity", cancelQty));
+        emitOutbox(process, "order.partial-cancelled.v1", Map.of(
+            "orderNo", normalized, "processNo", process.getProcessNo(), "sku", sku,
+            "quantity", cancelQty, "reason", reason));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("process", view(process, false));
+        out.put("orderNo", normalized);
+        out.put("sku", sku);
+        out.put("cancelledQuantity", cancelQty);
+        out.put("remainingItemQuantity", item.getQty());
+        out.put("remainingOrderTotal", order.getTotalAmount());
+        out.put("omsResponse", modifyResponse);
+        out.put("idempotencyKey", requestId);
+        return out;
     }
 
     public Map<String, Object> retry(TransactionScope scope, String orderNo) {
@@ -598,6 +826,9 @@ public class FulfillmentProcessService {
         v.put("paymentIntentNo", p.getPaymentIntentNo());
         v.put("paymentNo", p.getPaymentNo());
         v.put("omsOrderNo", p.getOmsOrderNo());
+        v.put("preorderNo", p.getPreorderNo());
+        v.put("preorderStatus", p.getPreorderStatus());
+        v.put("preorderExpiresAt", p.getPreorderExpiresAt());
         v.put("failureCode", p.getFailureCode());
         v.put("failureReason", p.getFailureReason());
         v.put("retryCount", p.getRetryCount());

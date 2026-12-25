@@ -13,4 +13,7 @@ public interface FulfillmentProcessRepository extends JpaRepository<FulfillmentP
     Optional<FulfillmentProcess> findByTenantIdAndOmsOrderNo(String tenantId, String omsOrderNo);
 
     List<FulfillmentProcess> findByTenantIdAndStatusIn(String tenantId, List<String> statuses);
+
+    List<FulfillmentProcess> findByTenantIdAndPreorderStatusAndPreorderExpiresAtBefore(
+        String tenantId, String preorderStatus, java.time.LocalDateTime cutoff);
 }

@@ -117,6 +117,8 @@ ce:
     timeout-ms: ${CE_NOTIFICATION_TIMEOUT_MS:2500}
     max-retries: ${CE_NOTIFICATION_MAX_RETRIES:1}
     from: ${CE_NOTIFICATION_FROM:no-reply@commerce-engine.local}
+    webhook-secret-ref: ${CE_NOTIFICATION_WEBHOOK_SECRET_REF:}
+    webhook-tolerance-seconds: ${CE_NOTIFICATION_WEBHOOK_TOLERANCE_SECONDS:300}
   identity:
     myaccess:
       enabled: ${CE_IDENTITY_MYACCESS_ENABLED:false}

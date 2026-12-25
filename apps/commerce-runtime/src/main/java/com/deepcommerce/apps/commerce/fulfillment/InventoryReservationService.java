@@ -157,6 +157,62 @@ public class InventoryReservationService {
         return result;
     }
 
+    public List<InventoryReservation> releasePartial(TransactionScope scope, String orderNo, String sku,
+                                                     int quantity, String reason, String requestId) {
+        requireEnabled();
+        requireScope(scope);
+        if (orderNo == null || orderNo.isBlank() || sku == null || sku.isBlank() || quantity <= 0) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "orderNo, sku and positive quantity are required");
+        }
+        String req = requestId == null || requestId.isBlank()
+            ? UUID.randomUUID().toString().replace("-", "") : requestId.trim();
+        List<InventoryReservation> rows = repository
+            .findByTenantIdAndOrderNoOrderByCreatedAtAsc(scope.getTenantId(), orderNo.trim()).stream()
+            .filter(r -> sku.trim().equals(r.getSku()) && "RESERVED".equals(r.getStatus()))
+            .toList();
+        List<InventoryReservation> updated = new ArrayList<>();
+        int remaining = quantity;
+        for (InventoryReservation row : rows) {
+            if (remaining <= 0) break;
+            int take = Math.min(remaining, row.getQuantity() == null ? 0 : row.getQuantity());
+            if (take <= 0) continue;
+            if (take == row.getQuantity()) {
+                updated.add(releaseRow(scope, row, reason == null ? "PARTIAL_CANCEL" : reason, "RELEASED"));
+            } else {
+                String idempotencyKey = "inventory-release-partial:" + req + ":" + row.getReservationNo();
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("reservationNo", row.getReservationNo());
+                payload.put("externalReference", row.getExternalReference());
+                payload.put("orderNo", row.getOrderNo());
+                payload.put("sku", row.getSku());
+                payload.put("quantity", take);
+                payload.put("reason", reason == null ? "PARTIAL_CANCEL" : reason);
+                try {
+                    Map<String, Object> response = ledgerService.execute(scope, null, row.getOrderNo(),
+                        "INVENTORY_RELEASE", idempotencyKey, null,
+                        () -> integrationClient.omsInventoryRelease(scope, payload, idempotencyKey));
+                    if (!Boolean.TRUE.equals(response.get("idempotentReplay"))) {
+                        row.setQuantity(row.getQuantity() - take);
+                        row.setFailureReason(reason == null ? "PARTIAL_CANCEL" : reason);
+                        row = repository.save(row);
+                    }
+                    updated.add(row);
+                    remaining -= take;
+                } catch (RuntimeException e) {
+                    row.setFailureReason(truncate(e.getMessage(), 500));
+                    repository.save(row);
+                    if (e instanceof DcException dc) throw dc;
+                    throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "Inventory partial release failed");
+                }
+            }
+        }
+        if (remaining == quantity) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "No RESERVED inventory found to release for " + orderNo + "/" + sku);
+        }
+        return updated;
+    }
+
     public List<InventoryReservation> convertOrder(TransactionScope scope, String orderNo) {
         requireEnabled();
         requireScope(scope);

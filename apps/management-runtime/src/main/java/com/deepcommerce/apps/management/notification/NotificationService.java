@@ -69,6 +69,7 @@ public class NotificationService {
         private String recipient;
         private String subject;
         private String content;
+        private String locale;
         private String referenceNo;
         private String templateCode;
         private Map<String, Object> variables;
@@ -81,6 +82,9 @@ public class NotificationService {
 
     @Autowired(required = false)
     private ConsentLedgerService consentLedgerService;
+
+    @Autowired(required = false)
+    private NotificationTemplateService templateService;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(2))
@@ -132,6 +136,21 @@ public class NotificationService {
         String normalizedChannel = channel.toUpperCase(Locale.ROOT);
         String recipientValue = recipient;
         checkConsent(tenantId, normalizedChannel, recipientValue);
+        String locale = trimToNull(request.getLocale());
+        if (templateService != null && trimToNull(request.getTemplateCode()) != null
+            && (trimToNull(request.getSubject()) == null || trimToNull(request.getContent()) == null)) {
+            NotificationTemplate template = templateService.findActive(
+                tenantId, scope == null ? null : scope.getMaisonId(),
+                request.getTemplateCode().trim(), normalizedChannel, locale);
+            if (template == null) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "No active notification template found for " + request.getTemplateCode());
+            }
+            if (trimToNull(request.getSubject()) == null) request.setSubject(template.getSubjectTemplate());
+            if (trimToNull(request.getContent()) == null) request.setContent(template.getContentTemplate());
+            if (locale == null) locale = template.getLocale();
+            request.setLocale(locale);
+        }
         String credential = null;
         if (transportWired) {
             credential = resolveCredential(credentialRef);
@@ -143,6 +162,9 @@ public class NotificationService {
         Map<String, Object> variables = request.getVariables() == null ? Map.of() : request.getVariables();
         String subject = render(trimToNull(request.getSubject()), variables);
         String content = render(request.getContent(), variables);
+        if (content == null || content.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "notification content or active template is required");
+        }
 
         NotificationRecord record = new NotificationRecord();
         record.setNotificationNo("NTF-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT));
@@ -307,6 +329,39 @@ public class NotificationService {
         }
     }
 
+    public Map<String, Object> applyReceipt(String notificationNo, String provider, String providerStatus,
+                                            String detail, String webhookEventId) {
+        if (notificationNo == null || notificationNo.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "notificationNo is required");
+        }
+        if (providerStatus == null || providerStatus.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "providerStatus is required");
+        }
+        NotificationRecord record = notificationRecordRepository.findAll().stream()
+            .filter(r -> notificationNo.trim().equals(r.getNotificationNo()))
+            .findFirst()
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
+                "Notification not found: " + notificationNo));
+        String normalized = providerStatus.trim().toUpperCase(Locale.ROOT);
+        record.setProviderStatus(normalized);
+        record.setReceiptDetail(truncate(detail, 500));
+        if (List.of("DELIVERED", "READ", "CLICKED").contains(normalized)) {
+            record.setDeliveredAt(LocalDateTime.now());
+        } else if (List.of("BOUNCED", "COMPLAINED", "DELIVERY_FAILED").contains(normalized)) {
+            record.setFailureReason("Provider receipt " + normalized + (detail == null ? "" : ": " + detail));
+        }
+        NotificationRecord saved = notificationRecordRepository.save(record);
+        try {
+            TraceContext.getOrCreate();
+        } catch (Exception ignored) {
+            // trace id not required for receipt persistence
+        }
+        Map<String, Object> out = toView(saved);
+        out.put("webhookEventId", webhookEventId);
+        out.put("provider", provider);
+        return out;
+    }
+
     public Map<String, Object> status() {
         boolean credentialOk = transportWired && resolveCredential(credentialRef) != null;
         Map<String, Object> out = new LinkedHashMap<>();
@@ -400,6 +455,9 @@ public class NotificationService {
         view.put("status", record.getStatus());
         view.put("failureReason", record.getFailureReason());
         view.put("providerReference", record.getProviderReference());
+        view.put("providerStatus", record.getProviderStatus());
+        view.put("deliveredAt", record.getDeliveredAt());
+        view.put("receiptDetail", record.getReceiptDetail());
         view.put("attempts", record.getAttempts());
         view.put("createdBy", record.getCreatedBy());
         view.put("createdAt", record.getCreatedAt());

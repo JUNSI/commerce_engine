@@ -85,6 +85,15 @@ public class FulfillmentProcess {
     @Column(name = "oms_order_no", length = 128)
     private String omsOrderNo;
 
+    @Column(name = "preorder_no", length = 128)
+    private String preorderNo;
+
+    @Column(name = "preorder_status", length = 32)
+    private String preorderStatus;
+
+    @Column(name = "preorder_expires_at")
+    private LocalDateTime preorderExpiresAt;
+
     @Column(name = "failure_code", length = 64)
     private String failureCode;
 

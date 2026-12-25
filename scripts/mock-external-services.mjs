@@ -90,6 +90,9 @@ const OCP_DATA = {
   merchant: [
     { sourceId: 'OCP-MERCH-ALIPAY', version: 'v1', payload: { id: 'OCP-MERCH-ALIPAY', provider: 'ALIPAY', paymentMethod: 'ALIPAY' } },
   ],
+  stock: [
+    { sourceId: 'OCP-STOCK-RING-001-SH001', version: 'v2', payload: { sku: 'RING-001', nodeCode: 'SH001', availableQty: 12, reservedQty: 2, status: 'ACTIVE' } },
+  ],
 }
 
 function ocpFeed(urlObj) {
@@ -303,6 +306,23 @@ async function handle(req, res) {
       sku: body.sku || null, quantity: body.quantity ?? null, reservedAt: nowIso(),
     }])
   }
+  const omsPreorderCancel = path.match(/^\/oms\/preorder\/([^/]+)\/cancel$/)
+  if (omsPreorderCancel && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'CANCELLED', preorderNo: decodeURIComponent(omsPreorderCancel[1]),
+      reason: body.reason || null, cancelledAt: nowIso(),
+    }])
+  }
+  if (path === '/oms/customization/options' && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      sku: urlObj.searchParams.get('sku') || null,
+      options: [
+        { code: 'engraving', label: 'Engraving', required: false, maxLength: 16, price: 0, currency: 'CNY', leadTimeDays: 3, available: true },
+        { code: 'size', label: 'Size', required: true, allowedValues: ['50', '52', '54'], price: 0, currency: 'CNY', leadTimeDays: 0, available: true },
+      ],
+      fetchedAt: nowIso(),
+    }])
+  }
   if (path === '/oms/fapiao' && method === 'POST') {
     return sendScenarioOr(res, path, () => [200, {
       status: 'ISSUED', fapiaoNo: deterministicId('FP', body.orderNo || Date.now()),
@@ -338,6 +358,29 @@ async function handle(req, res) {
     return sendScenarioOr(res, path, () => [200, {
       status: 'BOOKED', bookingNo: deterministicId('PKG', body.orderNo || Date.now()),
       orderNo: body.orderNo || null, pickupWindow: '2026-12-26 10:00-12:00', bookedAt: nowIso(),
+    }])
+  }
+  if (path === '/carrier/rates/quote' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      quotes: [
+        { carrier: 'SF', service: 'SF-EXPRESS', amount: 38, currency: 'CNY', etaDays: 2 },
+        { carrier: 'SF', service: 'SF-ECONOMY', amount: 22, currency: 'CNY', etaDays: 4 },
+      ],
+      address: body.address || null, quotedAt: nowIso(),
+    }])
+  }
+  if (path === '/carrier/labels' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'CREATED', labelNo: deterministicId('LBL', body.orderNo || Date.now()),
+      orderNo: body.orderNo || null, trackingNo: deterministicId('TRK', body.orderNo || Date.now()),
+      pdfUrl: `/labels/${deterministicId('LBL', body.orderNo || Date.now())}.pdf`, createdAt: nowIso(),
+    }])
+  }
+  const carrierPickupCancel = path.match(/^\/carrier\/pickups\/([^/]+)\/cancel$/)
+  if (carrierPickupCancel && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'CANCELLED', bookingNo: decodeURIComponent(carrierPickupCancel[1]),
+      reason: body.reason || null, cancelledAt: nowIso(),
     }])
   }
   const carrierTracking = path.match(/^\/carrier\/tracking\/([^/]+)$/)

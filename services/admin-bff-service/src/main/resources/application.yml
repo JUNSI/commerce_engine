@@ -76,6 +76,11 @@ ce:
     siem-url: ${CE_AUDIT_SIEM_URL:}
     siem-token: ${CE_AUDIT_SIEM_TOKEN:}
     siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  pii:
+    encryption:
+      key: ${CE_PII_ENCRYPTION_KEY:}
+      previous-key: ${CE_PII_ENCRYPTION_KEY_PREVIOUS:}
+      required: ${CE_PII_ENCRYPTION_REQUIRED:false}
   admin:
     legacy-local-domain-writes:
       enabled: ${CE_ADMIN_LEGACY_LOCAL_WRITES_ENABLED:false}

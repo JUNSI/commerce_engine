@@ -42,7 +42,7 @@ import java.util.Map;
 public class IntegrationSyncService {
 
     private static final List<String> DEFAULT_OCP_DOMAINS = List.of(
-        "product", "store", "customer", "selling_entity", "merchant");
+        "product", "store", "customer", "selling_entity", "merchant", "stock");
     private static final int MAX_PAGES = 20;
     private static final long STALE_HOURS = 24;
 

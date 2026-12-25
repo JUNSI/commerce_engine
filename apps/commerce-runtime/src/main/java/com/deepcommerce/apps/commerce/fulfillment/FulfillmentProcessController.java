@@ -107,6 +107,56 @@ public class FulfillmentProcessController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
+    @PostMapping("/preorder")
+    public ResponseEntity<?> preorder(@PathVariable String orderNo,
+                                      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                      @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.preorder(scope, orderNo, body, idempotencyKey),
+                TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:order:handle")
+    @PostMapping("/preorder/convert")
+    public ResponseEntity<?> convertPreorder(@PathVariable String orderNo) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.convertPreorder(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:order:handle")
+    @PostMapping("/preorder/expire")
+    public ResponseEntity<?> expirePreorder(@PathVariable String orderNo) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.expirePreorder(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:order:handle")
+    @PostMapping("/partial-cancel")
+    public ResponseEntity<?> partialCancel(@PathVariable String orderNo,
+                                           @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                           @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.partialCancel(scope, orderNo, body, idempotencyKey),
+                TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
     @RequirePermission("oc:order:view")
     @GetMapping("/actions")
     public ResponseEntity<?> actions(@PathVariable String orderNo) {

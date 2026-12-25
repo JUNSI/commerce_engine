@@ -59,6 +59,15 @@ public class NotificationRecord {
     @Column(nullable = false)
     private Integer attempts = 0;
 
+    @Column(name = "provider_status", length = 32)
+    private String providerStatus;
+
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    @Column(name = "receipt_detail", length = 512)
+    private String receiptDetail;
+
     @Column(name = "created_by", length = 128)
     private String createdBy;
 

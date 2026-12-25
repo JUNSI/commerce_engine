@@ -367,6 +367,25 @@ async function main() {
         token: adminToken, headers: maisonHeaders,
       })
       assertEq(dataOf(tracking).status, 'IN_TRANSIT', 'carrier tracking')
+      const rates = await http('POST', INTEGRATION, '/api/v1/integrations/carrier/rates', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `rates-${runId}` },
+        body: { address: '1 Mock Road, Shanghai', weight: 1.2 },
+      })
+      assertEq(rates.status, 200, `carrier rates ${rates.text.slice(0, 200)}`)
+      assert(Array.isArray(dataOf(rates).quotes) && dataOf(rates).quotes.length >= 2, 'carrier rate quotes missing')
+      const label = await http('POST', INTEGRATION, '/api/v1/integrations/carrier/labels', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `label-${runId}` },
+        body: { orderNo: omsOrderNo, address: '1 Mock Road, Shanghai' },
+      })
+      assertEq(label.status, 200, `carrier label ${label.text.slice(0, 200)}`)
+      assertEq(dataOf(label).status, 'CREATED', 'carrier label created')
+      assert(dataOf(label).labelNo && dataOf(label).trackingNo, 'carrier label references missing')
+      const pickupCancel = await http('POST', INTEGRATION, `/api/v1/integrations/carrier/pickups/${encodeURIComponent(dataOf(pickup).bookingNo)}/cancel`, {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `pickup-cancel-${runId}` },
+        body: { reason: 'mock cancel' },
+      })
+      assertEq(pickupCancel.status, 200, `carrier pickup cancel ${pickupCancel.text.slice(0, 200)}`)
+      assertEq(dataOf(pickupCancel).status, 'CANCELLED', 'carrier pickup cancelled')
 
       await http('POST', MOCK, '/admin/scenario', { body: { path: '/crm/identity/verify', status: 500, body: { error: 'mock unavailable' } } })
       const failed = await http('POST', INTEGRATION, '/api/v1/integrations/crm/identity-verify', {
@@ -389,11 +408,17 @@ async function main() {
       const r1 = dataOf(first)
       assertEq(r1.status, 'SUCCESS', 'ocp sync status')
       assertEq(r1.sourceSystem, 'OCP_BTQ', 'ocp sourceSystem')
-      assert(r1.itemsSynced >= 7, `expected >=7 OCP items synced, got ${r1.itemsSynced}`)
+      assert(r1.itemsSynced >= 8, `expected >=8 OCP items synced (including stock), got ${r1.itemsSynced}`)
       const domain1 = await http('GET', INTEGRATION, '/api/v1/integrations/master-data/product?size=100', { token: adminToken, headers: maisonHeaders })
       const items1 = dataOf(domain1).items.filter((i) => i.sourceSystem === 'OCP_BTQ')
       assert(items1.length === 3, `expected 3 OCP products, got ${items1.length}`)
       assert(items1.some((i) => i.sourceId === 'OCP-SKU-1001' && i.version === 'v3'), 'OCP product version/upsert missing')
+      const customOptions = await http('GET', COMMERCE, '/api/v1/customization/options?sku=RING-001', {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(customOptions.status, 200, `customization options ${customOptions.text.slice(0, 200)}`)
+      assert(Array.isArray(dataOf(customOptions).options) && dataOf(customOptions).options.length >= 2,
+        `customization options missing: ${JSON.stringify(dataOf(customOptions))}`)
       const second = await http('POST', INTEGRATION, '/api/v1/integrations/sync/ocp/run', {
         token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `ocp2-${runId}` }, body: {},
       })
@@ -714,7 +739,7 @@ async function main() {
       // cancel before payment releases inventory and cancels order without calling OMS cancel
       const basket2 = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
         token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-basket-${runId}` },
-        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 1 }] },
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 2 }] },
       })
       const cb = dataOf(basket2)
       const cco = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${cb.cartNo}/checkout`, {
@@ -732,6 +757,24 @@ async function main() {
         token: adminToken, headers: maisonHeaders,
       }))
       assertEq(cancelProc.status, 'PAYMENT_PENDING', 'new order process should wait for payment')
+      const preorder = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment/preorder`, {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `pre-${runId}` },
+        body: { sku: 'NECK-001', quantity: 1, expiresInSeconds: 3600 },
+      })
+      assertEq(preorder.status, 200, `preorder ${preorder.text.slice(0, 220)}`)
+      const preRes = dataOf(preorder)
+      assert(preRes.preorderNo && preRes.preorderStatus === 'RESERVED', `bad preorder: ${JSON.stringify(preRes)}`)
+      const convertPre = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment/preorder/convert`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(convertPre.status, 200, `preorder convert ${convertPre.text.slice(0, 220)}`)
+      assertEq(dataOf(convertPre).preorderStatus, 'CONVERTED', 'preorder should be converted')
+      const partial = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment/partial-cancel`, {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `partial-${runId}` },
+        body: { sku: 'NECK-001', quantity: 1, reason: 'partial cancel test' },
+      })
+      assertEq(partial.status, 200, `partial cancel ${partial.text.slice(0, 240)}`)
+      assertEq(dataOf(partial).remainingItemQuantity, 1, 'partial cancel remaining item quantity')
       const cancelRes = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment/cancel`, {
         token: adminToken, headers: maisonHeaders, body: { reason: 'customer cancelled' },
       })
@@ -745,7 +788,39 @@ async function main() {
         token: adminToken, headers: maisonHeaders,
       }))
       assertEq(cancelledOrder.status, 'CANCELLED', 'order cancelled')
-      return `process=${proc.processNo} actions=${[...actionTypes].join(',')} callbacks=ok reserveFailRetry=ok`
+
+      // preorder expiry path on a separate order
+      const eb = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-basket-${runId}` },
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 1 }] },
+      }))
+      const eco = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${eb.cartNo}/checkout`, {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-co-${runId}` }, body: {},
+      }))
+      const eq = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/quotes', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-quote-${runId}` },
+        body: { customerId: 'SYN-CUST-VIC-1001', currency: 'CNY', cartId: eb.cartNo, checkoutCartId: eco.cartNo, storeCode: 'STORE-WEB-001' },
+      }))
+      const expOrder = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-order-${runId}` },
+        body: { quoteNo: eq.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001', cartId: eb.cartNo, checkoutCartId: eco.cartNo },
+      }))
+      const expPre = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(expOrder.orderNo)}/fulfillment/preorder`, {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `exp-pre-${runId}` },
+        body: { sku: 'NECK-001', quantity: 1, expiresInSeconds: 0 },
+      })
+      assertEq(expPre.status, 200, `expiry preorder ${expPre.text.slice(0, 200)}`)
+      const expired = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(expOrder.orderNo)}/fulfillment/preorder/expire`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(expired.status, 200, `preorder expire ${expired.text.slice(0, 220)}`)
+      assertEq(dataOf(expired).preorderStatus, 'EXPIRED', 'preorder expired status')
+      assertEq(dataOf(expired).status, 'CANCELLED', 'expired preorder process cancelled')
+      const expiredOrder = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(expOrder.orderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assertEq(expiredOrder.status, 'CANCELLED', 'expired preorder order cancelled')
+      return `process=${proc.processNo} actions=${[...actionTypes].join(',')} callbacks=ok reserveFailRetry=ok preorder=ok`
     })
 
     await step('RMA external closure: OMS return, carrier pickup, payment refund, restock, retry and close', async () => {
@@ -789,7 +864,33 @@ async function main() {
       assert(paths.some((p) => p === '/carrier/pickups'), 'carrier pickup not called')
       assert(paths.some((p) => p === '/oms/inventory/restock'), 'OMS restock not called')
       assert(paths.some((p) => p === '/psp/refunds'), 'PSP refund not called')
-      return `rma=${rma.returnNo} oms=${refunded.omsReturnNo} booking=${refunded.carrierBookingNo}`
+
+      const exchangeCreate = await http('POST', COMMERCE, '/api/v1/returns', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `rma-ex-${runId}` },
+        body: { orderNo: dtcOrderNo, returnType: 'EXCHANGE', reason: 'exchange size', refundAmount: 500, currency: 'CNY' },
+      })
+      assertEq(exchangeCreate.status, 200, `rma exchange create ${exchangeCreate.text.slice(0, 220)}`)
+      const exRma = dataOf(exchangeCreate)
+      const exApprove = await http('POST', COMMERCE, `/api/v1/returns/${exRma.id}/approve`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(exApprove.status, 200, `rma exchange approve ${exApprove.text.slice(0, 240)}`)
+      const exApproved = dataOf(exApprove)
+      assert(exApproved.omsExchangeNo && exApproved.replacementOrderNo,
+        `exchange references missing: ${JSON.stringify(exApproved)}`)
+      const replacement = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(exApproved.replacementOrderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(replacement.status, 200, `replacement order ${replacement.text.slice(0, 200)}`)
+      assertEq(dataOf(replacement).orderNo, exApproved.replacementOrderNo, 'replacement order number')
+      const replFulfill = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(exApproved.replacementOrderNo)}/fulfillment`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(replFulfill.status, 200, `replacement fulfillment ${replFulfill.text.slice(0, 200)}`)
+      assertEq(dataOf(replFulfill).status, 'PAYMENT_PENDING', 'replacement order should reserve inventory')
+      const reqs2 = await http('GET', MOCK, '/admin/requests')
+      assert(reqs2.json.requests.some((r) => r.path.endsWith(`/oms/orders/${dtcOrderNo}/exchange`)), 'OMS exchange not called')
+      return `rma=${rma.returnNo} oms=${refunded.omsReturnNo} booking=${refunded.carrierBookingNo} exchange=${exApproved.replacementOrderNo}`
     })
 
     await step('Notification provider transport: consent, template render, SENT, failure retry', async () => {
@@ -827,7 +928,58 @@ async function main() {
       assertEq(dataOf(retried).status, 'SENT', 'notification retry should succeed after provider recovers')
       const status = await http('GET', MANAGEMENT, '/api/v1/notifications/status', { token: adminToken, headers: maisonHeaders })
       assertEq(dataOf(status).readyForDelivery, true, 'notification status should be ready')
-      return `sent=${n.notificationNo} retried=${dataOf(failed).notificationNo}`
+
+      // Template governance: creator (integrator) cannot approve own template; admin approves/activates.
+      const tplCreator = dataOf(await http('POST', ADMIN, '/admin/api/v1/auth/login', {
+        body: { username: 'integrator', password: process.env.CE_ADMIN_DEV_PASSWORD || 'local-dev' },
+      })).token
+      const templateCode = `ORDER_READY_${runId.replace(/[^A-Za-z0-9]/g, '').slice(-12)}`
+      const tplDraft = await http('POST', MANAGEMENT, '/api/v1/notifications/templates', {
+        token: tplCreator, headers: maisonHeaders,
+        body: { templateCode, channel: 'EMAIL', locale: 'zh-CN', subjectTemplate: '订单 {{orderNo}} 已发货', contentTemplate: '您好 {{name}}', },
+      })
+      assertEq(tplDraft.status, 200, `template draft ${tplDraft.text.slice(0, 220)}`)
+      const tpl = dataOf(tplDraft)
+      assertEq(tpl.status, 'DRAFT', 'template draft status')
+      const tplSelfApprove = await http('POST', MANAGEMENT, `/api/v1/notifications/templates/${tpl.id}/approve`, {
+        token: tplCreator, headers: maisonHeaders,
+      })
+      assertEq(tplSelfApprove.status, 403, `template creator self-approval must be 403, got ${tplSelfApprove.status}`)
+      const tplApprove = await http('POST', MANAGEMENT, `/api/v1/notifications/templates/${tpl.id}/approve`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(tplApprove.status, 200, `template approve ${tplApprove.text.slice(0, 220)}`)
+      const tplActivate = await http('POST', MANAGEMENT, `/api/v1/notifications/templates/${tpl.id}/activate`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(tplActivate.status, 200, `template activate ${tplActivate.text.slice(0, 220)}`)
+      assertEq(dataOf(tplActivate).status, 'ACTIVE', 'template active status')
+      const templated = await http('POST', MANAGEMENT, '/api/v1/notifications/send', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'email', recipient: `template-${runId.toLowerCase()}@example.invalid`, templateCode,
+          referenceNo: dtcOrderNo, variables: { orderNo: dtcOrderNo, name: 'Mock Client' } },
+      })
+      assertEq(templated.status, 200, `templated send ${templated.text.slice(0, 220)}`)
+      const tn = dataOf(templated)
+      assertEq(tn.status, 'SENT', 'templated notification sent')
+      assertEq(tn.subject, `订单 ${dtcOrderNo} 已发货`, 'template subject rendered')
+      const receiptRaw = JSON.stringify({ notificationNo: tn.notificationNo, providerStatus: 'DELIVERED', detail: 'mock receipt', eventId: `rcpt-${runId}` })
+      const receiptTs = String(Math.floor(Date.now() / 1000))
+      const notificationSecret = process.env.CE_MOCK_NOTIFICATION_TOKEN || 'mock-notification-token'
+      const receipt = await http('POST', MANAGEMENT, '/callbacks/notifications/mock', {
+        headers: { 'Content-Type': 'application/json', 'X-Notification-Timestamp': receiptTs,
+          'X-Notification-Signature': `sha256=${hmacHex(notificationSecret, `${receiptTs}\n${receiptRaw}`)}` },
+        body: receiptRaw,
+      })
+      assertEq(receipt.status, 200, `notification receipt ${receipt.text.slice(0, 220)}`)
+      assertEq(dataOf(receipt).providerStatus, 'DELIVERED', 'receipt provider status')
+      assert(dataOf(receipt).deliveredAt, 'receipt deliveredAt missing')
+      const badReceipt = await http('POST', MANAGEMENT, '/callbacks/notifications/mock', {
+        headers: { 'Content-Type': 'application/json', 'X-Notification-Timestamp': receiptTs, 'X-Notification-Signature': 'deadbeef' },
+        body: receiptRaw,
+      })
+      assert(badReceipt.status === 401 || badReceipt.status === 403, `bad receipt signature must fail closed, got ${badReceipt.status}`)
+      return `sent=${n.notificationNo} retried=${dataOf(failed).notificationNo} template=${templateCode}`
     })
 
     await step('Consent ledger withdrawal blocks notification and grant restores delivery', async () => {
@@ -960,7 +1112,38 @@ async function main() {
         token: adminToken, headers: maisonHeaders, body: { code: 'mock-code', state: a.state },
       })
       assertEq(replay.status, 403, `social state replay must be 403, got ${replay.status}`)
-      return `subject=${c.subject}`
+      const socialCustomer = `CUST-SOCIAL-${runId}`
+      const bind = await http('POST', MANAGEMENT, '/api/v1/identity/social-login/bindings/bind', {
+        token: adminToken, headers: maisonHeaders,
+        body: { customerId: socialCustomer, provider: 'keycloak', providerSubject: 'social-user-1',
+          openid: `oid-${runId}`, unionid: `uid-${runId}`, email: 'social@example.invalid',
+          displayName: 'Social Client', profileConsent: true },
+      })
+      assertEq(bind.status, 200, `social bind ${bind.text.slice(0, 220)}`)
+      assertEq(dataOf(bind).status, 'ACTIVE', 'social binding active')
+      const takeover = await http('POST', MANAGEMENT, '/api/v1/identity/social-login/bindings/bind', {
+        token: adminToken, headers: maisonHeaders,
+        body: { customerId: `OTHER-${runId}`, provider: 'keycloak', providerSubject: 'social-user-1' },
+      })
+      assertEq(takeover.status, 409, `binding same social subject to another customer must be 409, got ${takeover.status}`)
+      const profile = await http('GET', MANAGEMENT, `/api/v1/identity/social-login/bindings/profile?customerId=${encodeURIComponent(socialCustomer)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(profile.status, 200, `social profile ${profile.text.slice(0, 200)}`)
+      assertEq(dataOf(profile).profileSyncAllowed, true, 'social profile sync allowed')
+      const consentOff = await http('PUT', MANAGEMENT, '/api/v1/identity/social-login/bindings/consent', {
+        token: adminToken, headers: maisonHeaders,
+        body: { customerId: socialCustomer, provider: 'keycloak', profileConsent: false },
+      })
+      assertEq(consentOff.status, 200, `social consent off ${consentOff.text.slice(0, 200)}`)
+      assertEq(dataOf(consentOff).profileConsent, false, 'social consent revoked')
+      const unbind = await http('POST', MANAGEMENT, '/api/v1/identity/social-login/bindings/unbind', {
+        token: adminToken, headers: maisonHeaders,
+        body: { customerId: socialCustomer, provider: 'keycloak' },
+      })
+      assertEq(unbind.status, 200, `social unbind ${unbind.text.slice(0, 200)}`)
+      assertEq(dataOf(unbind).status, 'UNBOUND', 'social binding unbound')
+      return `subject=${c.subject} binding=${socialCustomer}=>UNBOUND`
     })
 
     await step('Platform readiness aggregate reflects real spokes/sync/modules/events/permissions', async () => {

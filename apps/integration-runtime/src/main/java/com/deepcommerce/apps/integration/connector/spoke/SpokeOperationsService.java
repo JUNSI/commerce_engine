@@ -155,6 +155,39 @@ public class SpokeOperationsService {
         return invoke("oms", "preorder", "POST", "/preorder", payload, idempotencyKey, true);
     }
 
+    public Map<String, Object> omsPreorderCancel(String preorderNo, Map<String, Object> body,
+                                                 String idempotencyKey) {
+        String no = requirePath(preorderNo, "preorderNo");
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "preorder-cancel", "POST", "/preorder/" + encode(no) + "/cancel",
+            payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsCustomizationOptions(String sku) {
+        String normalized = requirePath(sku, "sku");
+        TransactionScope scope = TransactionScopeContext.require();
+        if ("group".equalsIgnoreCase(scope.getTenantId())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Group workspace cannot query customization options");
+        }
+        SpokeReadinessService.SpokeSettings settings = readinessService.settings("oms");
+        if (!"live".equals(settings.mode())) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Spoke 'oms' is " + settings.mode() + "; customization options require live mode");
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("X-CE-Tenant-Id", scope.getTenantId());
+        if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+        Map<String, Object> result = transport.call("oms", "GET",
+            "/customization/options?sku=" + encode(normalized), null, headers, null);
+        Map<String, Object> out = new LinkedHashMap<>(result);
+        out.put("simulated", false);
+        out.put("source", "SPOKE_HTTP:oms");
+        out.put("sku", normalized);
+        return out;
+    }
+
     public Map<String, Object> omsFapiao(Map<String, Object> body, String idempotencyKey) {
         requireOrderNo(body, "orderNo");
         Map<String, Object> payload = new LinkedHashMap<>(body);
@@ -187,6 +220,31 @@ public class SpokeOperationsService {
         Map<String, Object> payload = new LinkedHashMap<>(body);
         applyScope(payload);
         return invoke("carrier", "pickup-booking", "POST", "/pickups", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierRates(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("address") == null || String.valueOf(body.get("address")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "address is required for carrier rate quote");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("carrier", "rate-quote", "POST", "/rates/quote", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierCreateLabel(Map<String, Object> body, String idempotencyKey) {
+        requireOrderNo(body, "orderNo");
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("carrier", "label-create", "POST", "/labels", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierCancelPickup(String bookingNo, Map<String, Object> body,
+                                                   String idempotencyKey) {
+        String no = requirePath(bookingNo, "bookingNo");
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("carrier", "pickup-cancel", "POST", "/pickups/" + encode(no) + "/cancel",
+            payload, idempotencyKey, false);
     }
 
     public Map<String, Object> carrierTracking(String trackingNo) {
