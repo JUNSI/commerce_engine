@@ -782,7 +782,7 @@ function CampaignTab() {
           <Input aria-label={t('oc.searchCampaigns')} placeholder={t('oc.searchCampaigns')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
         </div>
         {canEditCampaign && (
-          <Button size="sm" onClick={() => { setFormError(null); setDetailOpen(false); setEditing(null); setModalOpen(true) }}>{t('common.add')}</Button>
+          <Button onClick={() => { setFormError(null); setDetailOpen(false); setEditing(null); setModalOpen(true) }}>{t('common.add')}</Button>
         )}
       </div>
 
@@ -1436,7 +1436,7 @@ function ReconciliationTab() {
             <button type="button" onClick={() => downloadCSV('reconciliation.csv', data?.data || [], [
               { key: 'id', label: t('oc.id') }, { key: 'reconciliationNo', label: t('oc.reconciliationNo') }, { key: 'status', label: t('oc.status') },
               { key: 'channel', label: t('oc.channel') }, { key: 'amount', label: t('oc.amount') }, { key: 'difference', label: t('oc.difference') }, { key: 'createdAt', label: t('oc.createdAt') }
-            ])} className="text-xs min-h-[36px] text-surface-secondary hover:text-surface-ink font-medium flex items-center gap-1 border border-surface-border rounded-md px-3 py-1.5 hover:bg-surface-subtle">
+            ])} className="text-xs min-h-[40px] text-surface-secondary hover:text-surface-ink font-medium flex items-center gap-1 border border-surface-border rounded-md px-3 py-2 hover:bg-surface-subtle">
               <Download className="w-3 h-3" aria-hidden="true" />{t('oc.export')}
             </button>
           </div>
@@ -1454,8 +1454,8 @@ function ReconciliationTab() {
       </div>
       <Modal open={!!actionModal?.open} title={actionTitle()} onClose={() => { if (!busy) { setActionModal(null); setRemark(''); setActionError(null) } }} size="md" busy={busy} footer={
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => { setActionModal(null); setRemark(''); setActionError(null) }} disabled={busy}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleAction} loading={busy}>{t('common.submit')}</Button>
+          <Button variant="secondary" onClick={() => { setActionModal(null); setRemark(''); setActionError(null) }} disabled={busy}>{t('common.cancel')}</Button>
+          <Button onClick={handleAction} loading={busy}>{t('common.submit')}</Button>
         </div>
       }>
         <div className="space-y-3">

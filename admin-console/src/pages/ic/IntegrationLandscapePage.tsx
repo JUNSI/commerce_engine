@@ -681,7 +681,7 @@ export default function IntegrationLandscapePage() {
               <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
             )}
             {isGroup && (
-              <HintPopover label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
+              <HintPopover size="md" label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
                 {t('integration.groupReadOnlyDesc', {
                   defaultValue:
                     'OMS binding switches require a Maison workspace. Adapter data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
@@ -715,7 +715,6 @@ export default function IntegrationLandscapePage() {
           />
           <Button
             type="button"
-            size="sm"
             variant="secondary"
             loading={loading}
             onClick={() => void loadLandscape()}

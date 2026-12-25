@@ -283,7 +283,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 />
               </div>
               {(searchInput || category || health) && (
-                <Button size="sm" variant="ghost" onClick={resetFilters}>
+                <Button variant="ghost" onClick={resetFilters}>
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   {t('common.clear', { defaultValue: 'Clear' })}
                 </Button>
@@ -356,7 +356,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 onChange={setAutoRefresh}
                 label={t('sc.registry.autoRefresh', { defaultValue: 'Auto refresh' })}
               />
-              <Button size="sm" variant="secondary" loading={servicesQuery.isFetching} onClick={handleRefresh}>
+              <Button variant="secondary" loading={servicesQuery.isFetching} onClick={handleRefresh}>
                 <RefreshCw className="w-3.5 w-3.5" aria-hidden="true" />
                 {t('common.refresh', { defaultValue: 'Refresh' })}
               </Button>

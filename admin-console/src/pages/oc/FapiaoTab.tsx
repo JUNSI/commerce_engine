@@ -210,11 +210,11 @@ export default function FapiaoTab() {
               />
             </div>
             <div className="flex items-center gap-2">
-              <Button type="submit" size="sm" loading={query.isFetching && Boolean(submitted)}>
+              <Button type="submit" loading={query.isFetching && Boolean(submitted)}>
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('oc.fapiaoQueryAction', { defaultValue: 'Query' })}
               </Button>
-              <Button type="button" size="sm" variant="secondary" onClick={handleReset}>
+              <Button type="button" variant="secondary" onClick={handleReset}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('oc.fapiaoResetAction', { defaultValue: 'Reset' })}
               </Button>

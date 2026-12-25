@@ -28,6 +28,11 @@ test.describe('Fapiao read-only query page', () => {
     await expect(menuLink).toHaveAttribute('aria-current', 'page')
     await expect(page).toHaveURL(/\/commerce\?tab=fapiao/)
     await expect(page.getByRole('heading', { name: 'Invoice Query', level: 1 })).toBeVisible()
+    // Horizontal form controls and action buttons share one 40px control height.
+    const controlHeights = await page
+      .locator('#fapiao-order-no, #fapiao-no, form button')
+      .evaluateAll((elements) => [...new Set(elements.map((el) => Math.round(el.getBoundingClientRect().height)))])
+    expect(controlHeights).toEqual([40])
     await expect(page.getByText('Invoice apply/issue/red-flush requests are passed through to OMS.', { exact: false }).first()).toBeVisible()
     await expect(page.getByText('Query invoices').first()).toBeVisible()
 

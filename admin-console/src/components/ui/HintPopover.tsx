@@ -8,6 +8,8 @@ interface HintPopoverProps {
   /** Popover body (policy explanation, badges, …). */
   children: ReactNode
   align?: 'left' | 'right'
+  /** Trigger size; use md when aligned with 40px form controls. */
+  size?: 'sm' | 'md'
 }
 
 /**
@@ -15,7 +17,7 @@ interface HintPopoverProps {
  * always-visible inline banners. Non-modal popover: Escape and outside click
  * close it and focus returns to the trigger.
  */
-export default function HintPopover({ label, children, align = 'left' }: HintPopoverProps) {
+export default function HintPopover({ label, children, align = 'left', size = 'sm' }: HintPopoverProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const wrapperRef = useRef<HTMLSpanElement>(null)
@@ -45,7 +47,7 @@ export default function HintPopover({ label, children, align = 'left' }: HintPop
       <IconButton
         ref={buttonRef}
         label={label}
-        size="sm"
+        size={size}
         variant="ghost"
         aria-expanded={open}
         aria-controls={id}

@@ -255,3 +255,9 @@
 - **页面**：`FapiaoTab` 只读页（说明「发票申请/开具/红冲经 OMS 透传，平台仅保留只读查询」），支持按订单号或发票号查询本地发票记录（发票号/订单号跳转/类型/抬头/金额/状态/开票时间/外部流水号/PDF）；显式初始空态、必填校验、无结果、503 失败关闭与重置；不触发 OMS 调用、不修改发票状态、不伪造数据。
 - **后端**：admin-bff `GET /admin/api/v1/fapiao?orderNo=|fapiaoNo=`（`oc:order:view`，3s 超时，只读）代理到 fapiao-service 新增只读 `GET /admin/api/v1/fapiao`（`FapiaoAdminQueryController`，仅查本地记录）；fapiao 服务不可用返回 503 `Fapiao service unavailable`（真栈已验证），无本地伪造回退。`service.fapiao.url` / `SERVICE_FAPIAO_URL` 接入 admin-bff 配置、compose、local H2 脚本；`contracts/dependencies.yaml` 与 `contracts/admin-api/oc.yaml` 同步。顺手修复 `UfapiaoApplication` 的 `@EntityScan`/`@EnableJpaRepositories` 使 fapiao-service 上下文测试可启动。
 - **验证**：fapiao-service 5 tests、admin-bff 110 tests 通过；`npm run verify` 全绿（i18n 4528 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 274 passed（新增 fapiao-query 2 例）；真栈 H2 smoke 13 步 PASS（含交易管理 → 发票查询页面）；`make harness-check` PASS；真栈 503 fail-closed 实测；`./mvnw clean compile -Dmaven.test.skip=true` PASS。决策 D-166。
+
+## 40. 全局横排输入框/按钮高度统一 + 报价文案去除「可信」（2026-12-25）
+
+- **横排控件高度统一**：盘点并修复全站筛选/表单横排中 40px 输入框/选择器与 36px `Button size="sm"` 混排问题：发票查询查询/重置、售后筛选/新增/发送评论、支付筛选、待确认申请刷新、退换货新建/查单、活动筛选新增、对账导出、审计/审批/权限工具栏、服务目录清空/刷新、适配器目录批量/新建、集成页作用域条刷新；`HintPopover` 增加 `size` 并在 40px 工具栏使用 `md`（40px）。动态遍历 40 个 Maison/Group 路由的横排控件 DOM 审计零高度不一致；发票查询页 e2e 断言输入框/按钮均为 40px。
+- **报价文案去「可信」**：销售工作区分区标题改为「报价和下单」（英文 Quote & Order），生成按钮改为「生成报价」，步骤/提示/空态/追踪事件本地化/导航描述等全部去除「可信」（英文去除 trusted）；同步更新 smoke 与 trace Playwright 断言。
+- **验证**：`npm run verify` 全绿（i18n 4528 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 274 passed；真栈 H2 smoke 13 步 PASS；`make harness-check` PASS；真栈页面核对显示「报价和下单 / 生成报价」且无「可信」，发票查询页控件高度 [40,40,40,40]。决策 D-167、D-168。

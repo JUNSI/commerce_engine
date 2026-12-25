@@ -11,7 +11,7 @@ test.describe('Trace Page & Timeline', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/trace?reference=ORD-20261219001')
     await expect(page.getByRole('heading', { name: 'Transaction Trace', level: 1 })).toBeVisible()
-    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await expect(page.getByText('Order accepted from quote').first()).toBeVisible()
 
     // Details are collapsed by default; expand for this workspace user.
     await expect(page.locator('text=sku:').first()).toBeHidden()
@@ -26,7 +26,7 @@ test.describe('Trace Page & Timeline', () => {
   test('mobile can expand full technical details without hidden detail rows', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 800 })
     await page.goto('/trace?reference=ORD-20261219001')
-    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await expect(page.getByText('Order accepted from quote').first()).toBeVisible()
     await expect(page.locator('text=sku:').first()).toBeHidden()
     await page.getByRole('button', { name: 'Show technical details' }).click()
     const details = page.locator('text=sku:').first()
@@ -38,7 +38,7 @@ test.describe('Trace Page & Timeline', () => {
   test('last event is aria-current step and timeline exposes list label', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/trace?reference=ORD-20261219001')
-    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await expect(page.getByText('Order accepted from quote').first()).toBeVisible()
     const events = page.locator('[role="listitem"]')
     await expect(events).toHaveCount(4)
     await expect(events.nth(3)).toHaveAttribute('aria-current', 'step')

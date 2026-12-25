@@ -208,7 +208,7 @@ export default function PendingRequestsTab() {
               <p className="text-xs text-surface-muted" role="status">
                 {tx('oc.serverResultCount').replace('{{total}}', String(total))}
               </p>
-              <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
+              <Button variant="secondary" loading={isFetching} onClick={() => void refetch()}>
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('common.refresh', { defaultValue: 'Refresh' })}
               </Button>

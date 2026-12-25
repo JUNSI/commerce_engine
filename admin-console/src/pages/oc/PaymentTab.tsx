@@ -240,11 +240,11 @@ export default function PaymentTab() {
                   className="min-w-0"
                 />
               </div>
-              <Button size="sm" variant="secondary" onClick={() => applySearch(searchInput)}>
+              <Button variant="secondary" onClick={() => applySearch(searchInput)}>
                 {t('common.search')}
               </Button>
               {searchInput && (
-                <Button size="sm" variant="ghost" onClick={() => applySearch('')}>
+                <Button variant="ghost" onClick={() => applySearch('')}>
                   {t('common.clear')}
                 </Button>
               )}

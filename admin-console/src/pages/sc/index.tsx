@@ -772,10 +772,10 @@ function AuditLogTab() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 mt-3">
-          <Button size="sm" onClick={applySearch}>{t('common.search')}</Button>
-          <Button size="sm" variant="secondary" onClick={resetSearch}>{t('common.reset')}</Button>
+          <Button onClick={applySearch}>{t('common.search')}</Button>
+          <Button variant="secondary" onClick={resetSearch}>{t('common.reset')}</Button>
           {canExport && (
-            <Button size="sm" variant="secondary" loading={exporting} onClick={() => void exportAudit()}>
+            <Button variant="secondary" loading={exporting} onClick={() => void exportAudit()}>
               <Download className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.export')}
             </Button>
           )}
@@ -1031,7 +1031,7 @@ function ApprovalTab() {
               <option value="">{t('common.all')}</option>
               {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED'].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </NativeSelect>
-            {canExport && <Button size="sm" variant="secondary" onClick={() => void exportApprovals()}><Download className="w-3.5 h-3.5" aria-hidden="true" />{t('common.export')}</Button>}
+            {canExport && <Button variant="secondary" onClick={() => void exportApprovals()}><Download className="w-3.5 h-3.5" aria-hidden="true" />{t('common.export')}</Button>}
           </div>
         )}
       >
@@ -1315,10 +1315,10 @@ function PermissionTab() {
                 className="pl-9"
               />
             </div>
-            <Button size="sm" variant="secondary" disabled={selectedCompareRoles.length < 2} onClick={() => setCompareOpen(true)}>
+            <Button variant="secondary" disabled={selectedCompareRoles.length < 2} onClick={() => setCompareOpen(true)}>
               {t('sc.compareRoles', { count: selectedCompareRoles.length, defaultValue: 'Compare ({{count}})' })}
             </Button>
-            <Button size="sm" variant="secondary" onClick={exportMatrix}>
+            <Button variant="secondary" onClick={exportMatrix}>
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               {t('common.export')}
             </Button>

@@ -390,7 +390,7 @@ export default function ReturnRefundTab() {
           />
         </div>
         {canHandle && (
-          <Button size="sm" onClick={() => { setCreateError(null); setCreateErrors({}); setLookupError(null); setCreateOpen(true) }}>
+          <Button onClick={() => { setCreateError(null); setCreateErrors({}); setLookupError(null); setCreateOpen(true) }}>
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {tx('oc.newReturn')}
           </Button>
@@ -528,7 +528,7 @@ export default function ReturnRefundTab() {
                 disabled={createMut.isPending}
               />
             </div>
-            <Button type="button" size="sm" variant="secondary" onClick={handleLookupOrder} loading={lookupLoading} disabled={createMut.isPending}>
+            <Button type="button" variant="secondary" onClick={handleLookupOrder} loading={lookupLoading} disabled={createMut.isPending}>
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
               {tx('oc.lookupOrder')}
             </Button>

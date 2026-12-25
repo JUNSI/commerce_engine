@@ -284,7 +284,7 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   await page.getByTestId('line-links-table').waitFor({ timeout: 10000 })
   const linkText = await page.getByTestId('line-links-table').innerText()
   if (!/LINE|LI[A-Z0-9]+/.test(linkText)) throw new Error('line lineage missing: ' + linkText)
-  await page.getByRole('button', { name: '生成可信报价' }).click()
+  await page.getByRole('button', { name: '生成报价' }).click()
   const quoteBox = page.getByTestId('quote-result')
   await quoteBox.waitFor({ timeout: 10000 })
   const quoteText = await quoteBox.innerText()
@@ -354,7 +354,7 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
 
 await step('trace real query by original order and technical details expand', async () => {
   await page.goto(`${base}/trace?reference=${orderNo}`)
-  await page.getByText('订单已基于可信报价创建').first().waitFor({ timeout: 10000 })
+  await page.getByText('订单已基于报价创建').first().waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '展开技术详情' }).click()
   await page.getByRole('heading', { name: '技术详情' }).waitFor({ timeout: 10000 })
   await page.getByText('支付意图已创建并绑定报价').waitFor({ timeout: 10000 })

@@ -186,7 +186,7 @@ export default function AdapterDirectoryPanel({
               className="pl-9"
             />
           </div>
-          <HintPopover label={t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}>
+          <HintPopover size="md" label={t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}>
             <span className="block">
               {t('integration.adaptersReadOnlyDesc', {
                 defaultValue:
@@ -206,18 +206,18 @@ export default function AdapterDirectoryPanel({
         <div className="flex flex-wrap gap-2">
           {canLifecycle && lifecycleEnabled && !isGroup && onBulk && (
             <>
-              <Button type="button" size="sm" variant="secondary" onClick={() => onBulk('enable', filtered.map((item) => item.id))}>
+              <Button type="button" variant="secondary" onClick={() => onBulk('enable', filtered.map((item) => item.id))}>
                 <Power className="h-4 w-4" aria-hidden="true" />
                 {t('integration.lifecycleBulkEnable', { defaultValue: 'Enable filtered' })}
               </Button>
-              <Button type="button" size="sm" variant="secondary" onClick={() => onBulk('disable', filtered.map((item) => item.id))}>
+              <Button type="button" variant="secondary" onClick={() => onBulk('disable', filtered.map((item) => item.id))}>
                 <PowerOff className="h-4 w-4" aria-hidden="true" />
                 {t('integration.lifecycleBulkDisable', { defaultValue: 'Disable filtered' })}
               </Button>
             </>
           )}
           {canCreate && onCreate && (
-            <Button type="button" size="sm" variant="primary" onClick={() => onCreate(fixedType)}>
+            <Button type="button" variant="primary" onClick={() => onCreate(fixedType)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('integration.configNew', { defaultValue: 'New adapter' })}
             </Button>

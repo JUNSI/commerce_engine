@@ -455,17 +455,17 @@ export default function AfterSalesTab() {
               placeholder={t('oc.searchPlaceholder')}
             />
           </div>
-          <Button size="sm" variant="secondary" onClick={() => { setSearchQuery(searchInput.trim()); setPage(1) }}>
+          <Button variant="secondary" onClick={() => { setSearchQuery(searchInput.trim()); setPage(1) }}>
             <Search className="w-3.5 h-3.5" aria-hidden="true" />
             {t('common.search')}
           </Button>
           {searchInput && (
-            <Button size="sm" variant="ghost" onClick={() => { setSearchInput(''); setSearchQuery(''); setPage(1) }}>{t('common.clear')}</Button>
+            <Button variant="ghost" onClick={() => { setSearchInput(''); setSearchQuery(''); setPage(1) }}>{t('common.clear')}</Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canHandle && (
-            <Button size="sm" onClick={() => { setCreateErrors({}); setCreateOpen(true) }}>
+            <Button onClick={() => { setCreateErrors({}); setCreateOpen(true) }}>
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {t('common.add')}
             </Button>
@@ -723,7 +723,6 @@ export default function AfterSalesTab() {
                     disabled={addCommentMut.isPending}
                   />
                   <Button
-                    size="sm"
                     disabled={!commentText.trim()}
                     loading={addCommentMut.isPending}
                     onClick={() => addCommentMut.mutate({ id: detailTicket.id, content: commentText.trim() })}
