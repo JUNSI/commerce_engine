@@ -112,6 +112,34 @@ ce:
   notification:
     enabled: ${CE_NOTIFICATION_ENABLED:false}
     endpoint: ${CE_NOTIFICATION_ENDPOINT:}
+    transport-wired: ${CE_NOTIFICATION_TRANSPORT_WIRED:false}
+    credential-ref: ${CE_NOTIFICATION_CREDENTIAL_REF:}
+    timeout-ms: ${CE_NOTIFICATION_TIMEOUT_MS:2500}
+    max-retries: ${CE_NOTIFICATION_MAX_RETRIES:1}
+    from: ${CE_NOTIFICATION_FROM:no-reply@commerce-engine.local}
   identity:
     myaccess:
       enabled: ${CE_IDENTITY_MYACCESS_ENABLED:false}
+      webhook:
+        secret: ${CE_MYACCESS_WEBHOOK_SECRET:}
+        tolerance-seconds: ${CE_MYACCESS_WEBHOOK_TOLERANCE_SECONDS:300}
+      revocation:
+        enabled: ${CE_IDENTITY_MYACCESS_REVOCATION_ENABLED:false}
+        admin-bff-url: ${CE_ADMIN_BFF_URL:}
+    social-login:
+      enabled: ${CE_IDENTITY_SOCIAL_LOGIN_ENABLED:false}
+      provider: ${CE_SOCIAL_PROVIDER:keycloak}
+      authorization-endpoint: ${CE_SOCIAL_AUTH_ENDPOINT:}
+      token-endpoint: ${CE_SOCIAL_TOKEN_ENDPOINT:}
+      userinfo-endpoint: ${CE_SOCIAL_USERINFO_ENDPOINT:}
+      client-id: ${CE_SOCIAL_CLIENT_ID:}
+      client-secret-ref: ${CE_SOCIAL_CLIENT_SECRET_REF:}
+      redirect-uri: ${CE_SOCIAL_REDIRECT_URI:}
+      scopes: ${CE_SOCIAL_SCOPES:openid profile email}
+      timeout-ms: ${CE_SOCIAL_TIMEOUT_MS:2500}
+      state-ttl-seconds: ${CE_SOCIAL_STATE_TTL_SECONDS:300}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    auth:
+      signing-enabled: ${CE_INTERNAL_AUTH_SIGNING_ENABLED:false}
+      signing-secret: ${CE_INTERNAL_SIGNING_SECRET:}

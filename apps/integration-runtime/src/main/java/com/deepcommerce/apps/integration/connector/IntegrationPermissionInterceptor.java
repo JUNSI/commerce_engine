@@ -3,7 +3,9 @@ package com.deepcommerce.apps.integration.connector;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.platform.security.identity.VerifiedIdentity;
 import com.deepcommerce.platform.security.identity.VerifiedIdentityContext;
+import com.deepcommerce.platform.security.permission.PermissionCatalog;
 import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.security.permission.RequireStepUp;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -82,6 +84,20 @@ public class IntegrationPermissionInterceptor implements HandlerInterceptor {
                     identity.subject(), roles, request.getMethod(), request.getRequestURI(), permission.value());
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
                 "Permission denied: " + permission.value());
+            return false;
+        }
+        RequireStepUp explicitStepUp = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), RequireStepUp.class);
+        if (explicitStepUp == null) {
+            explicitStepUp = AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), RequireStepUp.class);
+        }
+        if ((explicitStepUp != null || PermissionCatalog.requiresStepUp(permission.value()))
+                && !identity.isMfaAuthenticated()) {
+            log.warn("Step-up denied: user={} roles={} attempted high-risk {} {} without MFA",
+                identity.subject(), roles, request.getMethod(), request.getRequestURI());
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "STEP_UP_REQUIRED",
+                "High-risk operation requires MFA/step-up authentication: " + permission.value());
             return false;
         }
         IntegrationRequestContext.set(new IntegrationRequestContext.Identity(

@@ -17,6 +17,7 @@ import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
 import TracePage from './pages/trace/TracePage'
 import TradeManagementPage from './pages/commerce/TradeManagementPage'
 import SCPage from './pages/sc'
+import PlatformReadinessPage from './pages/sc/PlatformReadinessPage'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
@@ -264,6 +265,7 @@ function AppLayout() {
         <Route path="/dc/services" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/infra/:serviceName" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/services/:serviceName" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/readiness" element={<WorkspaceGuard allow="any" permissions={['dc:infra:view', 'ic:adapter:view', 'sc:config:view']}><PlatformReadinessPage /></WorkspaceGuard>} />
         <Route path="/dc/overview" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaManagementPage /></ModuleGate></WorkspaceGuard>} />

@@ -6,6 +6,7 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,9 +23,24 @@ public class StaffSyncController {
 
     private final StaffSyncService staffSyncService;
 
+    @RequirePermission("dc:dashboard:view|sc:config:view")
+    @org.springframework.web.bind.annotation.GetMapping("/myaccess/status")
+    public Result<Map<String, Object>> status() {
+        return Result.ok(staffSyncService.status(), TraceContext.getOrCreate());
+    }
+
     @RequirePermission("sc:config:edit")
     @PostMapping("/staff-sync")
     public Result<Map<String, Object>> staffSync(@RequestBody StaffSyncService.StaffSyncRequest request) {
         return Result.ok(staffSyncService.sync(request), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/myaccess/webhook")
+    public Result<Map<String, Object>> myAccessWebhook(
+            @RequestBody String rawBody,
+            @RequestHeader(value = "X-MyAccess-Signature", required = false) String signature,
+            @RequestHeader(value = "X-MyAccess-Timestamp", required = false) String timestamp) {
+        return Result.ok(staffSyncService.handleWebhook(rawBody, signature, timestamp), TraceContext.getOrCreate());
     }
 }

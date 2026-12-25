@@ -1146,6 +1146,12 @@ function PermissionTab() {
     queryKey: ['permissions', 'all'],
     queryFn: () => permissionApi.list(undefined, { page: 0, size: 300 }),
   })
+  const effectiveQuery = useQuery({
+    queryKey: ['permissions-effective'],
+    queryFn: () => permissionApi.effective(),
+  })
+  const effectiveAccess = effectiveQuery.data || {}
+  const effectiveStepUp = Array.isArray(effectiveAccess.stepUpPermissions) ? effectiveAccess.stepUpPermissions : []
 
   const allRoles = unwrapRows(rolesQuery.data)
   const allPermissions = unwrapRows(permissionsQuery.data)
@@ -1299,6 +1305,28 @@ function PermissionTab() {
       <div role="status" className="mb-4 rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.permissionsReadOnlyNotice', { defaultValue: 'Permissions are derived from the backend Role definitions and are read-only here. Changing database rows does not grant permissions; use a controlled deployment/role change process.' })}
       </div>
+      <div data-testid="effective-access-panel" className="mb-4 rounded-md border border-surface-border bg-surface-card p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-semibold text-surface-ink">{t('sc.effectiveAccess', { defaultValue: 'Your effective access' })}</div>
+          <div className="flex flex-wrap items-center gap-2 text-surface-secondary">
+            {(effectiveAccess.roles || []).map((role: string) => <Tag key={role}>{role}</Tag>)}
+            <Tag tone={effectiveAccess.mfaAuthenticated ? 'gold' : 'navy'}>
+              {effectiveAccess.mfaAuthenticated
+                ? t('sc.mfaAuthenticated', { defaultValue: 'MFA verified' })
+                : t('sc.mfaNotVerified', { defaultValue: 'MFA not verified' })}
+            </Tag>
+            <span>{t('sc.effectivePermissionCount', { count: (effectiveAccess.effectivePermissions || []).length, defaultValue: '{{count}} effective permission(s)' })}</span>
+          </div>
+        </div>
+        {effectiveStepUp.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-surface-muted">{t('sc.stepUpPermissions', { defaultValue: 'Step-up (MFA) permissions' })}:</span>
+            {effectiveStepUp.slice(0, 8).map((row: any) => (
+              <Tag key={row.permCode} tone="gold" className="font-mono">{row.permCode}</Tag>
+            ))}
+          </div>
+        )}
+      </div>
       <Card
         title={t('sc.permissionMgmtTitle')}
         bodyClassName="p-0"
@@ -1375,15 +1403,24 @@ function PermissionTab() {
                   <section key={mod}>
                     <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-surface-muted">{moduleLabel(mod)}</h3>
                     <div className="space-y-1.5">
-                      {codes.map((code) => (
-                        <div key={code} className="flex items-center gap-2 rounded-md border border-surface-border px-3 py-2 text-sm">
-                          <CheckCircle className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <div className="font-mono text-xs break-all text-surface-ink">{code}</div>
-                            <div className="text-xs text-surface-muted break-words">{permissionName(code)}</div>
+                      {codes.map((code) => {
+                        const meta = allPermissions.find((p: any) => p.permCode === code)
+                        return (
+                          <div key={code} className="flex items-center gap-2 rounded-md border border-surface-border px-3 py-2 text-sm">
+                            <CheckCircle className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-mono text-xs break-all text-surface-ink">{code}</div>
+                              <div className="text-xs text-surface-muted break-words">{permissionName(code)}</div>
+                            </div>
+                            {meta?.stepUpRequired && (
+                              <Tag tone="gold" className="shrink-0">{t('sc.stepUpTag', { defaultValue: 'MFA / step-up' })}</Tag>
+                            )}
+                            {meta?.risk === 'HIGH' && (
+                              <Tag tone="gold" className="shrink-0">{t('sc.riskHigh', { defaultValue: 'High risk' })}</Tag>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   </section>
                 ))}

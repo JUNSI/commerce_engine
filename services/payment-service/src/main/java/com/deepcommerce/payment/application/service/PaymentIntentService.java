@@ -127,6 +127,9 @@ public class PaymentIntentService {
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
 
+    @Autowired(required = false)
+    private com.deepcommerce.payment.application.channel.PspHttpTransport pspTransport;
+
     private <T> T inTransaction(java.util.function.Supplier<T> action) {
         if (transactionManager == null) {
             return action.get();
@@ -414,7 +417,8 @@ public class PaymentIntentService {
         TransactionScope scope = TransactionScopeContext.require();
         requireNonGroupTenant(scope);
         PaymentIntent intent = requireIntent(scope, intentNo);
-        if (!simulatorAllowed) {
+        boolean livePsp = pspTransport != null && pspTransport.isLive();
+        if (!simulatorAllowed && !livePsp) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Payment simulator is disabled in this environment; use signed PSP callbacks");
         }
@@ -434,7 +438,9 @@ public class PaymentIntentService {
             throw new DcException(DcErrorCode.CONFLICT,
                 "Payment outcome is not final; query the original attempt before retrying");
         }
-        String provider = lower(firstNonBlank(request.getProvider(), "psp-simulator"));
+        String provider = livePsp
+            ? lower(firstNonBlank(request.getProvider(), intent.getPaymentMethod(), "psp-http"))
+            : lower(firstNonBlank(request.getProvider(), "psp-simulator"));
         String simulateResult = lower(firstNonBlank(request.getSimulateResult(), "success"));
         if (!List.of("success", "declined", "unknown", "timeout").contains(simulateResult)) {
             throw new DcException(DcErrorCode.INVALID_REQUEST,
@@ -456,7 +462,7 @@ public class PaymentIntentService {
         attempt.setStatus("PENDING");
         attempt.setProviderReference(providerReference);
         attempt.setIdempotencyKey(idempotencyKey);
-        attempt.setSimulated(true);
+        attempt.setSimulated(!livePsp);
         attempt.setSimulateResult(simulateResult);
         attempt.setQueryResult(queryResult);
         attemptRepository.save(attempt);
@@ -472,24 +478,47 @@ public class PaymentIntentService {
         intent.setAllowedActions("QUERY_ORIGINAL_REFERENCE");
         intentRepository.save(intent);
 
-        switch (simulateResult) {
-            case "success" -> {
+        if (livePsp) {
+            Map<String, Object> pspResponse = pspTransport.attempt(attemptNo, intent, idempotencyKey);
+            String pspRef = text(pspResponse, "providerReference");
+            if (pspRef == null) pspRef = text(pspResponse, "providerRef");
+            if (pspRef != null && !pspRef.isBlank()) {
+                providerReference = pspRef;
+                attempt.setProviderReference(pspRef);
+            }
+            String pspStatus = upper(text(pspResponse, "status"));
+            if ("SUCCESS".equals(pspStatus) || "SUCCEEDED".equals(pspStatus)) {
                 boolean newlyPaid = applySuccess(intent, attempt, payment, providerReference);
                 if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+            } else if ("DECLINED".equals(pspStatus) || "FAILED".equals(pspStatus)) {
+                applyFailure(intent, attempt, payment, "DECLINED",
+                    firstNonBlank(text(pspResponse, "message"), "Payment was declined by PSP"));
+            } else {
+                String code = upper(text(pspResponse, "responseCode"));
+                applyUnknown(intent, attempt, "TIMEOUT".equals(code) ? "TIMEOUT" : "UNKNOWN",
+                    firstNonBlank(text(pspResponse, "message"),
+                        "PSP outcome is UNKNOWN — query the original reference, do not repeat the charge"));
             }
-            case "declined" -> applyFailure(intent, attempt, payment, "DECLINED",
-                "Payment was declined by the controlled PSP simulator");
-            case "unknown" -> applyUnknown(intent, attempt, "UNKNOWN",
-                "PSP response was lost; outcome is UNKNOWN — query the original reference, do not repeat the charge");
-            default -> applyUnknown(intent, attempt, "TIMEOUT",
-                "PSP request timed out; outcome is UNKNOWN — query the original reference");
+        } else {
+            switch (simulateResult) {
+                case "success" -> {
+                    boolean newlyPaid = applySuccess(intent, attempt, payment, providerReference);
+                    if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+                }
+                case "declined" -> applyFailure(intent, attempt, payment, "DECLINED",
+                    "Payment was declined by the controlled PSP simulator");
+                case "unknown" -> applyUnknown(intent, attempt, "UNKNOWN",
+                    "PSP response was lost; outcome is UNKNOWN — query the original reference, do not repeat the charge");
+                default -> applyUnknown(intent, attempt, "TIMEOUT",
+                    "PSP request timed out; outcome is UNKNOWN — query the original reference");
+            }
         }
         Map<String, Object> attemptTraceDetails = new LinkedHashMap<>();
         attemptTraceDetails.put("intentNo", intentNo);
         attemptTraceDetails.put("attemptNo", attemptNo);
         attemptTraceDetails.put("provider", provider);
         attemptTraceDetails.put("providerReference", providerReference);
-        attemptTraceDetails.put("simulated", true);
+        attemptTraceDetails.put("simulated", Boolean.TRUE.equals(attempt.getSimulated()));
         attemptTraceDetails.put("paymentNo", intent.getPaymentNo());
         if (intent.getOrderNo() != null) attemptTraceDetails.put("orderNo", intent.getOrderNo());
         if (intent.getQuoteNo() != null) attemptTraceDetails.put("quoteNo", intent.getQuoteNo());
@@ -518,31 +547,53 @@ public class PaymentIntentService {
         if (List.of("SUCCESS", "FAILED").contains(attempt.getStatus())) {
             return toView(intent);
         }
-        if (!simulatorAllowed) {
+        boolean liveAttempt = pspTransport != null && pspTransport.isLive()
+            && !Boolean.TRUE.equals(attempt.getSimulated());
+        if (!liveAttempt && !simulatorAllowed) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Payment simulator is disabled in this environment; query the PSP through a signed reconciliation flow");
         }
-        String queryResult = lower(firstNonBlank(simulateQueryResult, attempt.getQueryResult(), "success"));
-        if (!List.of("success", "declined", "unknown").contains(queryResult)) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "queryResult must be one of success, declined, unknown");
-        }
         Payment payment = requireLinkedPayment(intent);
-        switch (queryResult) {
-            case "success" -> {
+        if (liveAttempt) {
+            Map<String, Object> pspResponse = pspTransport.query(attempt.getProviderReference());
+            String pspRef = firstNonBlank(text(pspResponse, "providerReference"),
+                text(pspResponse, "providerRef"), attempt.getProviderReference());
+            if (pspRef != null) attempt.setProviderReference(pspRef);
+            String pspStatus = upper(text(pspResponse, "status"));
+            if ("SUCCESS".equals(pspStatus) || "SUCCEEDED".equals(pspStatus)) {
                 boolean newlyPaid = applySuccess(intent, attempt, payment, attempt.getProviderReference());
                 if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+            } else if ("DECLINED".equals(pspStatus) || "FAILED".equals(pspStatus)) {
+                applyFailure(intent, attempt, payment, "DECLINED_AFTER_QUERY",
+                    firstNonBlank(text(pspResponse, "message"), "Original PSP reference resolved as declined"));
+            } else {
+                applyUnknown(intent, attempt, attempt.getStatus(),
+                    firstNonBlank(text(pspResponse, "message"),
+                        "Original PSP reference is still UNKNOWN; keep querying, do not repeat the charge"));
             }
-            case "declined" -> applyFailure(intent, attempt, payment, "DECLINED_AFTER_QUERY",
-                "Original PSP reference resolved as declined");
-            default -> applyUnknown(intent, attempt, attempt.getStatus(),
-                "Original PSP reference is still UNKNOWN; keep querying, do not repeat the charge");
+        } else {
+            String queryResult = lower(firstNonBlank(simulateQueryResult, attempt.getQueryResult(), "success"));
+            if (!List.of("success", "declined", "unknown").contains(queryResult)) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "queryResult must be one of success, declined, unknown");
+            }
+            switch (queryResult) {
+                case "success" -> {
+                    boolean newlyPaid = applySuccess(intent, attempt, payment, attempt.getProviderReference());
+                    if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+                }
+                case "declined" -> applyFailure(intent, attempt, payment, "DECLINED_AFTER_QUERY",
+                    "Original PSP reference resolved as declined");
+                default -> applyUnknown(intent, attempt, attempt.getStatus(),
+                    "Original PSP reference is still UNKNOWN; keep querying, do not repeat the charge");
+            }
         }
         Map<String, Object> queryTraceDetails = new LinkedHashMap<>();
         queryTraceDetails.put("intentNo", intentNo);
         queryTraceDetails.put("attemptNo", attempt.getAttemptNo());
         queryTraceDetails.put("providerReference", attempt.getProviderReference());
         queryTraceDetails.put("resolvedStatus", attempt.getStatus());
+        queryTraceDetails.put("simulated", Boolean.TRUE.equals(attempt.getSimulated()));
         queryTraceDetails.put("paymentNo", intent.getPaymentNo());
         if (intent.getOrderNo() != null) queryTraceDetails.put("orderNo", intent.getOrderNo());
         if (intent.getQuoteNo() != null) queryTraceDetails.put("quoteNo", intent.getQuoteNo());
@@ -643,7 +694,9 @@ public class PaymentIntentService {
     private boolean applySuccess(PaymentIntent intent, PaymentAttempt attempt, Payment payment, String providerRef) {
         attempt.setStatus("SUCCESS");
         attempt.setResponseCode("0000");
-        attempt.setResponseMessage("Payment succeeded (controlled PSP simulator)");
+        attempt.setResponseMessage(Boolean.TRUE.equals(attempt.getSimulated())
+            ? "Payment succeeded (controlled PSP simulator)"
+            : "Payment succeeded (PSP HTTP transport)");
         attemptRepository.save(attempt);
         intent.setStatus(STATUS_SUCCEEDED);
         intent.setAllowedActions("");
@@ -940,7 +993,9 @@ public class PaymentIntentService {
         view.put("checkoutCartNo", intent.getCheckoutCartNo());
         view.put("lastFailureType", intent.getLastFailureType());
         view.put("allowedActions", splitActions(intent.getAllowedActions()));
-        view.put("simulated", true);
+        boolean allAttemptsSimulated = attempts.isEmpty()
+            || attempts.stream().allMatch(a -> Boolean.TRUE.equals(a.getSimulated()));
+        view.put("simulated", allAttemptsSimulated);
         Map<String, Object> refundView = new LinkedHashMap<>();
         List<PaymentRefund> refunds = paymentRefundRepository == null ? List.of()
             : paymentRefundRepository.findByTenantIdAndIntentNoOrderByCreatedAtDesc(intent.getTenantId(), intent.getIntentNo());
@@ -1095,6 +1150,12 @@ public class PaymentIntentService {
     private static String lower(String value) {
         String trimmed = trimToNull(value);
         return trimmed == null ? null : trimmed.toLowerCase(Locale.ROOT);
+    }
+
+    private static String text(Map<String, Object> map, String key) {
+        if (map == null || map.get(key) == null) return null;
+        String value = String.valueOf(map.get(key)).trim();
+        return value.isEmpty() ? null : value;
     }
 
     private static String trimToNull(String value) {

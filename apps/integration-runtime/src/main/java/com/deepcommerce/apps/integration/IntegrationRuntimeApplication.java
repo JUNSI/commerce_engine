@@ -82,6 +82,7 @@ import java.util.Map;
     "com.deepcommerce.adapterframework.callback",
     "com.deepcommerce.apps.integration.connector",
     "com.deepcommerce.apps.integration.masterdata",
+    "com.deepcommerce.apps.integration.sync",
     "com.deepcommerce.platform.outbox"
 })
 @EnableJpaRepositories(basePackages = {
@@ -91,6 +92,7 @@ import java.util.Map;
     "com.deepcommerce.adapterframework.callback",
     "com.deepcommerce.apps.integration.connector",
     "com.deepcommerce.apps.integration.masterdata",
+    "com.deepcommerce.apps.integration.sync",
     "com.deepcommerce.platform.outbox"
 })
 @EnableJpaAuditing

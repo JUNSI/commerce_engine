@@ -174,6 +174,8 @@ dependencies:
   - {caller: commerce-runtime, callee: integration-runtime, interface: "GET/POST /api/v1/integrations/*, POST /api/v1/inventory/availability", timeout: 800ms, type: sync-query, notes: "Commerce 读取主数据投影、可售诊断与集成治理"}
   - {caller: commerce-runtime, callee: payment-runtime, interface: "GET/POST /api/v1/payment-intents/*, /api/v1/refunds/*", timeout: 800ms, type: sync-query, notes: "Commerce 订单关联支付意图与退款"}
   - {caller: payment-runtime, callee: management-runtime, interface: "GET /api/v1/policy-releases/active", timeout: 3s, type: sync-query, notes: "Payment 读取有效政策快照"}
+  - {caller: integration-runtime, callee: commerce-runtime, interface: "POST /api/v1/orders/marketplace-sync", timeout: 5s, type: sync-query, notes: "Marketplace 只读订单同步（短时服务 JWT，sync:write scope），只接收 marketplace 渠道"}
+  - {caller: management-runtime, callee: admin-bff, interface: "POST /admin/api/v1/internal/revocations", timeout: 3s, type: sync-query, notes: "MyAccess 离职吊销事实推送（内部 token + 可选 HMAC 签名）"}
   # ============================================
   # 域服务间同步调用（非 Saga，需严格审批）
   # ============================================

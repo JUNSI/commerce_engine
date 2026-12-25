@@ -21,6 +21,7 @@
 | Queue depth | `ce_rabbitmq_queue_messages`, `ce_rabbitmq_queue_consumers` | core queue depth <= 500, consumers >= 1 | queue > 500 for 10m | DLQ non-empty or target down |
 | DB connection pool | `hikaricp_connections_active / max`, `hikaricp_connections_pending`, `hikaricp_connections_timeout_total` | utilization <= 85%, pending 0, no timeouts | utilization > 85% for 10m or pending > 0 for 5m | any connection timeout increase in 5m |
 | Scrape/target health | `up{job="commerce-engine-active-runtimes"}` | all 5 targets up | — | down > 2m |
+| External spoke transport | `ce_spoke_requests_total{outcome}`, `ce_spoke_circuit_open_total` | failure ratio <= 20%, no circuit open | failure ratio > 20% for 5m | circuit open event in 5m |
 
 All thresholds are defined in `deploy/prometheus/alerts/commerce-engine-slo.rules.yml`; Grafana panels use the same warning/critical colors.
 

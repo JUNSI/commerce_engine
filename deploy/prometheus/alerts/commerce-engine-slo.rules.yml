@@ -213,3 +213,26 @@ groups:
         annotations:
           summary: "HikariCP connection acquisition timeout detected"
           description: "{{ $labels.application }} observed {{ $value }} connection timeouts in the last 5m."
+
+      - alert: SpokeFailureRateWarning
+        expr: |
+          sum by (spoke) (increase(ce_spoke_requests_total{outcome="failure"}[5m]))
+          /
+          clamp_min(sum by (spoke) (increase(ce_spoke_requests_total[5m])), 1) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+          slo: external-spoke
+        annotations:
+          summary: "External spoke failure rate above 20%"
+          description: "Spoke {{ $labels.spoke }} failure ratio is {{ $value | humanizePercentage }} over the last 5m. Check mock/provider health, credentials and fail-closed readiness."
+
+      - alert: SpokeCircuitOpen
+        expr: increase(ce_spoke_circuit_open_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          slo: external-spoke
+        annotations:
+          summary: "External spoke circuit breaker opened"
+          description: "Spoke {{ $labels.spoke }} circuit opened {{ $value }} time(s) in the last 5m; outbound calls are fail-closed until recovery."

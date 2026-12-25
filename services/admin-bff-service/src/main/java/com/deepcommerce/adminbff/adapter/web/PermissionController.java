@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.platform.security.permission.PermissionCatalog;
 import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.security.role.Role;
 import com.deepcommerce.platform.trace.TraceContext;
@@ -94,6 +95,7 @@ public class PermissionController {
     }
 
     @RequirePermission("sc:role:edit")
+    @com.deepcommerce.platform.security.permission.RequireStepUp
     @PostMapping("/roles")
     public Result<RoleResp> createRole(@RequestBody RoleReq req) {
         throw retired("CREATE_ROLE", req != null ? req.roleCode() : null);
@@ -112,6 +114,51 @@ public class PermissionController {
     }
 
     /* ─── Permissions (authoritative read-only) ─── */
+
+    @RequirePermission("sc:role:view")
+    @GetMapping("/permissions/effective")
+    public Result<Map<String, Object>> effectivePermissions() {
+        UserContext ctx = UserContext.get();
+        if (ctx == null || ctx.getUserId() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        List<String> roleKeys = ctx.getRoles() == null ? List.of()
+                : ctx.getRoles().stream().sorted().toList();
+        TreeSet<String> effective = new TreeSet<>(Comparator.naturalOrder());
+        for (String roleKey : roleKeys) {
+            Role role = Role.fromKey(roleKey);
+            if (role == null) continue;
+            if (role.getDefaultPermissions().contains("*")) {
+                effective.addAll(CANONICAL_PERMISSION_CODES);
+                effective.add("sc:role:edit");
+                effective.add("oc:inventory:handle");
+            } else {
+                effective.addAll(role.getDefaultPermissions());
+            }
+        }
+        List<Map<String, Object>> stepUpPermissions = effective.stream()
+                .filter(PermissionCatalog::requiresStepUpKey)
+                .map(code -> Map.<String, Object>of(
+                        "permCode", code,
+                        "risk", PermissionCatalog.riskOf(code),
+                        "stepUpRequired", true))
+                .toList();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("userId", ctx.getUserId());
+        body.put("username", ctx.getUsername());
+        body.put("roles", roleKeys);
+        body.put("effectivePermissions", List.copyOf(effective));
+        body.put("workspaceId", ctx.getWorkspaceId());
+        body.put("workspaceType", ctx.getWorkspaceType());
+        body.put("tenantId", ctx.getTenantId());
+        body.put("maisonId", ctx.getMaisonId());
+        body.put("storeScope", ctx.getStoreScope() == null ? List.of() : ctx.getStoreScope().stream().sorted().toList());
+        body.put("channelScope", ctx.getChannelScope() == null ? List.of() : ctx.getChannelScope().stream().sorted().toList());
+        body.put("brandScope", ctx.getBrandScope() == null ? List.of() : ctx.getBrandScope().stream().sorted().toList());
+        body.put("mfaAuthenticated", ctx.isMfaAuthenticated());
+        body.put("stepUpPermissions", stepUpPermissions);
+        return Result.ok(body, TraceContext.getOrCreate());
+    }
 
     @RequirePermission("sc:role:view")
     @GetMapping("/permissions")
@@ -216,7 +263,8 @@ public class PermissionController {
         long id = PERMISSION_ID_BY_CODE.getOrDefault(permCode, 0L);
         String module = moduleOf(permCode);
         String name = displayNameOf(permCode);
-        return new PermResp(id, permCode, name, module, "Canonical permission from platform Role.java");
+        return new PermResp(id, permCode, name, module, "Canonical permission from platform Role.java",
+                PermissionCatalog.riskOf(permCode), PermissionCatalog.requiresStepUpKey(permCode));
     }
 
     private String moduleOf(String permCode) {
@@ -239,6 +287,7 @@ public class PermissionController {
     public record RoleReq(String roleCode, String roleName, String description) {}
     public record RoleResp(Long id, String roleCode, String roleName, String description, List<String> permissions) {}
     public record PermReq(String permCode, String permName, String module, String description) {}
-    public record PermResp(Long id, String permCode, String permName, String module, String description) {}
+    public record PermResp(Long id, String permCode, String permName, String module, String description,
+                           String risk, boolean stepUpRequired) {}
     public record AssignReq(Long permissionId) {}
 }

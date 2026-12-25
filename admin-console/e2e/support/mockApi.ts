@@ -1280,7 +1280,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     await fulfill(route, {
       data: [
         { id: 1, roleCode: 'sys_admin', roleName: 'System Admin', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['*'] },
-        { id: 2, roleCode: 'ops_lead', roleName: 'OC Team Lead', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['oc:order:view', 'oc:order:handle', 'sc:approval:view', 'sc:approval:handle', 'dc:dashboard:view'] },
+        { id: 2, roleCode: 'ops_lead', roleName: 'OC Team Lead', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['oc:order:view', 'oc:order:handle', 'oc:payment:refund', 'sc:approval:view', 'sc:approval:handle', 'dc:dashboard:view'] },
         { id: 3, roleCode: 'integrator', roleName: 'Integrator', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['sc:config:view', 'sc:config:edit', 'sc:saga:view', 'sc:saga:edit', 'ic:adapter:view'] },
         { id: 4, roleCode: 'auditor', roleName: 'Auditor', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['sc:config:view', 'sc:saga:view', 'sc:audit:view', 'sc:audit:export', 'sc:approval:view'] },
       ],
@@ -1290,14 +1290,78 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   await page.route(/\/admin\/api\/v1\/permissions(?:\?.*)?$/, async (route) => {
     await fulfill(route, {
       data: [
-        { id: 1, permCode: 'oc:order:view', permName: 'View orders', module: 'oc' },
-        { id: 2, permCode: 'sc:approval:view', permName: 'View approvals', module: 'sc' },
-        { id: 3, permCode: 'sc:config:view', permName: 'View config', module: 'sc' },
-        { id: 4, permCode: 'sc:saga:view', permName: 'View saga definitions', module: 'sc' },
-        { id: 5, permCode: 'sc:audit:view', permName: 'View audit', module: 'sc' },
-        { id: 6, permCode: 'sc:audit:export', permName: 'Export audit', module: 'sc' },
+        { id: 1, permCode: 'oc:order:view', permName: 'View orders', module: 'oc', risk: 'LOW', stepUpRequired: false },
+        { id: 2, permCode: 'sc:approval:view', permName: 'View approvals', module: 'sc', risk: 'LOW', stepUpRequired: false },
+        { id: 3, permCode: 'sc:config:view', permName: 'View config', module: 'sc', risk: 'LOW', stepUpRequired: false },
+        { id: 4, permCode: 'sc:saga:view', permName: 'View saga definitions', module: 'sc', risk: 'LOW', stepUpRequired: false },
+        { id: 5, permCode: 'sc:audit:view', permName: 'View audit', module: 'sc', risk: 'LOW', stepUpRequired: false },
+        { id: 6, permCode: 'sc:audit:export', permName: 'Export audit', module: 'sc', risk: 'HIGH', stepUpRequired: true },
+        { id: 7, permCode: 'oc:payment:refund', permName: 'Refund payment', module: 'oc', risk: 'HIGH', stepUpRequired: true },
       ],
-      total: 6, page: 0, size: 300, hasNext: false,
+      total: 7, page: 0, size: 300, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/permissions\/effective$/, async (route) => {
+    await fulfill(route, {
+      userId: 'admin', username: 'admin', roles: ['sys_admin'],
+      effectivePermissions: ['oc:order:view', 'oc:payment:refund', 'ic:adapter:view', 'sc:config:view', 'sc:config:edit', 'sc:role:view', 'sc:audit:export'],
+      workspaceId: 'group-richemont', workspaceType: 'group', tenantId: 'group', maisonId: null,
+      storeScope: [], channelScope: [], brandScope: [], mfaAuthenticated: true,
+      stepUpPermissions: [
+        { permCode: 'oc:payment:refund', risk: 'HIGH', stepUpRequired: true },
+        { permCode: 'sc:audit:export', risk: 'HIGH', stepUpRequired: true },
+      ],
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/platform\/transformation-readiness$/, async (route) => {
+    const readiness = [
+      { key: 'oms', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
+      { key: 'crm', mode: 'simulated', enabled: true, endpointConfigured: false, credentialConfigured: false, failClosed: false },
+      { key: 'ocp', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
+      { key: 'carrier', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
+      { key: 'fapiao', mode: 'disabled', enabled: false, endpointConfigured: false, credentialConfigured: false, failClosed: false },
+      { key: 'marketplace2', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
+    ]
+    const telemetry = [
+      { key: 'oms', totalRequests: 5, successCount: 4, failureCount: 1, retryCount: 1, circuitOpen: false, lastStatus: 200, lastLatencyMs: 120, maxLatencyMs: 240, lastError: null, observed: true },
+      { key: 'ocp', totalRequests: 3, successCount: 3, failureCount: 0, retryCount: 0, circuitOpen: false, lastStatus: 200, lastLatencyMs: 80, maxLatencyMs: 110, lastError: null, observed: true },
+      { key: 'marketplace2', totalRequests: 2, successCount: 2, failureCount: 0, retryCount: 0, circuitOpen: false, lastStatus: 200, lastLatencyMs: 60, maxLatencyMs: 70, lastError: null, observed: true },
+    ]
+    await fulfill(route, {
+      generatedAt: '2026-12-25T10:00:00Z',
+      spokes: {
+        available: true,
+        readiness: { available: true, data: { spokes: readiness } },
+        telemetry: { available: true, data: { spokes: telemetry } },
+      },
+      sync: {
+        available: true,
+        data: {
+          ocpEnabled: true,
+          marketplace2Enabled: true,
+          schedulerEnabled: false,
+          checkpoints: [
+            { syncKey: 'ocp', status: 'SUCCESS', cursor: 'cursor-ocp-2', lastError: null, itemsSynced: 18, staleBefore: '2026-12-25T09:00:00Z', lastSyncedAt: '2026-12-25T09:30:00', stale: false },
+            { syncKey: 'marketplace2', status: 'FAILED', cursor: 'cursor-mkt-1', lastError: 'Commerce sync HTTP 503', itemsSynced: 2, lastSyncedAt: '2026-12-24T08:00:00', stale: true },
+          ],
+        },
+      },
+      modules: { channelsExtended: true, notification: true, myaccess: true, socialLogin: false, customization: true, pspLive: true, riskLive: true, identityRevocation: true, internalSignedServiceAuth: true },
+      notificationStatus: { available: true, data: { enabled: true, endpointConfigured: true, transportWired: true, credentialConfigured: true, readyForDelivery: true } },
+      myaccessStatus: { available: true, data: { enabled: true, webhookConfigured: true, revocationEnabled: true, adminBffConfigured: true, readyForSync: true } },
+      socialLoginStatus: { available: true, data: { enabled: false, provider: 'keycloak', ready: false, missing: [], secretConfigured: false } },
+      events: {
+        runtimes: [
+          { service: 'commerce-runtime', available: true, messaging: { outboxPending: 2, inboxPending: 0, dlqUnresolved: 0 } },
+          { service: 'payment-runtime', available: true, messaging: { outboxPending: 0, inboxPending: 1, dlqUnresolved: 0 } },
+          { service: 'integration-runtime', available: false, error: 'TIMEOUT', messaging: null },
+        ],
+        pendingEvents: { pending: 2, retrying: 1, failed: 1 },
+      },
+      permissions: {
+        highRiskPermissions: ['oc:payment:refund', 'ic:adapter:config', 'sc:audit:export', 'sc:role:edit'],
+        stepUpPolicy: 'MFA required (acr=mfa / amr contains mfa/otp) for HIGH-risk permissions',
+      },
     })
   })
   await page.route(/\/admin\/api\/v1\/sagas\/definitions\/[^/]+\/discard$/, async (route) => {

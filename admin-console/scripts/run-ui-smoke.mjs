@@ -411,6 +411,17 @@ await step('system administration real pages and dependency states', async () =>
   await page.getByText('security.require_mfa').first().waitFor({ timeout: 10000 })
   await page.goto(`${base}/sc/permissions`)
   await page.getByText('sys_admin').first().waitFor({ timeout: 10000 })
+  await page.getByTestId('effective-access-panel').waitFor({ timeout: 10000 })
+  const effectivePanelText = await page.getByTestId('effective-access-panel').innerText()
+  if (!/MFA 已验证/.test(effectivePanelText) || !/项有效权限/.test(effectivePanelText)) throw new Error('effective access panel missing MFA/effective summary: ' + effectivePanelText.slice(0, 200))
+  await page.goto(`${base}/dc/readiness`)
+  await page.getByRole('heading', { name: '改造验收', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '外部接入就绪与遥测', level: 2 }).waitFor({ timeout: 15000 })
+  await page.getByRole('heading', { name: '外部同步检查点', level: 2 }).waitFor({ timeout: 15000 })
+  const readinessText = await page.locator('main').innerText()
+  if (!/oms/.test(readinessText) || !/当前有效权限与 Step-up/.test(readinessText)) {
+    throw new Error('platform readiness page did not render spoke/effective sections')
+  }
   await page.goto(`${base}/sc/audit`)
   await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 10000 })
   await page.goto(`${base}/sc/approvals`)

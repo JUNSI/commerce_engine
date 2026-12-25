@@ -24,7 +24,7 @@ class ControllerAnnotationCoverageTest {
             ApiProxyController.class, AvController.class, CrmProxyController.class,
             DevPortalController.class, FapiaoQueryController.class, ImportExportController.class, InitCheckController.class,
             PendingEventController.class, PermissionController.class, ReturnRefundController.class,
-            ReviewModeController.class
+            ReviewModeController.class, TransformationReadinessController.class, InternalRevocationController.class
     );
 
     private List<String> permissionsOn(Method method, Class<?> beanType) {

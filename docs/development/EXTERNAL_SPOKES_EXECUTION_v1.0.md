@@ -279,3 +279,11 @@
 - 去掉步骤提示中的「下一步:」前缀并精简购物篮/部分结账提示（`填写客户、门店与商品` / `选择购物篮行并部分结账`），1440px 下五个步骤提示均单行、卡片等高（72px）；提示行使用 `min-w-0 break-words` + 首行对齐箭头，窄屏可自然换行。
 - 提示状态化：已完成步骤不再残留过期操作提示（支付步骤保留支付后连续性/待支付/完成提示）；订单步骤仅在真实 `order` 存在时显示订单号，移除未加载 `order` 时回退显示 `savedOrderNo` 的逻辑，修复“待开始 + 旧订单号 + 基于报价创建订单”矛盾。
 - 验证：`npm run verify` 全绿（i18n 4546 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 276 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 1440 截图/尺寸核对通过。决策 D-171。
+
+## 44. 平台核心能力补全改造（权限纵深 / 外部 Transport / 同步 / DTC / PSP / 通知 / 身份）（2026-12-25）
+
+- 完整方案与验收基线：`docs/development/PLATFORM_CORE_TRANSFORMATION_PLAN_v1.0.md`；逐项执行状态与验证证据：`docs/development/PLATFORM_CORE_TRANSFORMATION_EXECUTION_v1.0.md`；决策 D-172~D-175。
+- **权限与零信任**：权限目录单一事实源（`contracts/permissions/catalog.yaml` + harness `check_permission_catalog.py`）、20 项高风险权限 MFA/step-up、权限有效视图、MyAccess SCIM/签名 Webhook/离职即时吊销、内部服务 HMAC 签名与 scope、PII 自由文本脱敏。
+- **微服务与系统能力**：统一 `SpokeHttpTransport`（超时/幂等重试/熔断/凭证引用/审计/遥测）与 `SpokeOperationsController`（OMS 全链路、CRM 身份、Carrier）；OCP/BTQ 与 Marketplace 只读同步（checkpoint/幂等/失效/只读 403）；DTC 统一入口（渠道/作用域/幂等/服务端价格）；PSP live transport（支付未知→查询、退款、对账）；Notification provider transport（模板/consent/重试/SENT 确认）；Social Login OIDC PKCE/state/userinfo。
+- **治理/UI/验证**：`check_transformation_governance.py` 纳入 harness；Spoke Prometheus 告警；Admin BFF 改造验收聚合端点 + Admin Console `/dc/readiness` 改造验收页 + 权限页有效权限面板；`mock-external-services.mjs`、`verify-transformation.mjs`、`run-transformation-verify.sh`；H2 真栈 transformation verify **13/13 PASS**；`npm run verify` PASS；全量 Playwright **282 passed**；默认栈 UI smoke **13 steps PASS**；`make harness-check` PASS；`./mvnw clean compile -Dmaven.test.skip=true` PASS。
+- **默认开关**：新增高风险开关 Helm/运行时全部默认 false（live/sync/transport-wired/social/myaccess revocation/internal signing）；验证脚本仅本地临时开启，生产需注入真实端点/凭证引用。真实外部 sandbox/集群 DR 演练仍需在对应环境窗口执行，本批未伪造集群演练结果。

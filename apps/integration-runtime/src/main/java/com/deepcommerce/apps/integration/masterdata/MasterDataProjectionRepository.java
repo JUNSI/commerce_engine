@@ -16,6 +16,9 @@ public interface MasterDataProjectionRepository extends JpaRepository<MasterData
     List<MasterDataProjection> findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc(String tenantId, String maisonId, String domain);
     boolean existsByTenantIdAndMaisonIdAndDomainAndSourceId(String tenantId, String maisonId, String domain, String sourceId);
 
+    java.util.Optional<MasterDataProjection> findByTenantIdAndMaisonIdAndDomainAndSourceId(
+        String tenantId, String maisonId, String domain, String sourceId);
+
     @Query(value = "SELECT p FROM MasterDataProjection p WHERE p.tenantId = :tenantId "
         + "AND p.maisonId = :maisonId AND p.domain = :domain "
         + "AND (:q IS NULL OR LOWER(p.sourceId) LIKE :q OR LOWER(p.payloadJson) LIKE :q) "

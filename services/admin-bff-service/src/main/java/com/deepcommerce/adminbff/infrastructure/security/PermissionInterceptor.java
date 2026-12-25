@@ -2,7 +2,9 @@ package com.deepcommerce.adminbff.infrastructure.security;
 
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.security.permission.PermissionCatalog;
 import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.security.permission.RequireStepUp;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -61,7 +63,17 @@ public class PermissionInterceptor implements HandlerInterceptor {
                     ctx.getUserId(), ctx.getRoles(), request.getMethod(), request.getRequestURI(), reqPerm.value());
             throw new DcException(DcErrorCode.FORBIDDEN, "Permission denied: " + reqPerm.value());
         }
-
+        RequireStepUp explicitStepUp = AnnotatedElementUtils.findMergedAnnotation(hm.getMethod(), RequireStepUp.class);
+        if (explicitStepUp == null) {
+            explicitStepUp = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), RequireStepUp.class);
+        }
+        if ((explicitStepUp != null || PermissionCatalog.requiresStepUp(reqPerm.value()))
+                && !ctx.isMfaAuthenticated()) {
+            log.warn("Step-up denied: user={} role={} attempted high-risk {} {} without MFA",
+                    ctx.getUserId(), ctx.getRoles(), request.getMethod(), request.getRequestURI());
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                    "STEP_UP_REQUIRED: High-risk operation requires MFA/step-up authentication");
+        }
         return true;
     }
 

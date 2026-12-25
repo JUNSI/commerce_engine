@@ -60,6 +60,8 @@ ce:
       mode: ${CE_SPOKES_PSP_MODE:simulated}
       endpoint: ${CE_SPOKES_PSP_ENDPOINT:}
       credential-ref: ${CE_SPOKES_PSP_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_PSP_TRANSPORT_WIRED:false}
+      timeout-ms: ${CE_SPOKES_PSP_TIMEOUT_MS:2500}
   worker:
     heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
     heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}

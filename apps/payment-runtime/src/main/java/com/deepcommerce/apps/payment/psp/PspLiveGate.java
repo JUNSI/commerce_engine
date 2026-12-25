@@ -29,6 +29,9 @@ public class PspLiveGate {
     @Value("${ce.spokes.psp.credential-ref:}")
     private String credentialRef;
 
+    @Value("${ce.spokes.psp.transport-wired:false}")
+    private boolean transportWired;
+
     public void requireUsable(String operation) {
         if (mode == null || mode.isBlank() || !"live".equalsIgnoreCase(mode.trim())) {
             return;
@@ -38,9 +41,11 @@ public class PspLiveGate {
                 "PSP live mode is not configured: ce.spokes.psp.endpoint and ce.spokes.psp.credential-ref "
                     + "are required before " + operation + " (fail-closed)");
         }
-        throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
-            "PSP live provider transport is not wired yet; refusing " + operation
-                + " instead of falling back to the simulator (fail-closed)");
+        if (!transportWired) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "PSP live provider transport is not wired yet; refusing " + operation
+                    + " instead of falling back to the simulator (fail-closed)");
+        }
     }
 
     private static boolean isBlank(String value) {

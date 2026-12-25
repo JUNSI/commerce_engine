@@ -1,0 +1,335 @@
+# Canonical permission catalog (single source of truth for metadata and step-up policy).
+# Role keys/default grants stay in platform/common-security/.../Role.java; this catalog
+# must list every permission referenced by Role.java, backend controllers, and frontend permissions.ts.
+version: 1
+permissions:
+  - key: av:view
+    module: av
+    risk: LOW
+    stepUp: false
+    description: "AV permission for view"
+  - key: dc:dashboard:view
+    module: dc
+    risk: LOW
+    stepUp: false
+    description: "DC permission for view"
+  - key: dc:infra:view
+    module: dc
+    risk: LOW
+    stepUp: false
+    description: "DC permission for view"
+  - key: dc:report:export
+    module: dc
+    risk: HIGH
+    stepUp: true
+    description: "DC permission for export"
+  - key: dc:report:view
+    module: dc
+    risk: LOW
+    stepUp: false
+    description: "DC permission for view"
+  - key: dp:api:playground
+    module: dp
+    risk: MEDIUM
+    stepUp: false
+    description: "DP permission for playground"
+  - key: dp:api:view
+    module: dp
+    risk: LOW
+    stepUp: false
+    description: "DP permission for view"
+  - key: ic:adapter:availability
+    module: ic
+    risk: MEDIUM
+    stepUp: false
+    description: "IC permission for availability"
+  - key: ic:adapter:config
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for config"
+  - key: ic:adapter:operate
+    module: ic
+    risk: MEDIUM
+    stepUp: false
+    description: "IC permission for operate"
+  - key: ic:adapter:lifecycle
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for lifecycle"
+  - key: ic:adapter:probe
+    module: ic
+    risk: MEDIUM
+    stepUp: false
+    description: "IC permission for probe"
+  - key: ic:adapter:switch
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for switch"
+  - key: ic:adapter:view
+    module: ic
+    risk: LOW
+    stepUp: false
+    description: "IC permission for view"
+  - key: ic:cert:manage
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for manage"
+  - key: ic:dlq:retry
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for retry"
+  - key: ic:dlq:view
+    module: ic
+    risk: LOW
+    stepUp: false
+    description: "IC permission for view"
+  - key: ic:mapping:edit
+    module: ic
+    risk: MEDIUM
+    stepUp: false
+    description: "IC permission for edit"
+  - key: ic:mapping:view
+    module: ic
+    risk: LOW
+    stepUp: false
+    description: "IC permission for view"
+  - key: ic:rec:handle
+    module: ic
+    risk: MEDIUM
+    stepUp: false
+    description: "IC permission for handle"
+  - key: ic:rec:view
+    module: ic
+    risk: LOW
+    stepUp: false
+    description: "IC permission for view"
+  - key: ic:webhook:manage
+    module: ic
+    risk: HIGH
+    stepUp: true
+    description: "IC permission for manage"
+  - key: oc:care:handle
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for handle"
+  - key: oc:care:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: oc:customer:edit
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for edit"
+  - key: oc:customer:mask
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for mask"
+  - key: oc:customer:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: oc:inventory:adjust
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for adjust"
+  - key: oc:inventory:handle
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for handle"
+  - key: oc:inventory:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: oc:order:bulk
+    module: oc
+    risk: HIGH
+    stepUp: true
+    description: "OC permission for bulk"
+  - key: oc:order:edit
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for edit"
+  - key: oc:order:export
+    module: oc
+    risk: HIGH
+    stepUp: true
+    description: "OC permission for export"
+  - key: oc:order:handle
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for handle"
+  - key: oc:order:intercept
+    module: oc
+    risk: HIGH
+    stepUp: true
+    description: "OC permission for intercept"
+  - key: oc:order:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: oc:payment:handle
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for handle"
+  - key: oc:payment:refund
+    module: oc
+    risk: HIGH
+    stepUp: true
+    description: "OC permission for refund"
+  - key: oc:payment:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: oc:risk:handle
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for handle"
+  - key: oc:store:edit
+    module: oc
+    risk: MEDIUM
+    stepUp: false
+    description: "OC permission for edit"
+  - key: oc:store:view
+    module: oc
+    risk: LOW
+    stepUp: false
+    description: "OC permission for view"
+  - key: policy:release:activate
+    module: policy
+    risk: HIGH
+    stepUp: true
+    description: "POLICY permission for activate"
+  - key: policy:release:approve
+    module: policy
+    risk: HIGH
+    stepUp: true
+    description: "POLICY permission for approve"
+  - key: policy:release:create
+    module: policy
+    risk: MEDIUM
+    stepUp: false
+    description: "POLICY permission for create"
+  - key: policy:release:prepare
+    module: policy
+    risk: HIGH
+    stepUp: true
+    description: "POLICY permission for prepare"
+  - key: policy:release:read
+    module: policy
+    risk: LOW
+    stepUp: false
+    description: "POLICY permission for read"
+  - key: policy:release:revoke
+    module: policy
+    risk: HIGH
+    stepUp: true
+    description: "POLICY permission for revoke"
+  - key: policy:release:rollback
+    module: policy
+    risk: HIGH
+    stepUp: true
+    description: "POLICY permission for rollback"
+  - key: policy:release:validate
+    module: policy
+    risk: MEDIUM
+    stepUp: false
+    description: "POLICY permission for validate"
+  - key: policy:release:verify
+    module: policy
+    risk: LOW
+    stepUp: false
+    description: "POLICY permission for verify"
+  - key: sc:approval:handle
+    module: sc
+    risk: MEDIUM
+    stepUp: false
+    description: "SC permission for handle"
+  - key: sc:approval:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"
+  - key: sc:audit:export
+    module: sc
+    risk: HIGH
+    stepUp: true
+    description: "SC permission for export"
+  - key: sc:audit:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"
+  - key: sc:config:approve
+    module: sc
+    risk: HIGH
+    stepUp: true
+    description: "SC permission for approve"
+  - key: sc:config:edit
+    module: sc
+    risk: MEDIUM
+    stepUp: false
+    description: "SC permission for edit"
+  - key: sc:config:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"
+  - key: sc:review:activate
+    module: sc
+    risk: HIGH
+    stepUp: true
+    description: "SC permission for activate"
+  - key: sc:role:edit
+    module: sc
+    risk: HIGH
+    stepUp: true
+    description: "SC permission for edit"
+  - key: sc:role:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"
+  - key: sc:saga:activate
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for activate"
+  - key: sc:saga:approve
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for approve"
+  - key: sc:saga:edit
+    module: sc
+    risk: MEDIUM
+    stepUp: false
+    description: "SC permission for edit"
+  - key: sc:saga:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"
+  - key: sc:user:view
+    module: sc
+    risk: LOW
+    stepUp: false
+    description: "SC permission for view"

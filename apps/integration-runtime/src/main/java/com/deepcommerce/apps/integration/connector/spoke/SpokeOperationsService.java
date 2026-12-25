@@ -1,0 +1,284 @@
+package com.deepcommerce.apps.integration.connector.spoke;
+
+import com.deepcommerce.apps.integration.connector.ConnectorOperationEvent;
+import com.deepcommerce.apps.integration.connector.ConnectorOperationEventRepository;
+import com.deepcommerce.apps.integration.connector.IntegrationAuditBridge;
+import com.deepcommerce.apps.integration.connector.IntegrationRequestContext;
+import com.deepcommerce.apps.integration.connector.MaisonConnectorBinding;
+import com.deepcommerce.apps.integration.connector.MaisonConnectorBindingRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import com.deepcommerce.platform.trace.TraceContext;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Governed external spoke operations (OMS handoff/cancel/modify/status/inventory/preorder/
+ * fapiao, CRM identity verification, Carrier address/pickup/tracking). Live mode uses the
+ * real HTTP transport and current OMS binding; simulated mode is explicitly labeled and
+ * only returned when the simulator is allowed. Group workspaces are rejected.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SpokeOperationsService {
+
+    private final SpokeHttpTransport transport;
+    private final SpokeReadinessService readinessService;
+
+    @Autowired(required = false)
+    private MaisonConnectorBindingRepository bindingRepository;
+
+    @Autowired(required = false)
+    private ConnectorOperationEventRepository operationEventRepository;
+
+    @Autowired(required = false)
+    private IntegrationAuditBridge auditBridge;
+
+    @Value("${ce.integration.simulator.allowed:false}")
+    private boolean simulatorAllowed;
+
+    public Map<String, Object> omsHandoff(Map<String, Object> body, String idempotencyKey) {
+        requireOrderNo(body, "orderNo");
+        requireNonEmptyList(body, "items");
+        if (body.containsKey("customization") && body.get("customization") != null) {
+            validateCustomization(body.get("customization"));
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "handoff", "POST", "/orders/handoff", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsCancel(String orderNo, Map<String, Object> body, String idempotencyKey) {
+        String no = requirePath(orderNo, "orderNo");
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "cancel", "POST", "/orders/" + encode(no) + "/cancel", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsModify(String orderNo, Map<String, Object> body, String idempotencyKey) {
+        String no = requirePath(orderNo, "orderNo");
+        if (body == null || body.isEmpty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "modify payload is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "modify", "POST", "/orders/" + encode(no) + "/modify", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsStatus(String orderNo) {
+        String no = requirePath(orderNo, "orderNo");
+        return invoke("oms", "status", "GET", "/orders/" + encode(no), null, null, true);
+    }
+
+    public Map<String, Object> omsInventorySync(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "inventory-sync", "POST", "/inventory/sync", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsPreorder(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "preorder", "POST", "/preorder", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsFapiao(Map<String, Object> body, String idempotencyKey) {
+        requireOrderNo(body, "orderNo");
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "fapiao-passthrough", "POST", "/fapiao", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> crmIdentityVerify(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("customerId") == null || String.valueOf(body.get("customerId")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "customerId is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("crm", "identity-verify", "POST", "/identity/verify", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierValidateAddress(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("address") == null || String.valueOf(body.get("address")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "address is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("carrier", "address-validate", "POST", "/address/validate", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierPickup(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("orderNo") == null || String.valueOf(body.get("orderNo")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "orderNo is required for pickup booking");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("carrier", "pickup-booking", "POST", "/pickups", payload, idempotencyKey, false);
+    }
+
+    public Map<String, Object> carrierTracking(String trackingNo) {
+        String no = requirePath(trackingNo, "trackingNo");
+        return invoke("carrier", "tracking-query", "GET", "/tracking/" + encode(no), null, null, false);
+    }
+
+    private Map<String, Object> invoke(String spokeKey, String action, String method, String path,
+                                       Map<String, Object> body, String idempotencyKey, boolean oms) {
+        TransactionScope scope = TransactionScopeContext.require();
+        if ("group".equalsIgnoreCase(scope.getTenantId())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Group workspace cannot invoke commercial external spoke operations");
+        }
+        SpokeReadinessService.SpokeSettings settings = readinessService.settings(spokeKey);
+        if (!"live".equals(settings.mode())) {
+            if ("simulated".equals(settings.mode()) && simulatorAllowed) {
+                Map<String, Object> simulated = new LinkedHashMap<>();
+                simulated.put("simulated", true);
+                simulated.put("source", "SPOKE_SIMULATOR:" + spokeKey);
+                simulated.put("spoke", spokeKey);
+                simulated.put("action", action);
+                simulated.put("status", "SIMULATED");
+                simulated.put("message", "Simulated " + spokeKey + " operation; no external call was made");
+                recordOperation(scope, spokeKey, action, "SKIPPED", true, "simulated", oms);
+                return simulated;
+            }
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Spoke '" + spokeKey + "' is " + settings.mode()
+                    + "; enable live mode with endpoint, credential-ref and transport-wired to perform " + action);
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("X-CE-Tenant-Id", scope.getTenantId());
+        if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+        String effectiveIdempotency = idempotencyKey == null || idempotencyKey.isBlank()
+            ? (body != null && body.get("idempotencyKey") != null ? String.valueOf(body.get("idempotencyKey")) : null)
+            : idempotencyKey.trim();
+        try {
+            Map<String, Object> result = transport.call(spokeKey, method, path, body, headers, effectiveIdempotency);
+            Map<String, Object> out = new LinkedHashMap<>(result);
+            out.put("simulated", false);
+            out.put("source", "SPOKE_HTTP:" + spokeKey);
+            out.put("spoke", spokeKey);
+            out.put("action", action);
+            out.put("tenantId", scope.getTenantId());
+            out.put("maisonId", scope.getMaisonId());
+            if (effectiveIdempotency != null && !effectiveIdempotency.isBlank()) {
+                out.put("idempotencyKey", effectiveIdempotency);
+            }
+            recordOperation(scope, spokeKey, action, "COMPLETED", true, null, oms);
+            return out;
+        } catch (DcException e) {
+            recordOperation(scope, spokeKey, action, "FAILED", false, e.getMessage(), oms);
+            throw e;
+        }
+    }
+
+    private void applyScope(Map<String, Object> payload) {
+        TransactionScope scope = TransactionScopeContext.require();
+        payload.putIfAbsent("tenantId", scope.getTenantId());
+        if (scope.getMaisonId() != null) payload.putIfAbsent("maisonId", scope.getMaisonId());
+        if (scope.getMarketId() != null) payload.putIfAbsent("marketId", scope.getMarketId());
+        if (scope.getSellingEntityId() != null) payload.putIfAbsent("sellingEntityId", scope.getSellingEntityId());
+    }
+
+    private void validateCustomization(Object customization) {
+        if (!(customization instanceof Map<?, ?> map) || map.isEmpty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "customization must be a non-empty object");
+        }
+        if (map.size() > 20) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "customization supports at most 20 attributes");
+        }
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            String value = entry.getValue() == null ? "" : String.valueOf(entry.getValue());
+            if (key.isBlank() || key.length() > 64 || value.length() > 256) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "customization attribute key/value exceeds allowed length");
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void recordOperation(TransactionScope scope, String spokeKey, String action,
+                                 String status, boolean success, String message, boolean oms) {
+        try {
+            if (auditBridge != null) {
+                auditBridge.record(scope.getTenantId(), IntegrationRequestContext.getWorkspaceId(),
+                    IntegrationRequestContext.getActor(), "SPOKE_" + action.toUpperCase(Locale.ROOT),
+                    "SPOKE:" + spokeKey, spokeKey, success ? "SUCCESS" : "FAIL",
+                    TraceContext.getTraceId().orElse(null), null, message);
+            }
+        } catch (Exception e) {
+            log.debug("Spoke audit bridge failed: {}", e.getMessage());
+        }
+        if (operationEventRepository == null) return;
+        try {
+            ConnectorOperationEvent event = new ConnectorOperationEvent();
+            event.setTenantId(scope.getTenantId());
+            event.setMaisonId(scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId());
+            event.setConnectorId(connectorIdFor(scope, spokeKey, oms));
+            event.setConnectorType(spokeKey);
+            event.setAction(action);
+            event.setStatus(status);
+            event.setSuccess(success);
+            event.setMessage(message == null ? null : message.length() > 512 ? message.substring(0, 512) : message);
+            event.setActor(IntegrationRequestContext.getActor());
+            event.setTraceId(TraceContext.getTraceId().orElse(null));
+            event.setOperatedAt(LocalDateTime.now());
+            operationEventRepository.save(event);
+        } catch (Exception e) {
+            log.debug("Spoke operation event persistence failed: {}", e.getMessage());
+        }
+    }
+
+    private String connectorIdFor(TransactionScope scope, String spokeKey, boolean oms) {
+        if (oms && bindingRepository != null) {
+            String maison = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
+            return bindingRepository.findByTenantIdAndMaisonIdAndConnectorType(
+                    scope.getTenantId(), maison, "oms")
+                .map(MaisonConnectorBinding::getConnectorId)
+                .orElse("oms-unbound");
+        }
+        return spokeKey + "-spoke";
+    }
+
+    private static void requireOrderNo(Map<String, Object> body, String key) {
+        if (body == null || body.get(key) == null || String.valueOf(body.get(key)).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, key + " is required");
+        }
+    }
+
+    private static void requireNonEmptyList(Map<String, Object> body, String key) {
+        if (body == null || !(body.get(key) instanceof List<?> list) || list.isEmpty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, key + " must be a non-empty array");
+        }
+    }
+
+    private static String requirePath(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, name + " is required");
+        }
+        return value.trim();
+    }
+
+    private static String encode(String value) {
+        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+    }
+}

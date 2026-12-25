@@ -7,6 +7,7 @@ import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.security.permission.RequireStepUp;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -213,12 +214,14 @@ public class ReturnRefundController {
     }
 
     @RequirePermission("oc:payment:refund|oc:care:handle")
+    @RequireStepUp
     @PostMapping("/{id}/refund")
     public Result<ReturnRequest> refund(@PathVariable Long id) {
         return refundWithResult(id, null);
     }
 
     @RequirePermission("oc:payment:refund|oc:care:handle")
+    @RequireStepUp
     @PostMapping("/{id}/refund-action")
     public Result<ReturnRequest> refundAction(@PathVariable Long id,
                                               @RequestBody(required = false) Map<String, String> request) {

@@ -791,8 +791,13 @@ export const roleApi = {
 export const permissionApi = {
   list: (module?: string, params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/permissions', { params: cleanParams({ ...(module ? { module } : {}), ...params }) }),
+  effective: (): Promise<any> => api.get('/admin/api/v1/permissions/effective'),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/permissions', body),
   delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/permissions/${id}`),
+}
+
+export const readinessApi = {
+  get: (): Promise<any> => api.get('/admin/api/v1/platform/transformation-readiness'),
 }
 
 export const importExportApi = {

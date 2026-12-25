@@ -53,6 +53,12 @@ public class NotificationRecord {
     @Column(name = "provider_reference", length = 128)
     private String providerReference;
 
+    @Column(name = "template_code", length = 64)
+    private String templateCode;
+
+    @Column(nullable = false)
+    private Integer attempts = 0;
+
     @Column(name = "created_by", length = 128)
     private String createdBy;
 

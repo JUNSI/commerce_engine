@@ -51,4 +51,32 @@ public record VerifiedIdentity(
         Object value = claims.get(name);
         return value == null ? null : String.valueOf(value);
     }
+
+    /**
+     * True only when the verified token proves MFA/step-up authentication (acr=mfa or
+     * amr/step_up containing mfa/otp). Request headers can never set this flag.
+     */
+    public boolean isMfaAuthenticated() {
+        Object acr = claims.get("acr");
+        if (acr != null && String.valueOf(acr).toLowerCase(java.util.Locale.ROOT).contains("mfa")) {
+            return true;
+        }
+        for (String claimName : new String[]{"amr", "step_up"}) {
+            Object value = claims.get(claimName);
+            if (value instanceof java.util.Collection<?> collection) {
+                for (Object item : collection) {
+                    String normalized = item == null ? "" : String.valueOf(item).toLowerCase(java.util.Locale.ROOT);
+                    if (normalized.equals("mfa") || normalized.equals("otp") || normalized.contains("mfa")) {
+                        return true;
+                    }
+                }
+            } else if (value != null) {
+                String normalized = String.valueOf(value).toLowerCase(java.util.Locale.ROOT);
+                if (normalized.contains("mfa") || normalized.equals("otp") || normalized.equals("true")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 }

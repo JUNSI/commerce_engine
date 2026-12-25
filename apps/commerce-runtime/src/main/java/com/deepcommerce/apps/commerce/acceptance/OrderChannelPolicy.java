@@ -21,6 +21,11 @@ public final class OrderChannelPolicy {
         return isMarketplace(channel, null);
     }
 
+    public static boolean isMarketplaceChannel(String channel) {
+        String normalizedChannel = channel == null ? "" : channel.trim().toLowerCase(Locale.ROOT);
+        return MARKETPLACE_CHANNELS.contains(normalizedChannel);
+    }
+
     public static boolean isMarketplace(String channel, String sourceSystem) {
         String normalizedChannel = channel == null ? "" : channel.trim().toLowerCase(Locale.ROOT);
         if (MARKETPLACE_CHANNELS.contains(normalizedChannel)) {

@@ -3,7 +3,9 @@ package com.deepcommerce.common.web.security;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.platform.security.identity.VerifiedIdentity;
 import com.deepcommerce.platform.security.identity.VerifiedIdentityContext;
+import com.deepcommerce.platform.security.permission.PermissionCatalog;
 import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.security.permission.RequireStepUp;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,7 +64,22 @@ public class RuntimePermissionInterceptor implements HandlerInterceptor {
                 "Permission denied: " + permission.value());
             return false;
         }
+        if (requiresStepUp(handlerMethod, permission) && !identity.isMfaAuthenticated()) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "STEP_UP_REQUIRED",
+                "High-risk operation requires MFA/step-up authentication: " + permission.value());
+            return false;
+        }
         return true;
+    }
+
+    private boolean requiresStepUp(HandlerMethod handlerMethod, RequirePermission permission) {
+        RequireStepUp stepUp = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), RequireStepUp.class);
+        if (stepUp == null) {
+            stepUp = AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), RequireStepUp.class);
+        }
+        return stepUp != null || PermissionCatalog.requiresStepUp(permission.value());
     }
 
     private boolean isFailClosedRuntimeController(HandlerMethod handlerMethod, HttpServletRequest request) {

@@ -97,3 +97,13 @@ spec:
         - POST
         paths:
         - /api/v1/traces/events
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/integration-runtime
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /api/v1/orders/marketplace-sync

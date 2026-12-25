@@ -18,16 +18,20 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        String[] excluded = {
+            "/admin/api/v1/health", "/admin/api/v1/auth/login", "/admin/api/v1/auth/refresh",
+            "/admin/api/v1/internal/**"
+        };
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/admin/api/v1/**")
-                .excludePathPatterns("/admin/api/v1/health", "/admin/api/v1/auth/login", "/admin/api/v1/auth/refresh");
+                .excludePathPatterns(excluded);
 
         registry.addInterceptor(workspaceBoundaryInterceptor)
                 .addPathPatterns("/admin/api/v1/**")
-                .excludePathPatterns("/admin/api/v1/health", "/admin/api/v1/auth/login", "/admin/api/v1/auth/refresh");
+                .excludePathPatterns(excluded);
 
         registry.addInterceptor(permissionInterceptor)
                 .addPathPatterns("/admin/api/v1/**")
-                .excludePathPatterns("/admin/api/v1/health", "/admin/api/v1/auth/login", "/admin/api/v1/auth/refresh");
+                .excludePathPatterns(excluded);
     }
 }

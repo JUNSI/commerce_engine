@@ -396,6 +396,8 @@ services:
       CE_ADMIN_MODULES_CUSTOMIZATION_ENABLED: "false"
       CE_ADMIN_MODULES_PSP_LIVE_ENABLED: "false"
       CE_ADMIN_MODULES_RISK_LIVE_ENABLED: "false"
+      CE_ADMIN_IDENTITY_REVOCATION_ENABLED: "false"
+      CE_INTERNAL_AUTH_SIGNING_ENABLED: "false"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -445,6 +447,7 @@ services:
       CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       CE_PAYMENT_URL: "http://payment-runtime-api:8080"
       CE_RMA_ENABLED: "false"
+      CE_CHANNELS_EXTENDED_ENABLED: "false"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-api
       SPRING_PROFILES_ACTIVE: commerce-api
@@ -532,6 +535,7 @@ services:
       SPRING_PROFILES_ACTIVE: payment-api
       CE_PAYMENT_ROLE: payment-api
       CE_SPOKES_PSP_MODE: simulated
+      CE_SPOKES_PSP_TRANSPORT_WIRED: "false"
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
       SPRING_RABBITMQ_HOST: ce-rabbitmq
       SPRING_RABBITMQ_PORT: "5672"
@@ -628,7 +632,7 @@ services:
       CE_SPOKES_CRM_MODE: simulated
       CE_SPOKES_OCP_MODE: disabled
       CE_SPOKES_CARRIER_MODE: simulated
-      CE_SPOKES_FAPIO_MODE: disabled
+      CE_SPOKES_FAPIAO_MODE: disabled
       CE_SPOKES_MARKETPLACE2_MODE: disabled
       CE_SPOKES_OMS_TRANSPORT_WIRED: "false"
       CE_SPOKES_CRM_TRANSPORT_WIRED: "false"
@@ -641,6 +645,12 @@ services:
       CE_INTEGRATION_HEALTH_PROBE_ENABLED: "false"
       CE_INTEGRATION_CONFIG_APPLY_ENABLED: "false"
       CE_INTEGRATION_LIFECYCLE_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_OCP_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED: "false"
+      CE_SERVICE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_SERVICE_AUTH_AUDIENCE: commerce-api
+      CE_COMMERCE_URL: "http://commerce-runtime-api:8080"
       CE_INTEGRATION_DEFAULT_ENVIRONMENT: non-prod
       CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
       KEYCLOAK_ISSUER: ""
@@ -680,6 +690,24 @@ services:
       CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
       CE_SYNTHETIC_ENABLED: "false"
       CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      CE_SPOKES_OMS_MODE: simulated
+      CE_SPOKES_CRM_MODE: simulated
+      CE_SPOKES_OCP_MODE: disabled
+      CE_SPOKES_CARRIER_MODE: simulated
+      CE_SPOKES_FAPIAO_MODE: disabled
+      CE_SPOKES_MARKETPLACE2_MODE: disabled
+      CE_SPOKES_OMS_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CRM_TRANSPORT_WIRED: "false"
+      CE_SPOKES_OCP_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CARRIER_TRANSPORT_WIRED: "false"
+      CE_SPOKES_FAPIAO_TRANSPORT_WIRED: "false"
+      CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED: "false"
+      CE_INTEGRATIONS_SYNC_OCP_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED: "false"
+      CE_SERVICE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_SERVICE_AUTH_AUDIENCE: commerce-api
+      CE_COMMERCE_URL: "http://commerce-runtime-api:8080"
       KEYCLOAK_ISSUER: ""
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
 
@@ -706,7 +734,11 @@ services:
       SPRING_PROFILES_ACTIVE: management-api
       CE_MANAGEMENT_ROLE: management-api
       CE_NOTIFICATION_ENABLED: "false"
+      CE_NOTIFICATION_TRANSPORT_WIRED: "false"
       CE_IDENTITY_MYACCESS_ENABLED: "false"
+      CE_IDENTITY_MYACCESS_REVOCATION_ENABLED: "false"
+      CE_IDENTITY_SOCIAL_LOGIN_ENABLED: "false"
+      CE_INTERNAL_AUTH_SIGNING_ENABLED: "false"
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
       SPRING_RABBITMQ_HOST: ce-rabbitmq
       SPRING_RABBITMQ_PORT: "5672"

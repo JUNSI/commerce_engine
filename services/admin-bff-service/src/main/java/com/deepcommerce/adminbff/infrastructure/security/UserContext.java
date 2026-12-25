@@ -25,6 +25,7 @@ public class UserContext {
     private String workspaceType;
     private boolean reviewMode;
     private String reviewModeExpiry;
+    private boolean mfaAuthenticated;
 
     private static final ThreadLocal<UserContext> CURRENT = new ThreadLocal<>();
 

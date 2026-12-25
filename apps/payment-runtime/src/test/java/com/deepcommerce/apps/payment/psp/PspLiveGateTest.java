@@ -53,11 +53,18 @@ class PspLiveGateTest {
     }
 
     @Test
-    void liveModeNeverFallsBackToSimulatorEvenWhenConfigured() {
+    void liveModeWithoutWiredTransportStillFailsClosed() {
         DcException error = assertThrows(DcException.class,
             () -> gate("live", "https://psp.example.invalid/gateway", "env:CE_PSP_TOKEN")
                 .requireUsable("createAttempt"));
         assertEquals(DcErrorCode.DEPENDENCY_UNAVAILABLE, error.getErrorCode());
         assertTrue(error.getMessage().contains("transport"));
+    }
+
+    @Test
+    void liveModeWithWiredTransportPassesGate() {
+        PspLiveGate gate = gate("live", "https://psp.example.invalid/gateway", "env:CE_PSP_TOKEN");
+        ReflectionTestUtils.setField(gate, "transportWired", true);
+        assertDoesNotThrow(() -> gate.requireUsable("createAttempt"));
     }
 }

@@ -87,6 +87,7 @@ function operationsChildren(): MenuChild[] {
   return [
     { to: '/dc/infra', labelKey: 'menu.infrastructure', permission: 'dc:infra:view' },
     { to: '/dc/services', labelKey: 'menu.businessServices', permission: 'dc:infra:view' },
+    { to: '/dc/readiness', labelKey: 'menu.platformReadiness', permissions: ['dc:infra:view', 'ic:adapter:view', 'sc:config:view'] },
     { to: '/ic/landscape?tab=runtime', labelKey: 'menu.integrationRuntime', permission: 'ic:adapter:view' },
   ]
 }

@@ -84,6 +84,9 @@ public class PaymentRefundService {
     @Value("${ce.commerce.url:}")
     private String commerceUrl;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.deepcommerce.payment.application.channel.PspHttpTransport pspTransport;
+
     @Transactional
     public Map<String, Object> createRefund(RefundRequest request, String headerIdempotencyKey, String authorization) {
         TransactionScope scope = TransactionScopeContext.require();
@@ -151,7 +154,8 @@ public class PaymentRefundService {
                     "A different refund already exists for RMA " + rmaNo);
             }
         }
-        if (!simulatorAllowed) {
+        boolean livePsp = pspTransport != null && pspTransport.isLive();
+        if (!simulatorAllowed && !livePsp) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Payment refund simulator is disabled in this environment; signed PSP refund execution is required");
         }
@@ -184,7 +188,7 @@ public class PaymentRefundService {
                 "simulateResult must be one of success, declined, unknown, timeout");
         }
         String provider = lower(request.getProvider());
-        if (provider == null) provider = "psp-simulator";
+        if (provider == null) provider = livePsp ? "psp-http" : "psp-simulator";
 
         PaymentRefund refund = new PaymentRefund();
         refund.setRefundNo("PREF-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT));
@@ -202,21 +206,40 @@ public class PaymentRefundService {
         refund.setChannel(firstNonBlank(intent.getChannel(), "unknown"));
         refund.setPaymentMethod(intent.getPaymentMethod());
         refund.setProvider(provider);
-        refund.setSimulated(true);
+        refund.setSimulated(!livePsp);
         refund.setIdempotencyKey(idempotencyKey);
         refund.setRequestHash(requestHash);
         refund.setAllowedActions("QUERY_REFUND");
         PaymentRefund saved = refundRepository.save(refund);
         eventPublisher.publishRefundRequested(saved.getPaymentNo(), saved.getRefundNo(), amount, saved.getChannel());
 
-        switch (simulateResult) {
-            case "success" -> applySuccess(saved, intent, payment, "PRF-" + randomRef());
-            case "declined" -> applyFailure(saved,
-                "Controlled PSP simulator declined the refund");
-            case "unknown" -> applyUnknown(saved, "UNKNOWN",
-                "PSP refund response was lost; outcome is UNKNOWN — query the original refund reference");
-            default -> applyUnknown(saved, "TIMEOUT",
-                "PSP refund request timed out; outcome is UNKNOWN — query the original refund reference");
+        if (livePsp) {
+            Map<String, Object> pspResponse = pspTransport.refund(saved.getRefundNo(), payment, saved.getPaymentNo(),
+                amount, saved.getCurrency(), saved.getReason(), idempotencyKey);
+            String pspRef = firstNonBlank(text(pspResponse, "providerReference"),
+                text(pspResponse, "providerRefundId"), text(pspResponse, "providerRef"));
+            if (pspRef != null) saved.setProviderReference(pspRef);
+            String pspStatus = upper(text(pspResponse, "status"));
+            if ("SUCCESS".equals(pspStatus) || "SUCCEEDED".equals(pspStatus)) {
+                applySuccess(saved, intent, payment, pspRef);
+            } else if ("FAILED".equals(pspStatus) || "DECLINED".equals(pspStatus)) {
+                applyFailure(saved, firstNonBlank(text(pspResponse, "message"),
+                    "PSP declined the refund"));
+            } else {
+                applyUnknown(saved, upper(text(pspResponse, "responseCode")),
+                    firstNonBlank(text(pspResponse, "message"),
+                        "PSP refund outcome is UNKNOWN — query the original refund reference"));
+            }
+        } else {
+            switch (simulateResult) {
+                case "success" -> applySuccess(saved, intent, payment, "PRF-" + randomRef());
+                case "declined" -> applyFailure(saved,
+                    "Controlled PSP simulator declined the refund");
+                case "unknown" -> applyUnknown(saved, "UNKNOWN",
+                    "PSP refund response was lost; outcome is UNKNOWN — query the original refund reference");
+                default -> applyUnknown(saved, "TIMEOUT",
+                    "PSP refund request timed out; outcome is UNKNOWN — query the original refund reference");
+            }
         }
         Map<String, Object> view = toView(saved);
         Map<String, Object> details = new LinkedHashMap<>();
@@ -229,7 +252,7 @@ public class PaymentRefundService {
         details.put("amount", saved.getAmount());
         details.put("currency", saved.getCurrency());
         details.put("status", saved.getStatus());
-        details.put("simulated", true);
+        details.put("simulated", Boolean.TRUE.equals(saved.getSimulated()));
         emitTraceAfterCommit(scope, firstNonBlank(saved.getOrderNo(), saved.getRmaNo(), saved.getPaymentNo()),
             "Payment", "payment-refund", STATUS_SUCCEEDED.equals(saved.getStatus()) ? "success"
                 : STATUS_FAILED.equals(saved.getStatus()) ? "failure" : "unknown",
@@ -250,26 +273,50 @@ public class PaymentRefundService {
         if (STATUS_SUCCEEDED.equals(refund.getStatus()) || STATUS_FAILED.equals(refund.getStatus())) {
             return toView(refund);
         }
-        if (!simulatorAllowed) {
+        boolean liveRefund = !Boolean.TRUE.equals(refund.getSimulated());
+        if (!liveRefund && !simulatorAllowed) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Payment refund simulator is disabled in this environment; query the PSP through a signed reconciliation flow");
-        }
-        String queryResult = lower(simulateQueryResult);
-        if (queryResult == null) queryResult = "success";
-        if (!List.of("success", "declined", "unknown").contains(queryResult)) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "queryResult must be one of success, declined, unknown");
         }
         PaymentIntent intent = intentRepository
             .findByTenantIdAndIntentNo(scope.getTenantId(), refund.getIntentNo()).orElse(null);
         Payment payment = refund.getPaymentId() != null
             ? paymentRepository.findById(refund.getPaymentId()).orElse(null)
             : paymentRepository.findByPaymentNo(refund.getPaymentNo()).orElse(null);
-        switch (queryResult) {
-            case "success" -> applySuccess(refund, intent, payment, refund.getProviderReference());
-            case "declined" -> applyFailure(refund, "PSP original refund reference resolved as declined");
-            default -> applyUnknown(refund, refund.getStatus(),
-                "Original PSP refund reference is still UNKNOWN; keep querying, do not create a duplicate refund");
+        if (liveRefund) {
+            if (pspTransport == null || !pspTransport.isLive()) {
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "PSP refund query requires live transport configuration");
+            }
+            Map<String, Object> pspResponse = pspTransport.queryRefund(
+                refund.getRefundNo(), refund.getProviderReference());
+            String pspRef = firstNonBlank(text(pspResponse, "providerReference"),
+                text(pspResponse, "providerRefundId"), text(pspResponse, "providerRef"));
+            if (pspRef != null) refund.setProviderReference(pspRef);
+            String pspStatus = upper(text(pspResponse, "status"));
+            if ("SUCCESS".equals(pspStatus) || "SUCCEEDED".equals(pspStatus)) {
+                applySuccess(refund, intent, payment, refund.getProviderReference());
+            } else if ("FAILED".equals(pspStatus) || "DECLINED".equals(pspStatus)) {
+                applyFailure(refund, firstNonBlank(text(pspResponse, "message"),
+                    "PSP original refund reference resolved as declined"));
+            } else {
+                applyUnknown(refund, refund.getStatus(),
+                    firstNonBlank(text(pspResponse, "message"),
+                        "Original PSP refund reference is still UNKNOWN; keep querying, do not create a duplicate refund"));
+            }
+        } else {
+            String queryResult = lower(simulateQueryResult);
+            if (queryResult == null) queryResult = "success";
+            if (!List.of("success", "declined", "unknown").contains(queryResult)) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "queryResult must be one of success, declined, unknown");
+            }
+            switch (queryResult) {
+                case "success" -> applySuccess(refund, intent, payment, refund.getProviderReference());
+                case "declined" -> applyFailure(refund, "PSP original refund reference resolved as declined");
+                default -> applyUnknown(refund, refund.getStatus(),
+                    "Original PSP refund reference is still UNKNOWN; keep querying, do not create a duplicate refund");
+            }
         }
         Map<String, Object> refundQueryDetails = new LinkedHashMap<>();
         refundQueryDetails.put("refundNo", refund.getRefundNo());
@@ -279,6 +326,7 @@ public class PaymentRefundService {
         if (refund.getPaymentNo() != null) refundQueryDetails.put("paymentNo", refund.getPaymentNo());
         if (intent != null && intent.getQuoteNo() != null) refundQueryDetails.put("quoteNo", intent.getQuoteNo());
         refundQueryDetails.put("status", refund.getStatus());
+        refundQueryDetails.put("simulated", Boolean.TRUE.equals(refund.getSimulated()));
         emitTraceAfterCommit(scope, firstNonBlank(refund.getOrderNo(), refund.getRmaNo(), refund.getPaymentNo()),
             "Payment", "payment-refund-query", STATUS_SUCCEEDED.equals(refund.getStatus()) ? "success"
                 : STATUS_FAILED.equals(refund.getStatus()) ? "failure" : "unknown",
@@ -515,6 +563,12 @@ public class PaymentRefundService {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String text(Map<String, Object> map, String key) {
+        if (map == null || map.get(key) == null) return null;
+        String value = String.valueOf(map.get(key)).trim();
+        return value.isEmpty() ? null : value;
     }
 
     private static String firstNonBlank(String... values) {

@@ -55,6 +55,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
     'oc:risk:handle', 'oc:inventory:view', 'oc:inventory:adjust', 'oc:care:view', 'oc:care:handle',
     'oc:customer:view', 'oc:customer:mask', 'oc:customer:edit',
     'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export', 'av:view', 'ic:rec:view',
+    'ic:adapter:operate',
     ...POLICY_READ, ...POLICY_AUTHOR, ...POLICY_APPROVER, ...POLICY_RELEASER,
     ...APPROVAL_VIEW, ...APPROVAL_HANDLE,
   ],
@@ -68,12 +69,13 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   ecom_mgr: [
     'oc:order:view', 'oc:order:handle', 'oc:order:edit',
     'oc:payment:view', 'oc:payment:handle', 'oc:inventory:view', 'oc:customer:view', 'oc:customer:mask',
-    'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export',
+    'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export', 'ic:adapter:operate',
     ...POLICY_READ, ...POLICY_AUTHOR, ...POLICY_RELEASER,
   ],
   risk_rev: ['oc:order:view', 'oc:risk:handle', 'oc:customer:view', 'oc:customer:mask'],
   integrator: [
-    'oc:inventory:view', 'ic:adapter:view', 'ic:adapter:config', 'ic:adapter:lifecycle', 'ic:adapter:switch',
+    'oc:inventory:view', 'ic:adapter:view', 'ic:adapter:config', 'ic:adapter:operate',
+    'ic:adapter:lifecycle', 'ic:adapter:switch',
     'ic:adapter:probe', 'ic:adapter:availability',
     'ic:mapping:view', 'ic:mapping:edit', 'ic:dlq:view', 'ic:dlq:retry',
     'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'ic:rec:view', 'sc:config:view', 'sc:config:edit', 'sc:config:approve', 'av:view',

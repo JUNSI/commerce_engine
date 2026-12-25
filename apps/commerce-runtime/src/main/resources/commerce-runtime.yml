@@ -89,6 +89,8 @@ ce:
       mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
       endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
       credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+  channels:
+    extended-enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}
   customization:
     enabled: ${CE_CUSTOMIZATION_ENABLED:false}
   synthetic:

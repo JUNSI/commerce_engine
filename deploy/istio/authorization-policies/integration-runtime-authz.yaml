@@ -1,0 +1,43 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: integration-runtime-authz
+  namespace: default
+  labels:
+    app.kubernetes.io/part-of: commerce-engine
+    deepcommerce/callee: integration-runtime
+  annotations:
+    deepcommerce/allowed-callers: admin-bff,commerce-runtime
+    deepcommerce/allowed-types: sync-query
+spec:
+  selector:
+    matchLabels:
+      app: integration-runtime
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        paths:
+        - /api/v1/integrations/*
+        - /api/v1/master-data/*
+        - /api/v1/inventory/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/commerce-runtime
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        paths:
+        - /api/v1/master-data/*
+        - /api/v1/integrations/*
+        - /api/v1/inventory/*

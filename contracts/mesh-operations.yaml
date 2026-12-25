@@ -444,6 +444,10 @@ commerce-runtime:
     - POST /api/v1/orders
     - POST /api/v1/orders/*
     interface: GET/POST /api/v1/orders*
+  integration-runtime:
+    allow:
+    - POST /api/v1/orders/marketplace-sync
+    interface: POST /api/v1/orders/marketplace-sync
   payment-runtime:
     allow:
     - GET /api/v1/quotes/{*}
@@ -457,6 +461,11 @@ management-runtime:
     - GET /api/v1/policy-releases/active
     - GET /api/v1/policy-releases/{*}
     interface: GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}
+admin-bff:
+  management-runtime:
+    allow:
+    - POST /admin/api/v1/internal/revocations
+    interface: POST /admin/api/v1/internal/revocations
 
 payment-runtime:
   admin-bff:

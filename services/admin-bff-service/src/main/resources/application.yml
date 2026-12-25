@@ -68,6 +68,10 @@ ce:
     mode: ${CE_OWNERSHIP_MODE:observe}
   internal:
     service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    auth:
+      signing-enabled: ${CE_INTERNAL_AUTH_SIGNING_ENABLED:false}
+      signing-secret: ${CE_INTERNAL_SIGNING_SECRET:}
+      tolerance-seconds: ${CE_INTERNAL_AUTH_TOLERANCE_SECONDS:300}
   audit:
     siem-url: ${CE_AUDIT_SIEM_URL:}
     siem-token: ${CE_AUDIT_SIEM_TOKEN:}
@@ -117,6 +121,11 @@ ce:
         timeout-ms: ${CE_KUBERNETES_TIMEOUT_MS:1500}
         cache-ttl-ms: ${CE_KUBERNETES_CACHE_TTL_MS:15000}
 
+    identity:
+      revocation:
+        enabled: ${CE_ADMIN_IDENTITY_REVOCATION_ENABLED:false}
+    internal:
+      service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
     ops-control:
       enabled: ${CE_ADMIN_OPS_CONTROL_ENABLED:false}
       dev-audience: ${CE_ADMIN_DEV_AUDIENCE:admin-bff}

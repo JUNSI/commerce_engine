@@ -57,6 +57,12 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Value("${ce.admin.auth.gateway-max-skew-seconds:300}")
     private long gatewayMaxSkewSeconds;
 
+    @Value("${ce.admin.identity.revocation.enabled:false}")
+    private boolean revocationEnabled;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.deepcommerce.adminbff.domain.security.RevokedIdentityRepository revokedIdentityRepository;
+
     private JwtVerifier jwtVerifier;
 
     @PostConstruct
@@ -89,6 +95,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         try {
             JwtVerifier.VerifiedToken token = jwtVerifier.verify(authorization);
+            if (revocationEnabled && revokedIdentityRepository != null
+                    && (isRevoked(token.subject(), token.username()))) {
+                log.warn("Admin authentication rejected: identity revoked for subject={}", token.subject());
+                throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required: identity revoked");
+            }
             Set<String> roles = normalizeRoles(token.roles());
             UserContext ctx = UserContext.builder()
                 .userId(token.subject())
@@ -103,6 +114,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 .workspaceId(blankToNull(claimString(token, "workspaceId") != null
                         ? claimString(token, "workspaceId") : request.getHeader("X-CE-Workspace-Id")))
                 .workspaceType(blankToNull(claimString(token, "workspaceType")))
+                .mfaAuthenticated(isMfaToken(token))
                 .build();
             UserContext.set(ctx);
             return true;
@@ -194,6 +206,37 @@ public class AuthInterceptor implements HandlerInterceptor {
         return rawRoles.stream()
             .map(r -> "SUPER_ADMIN".equalsIgnoreCase(r) ? "sys_admin" : r)
             .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private boolean isRevoked(String subject, String username) {
+        if (subject != null && !subject.isBlank() && revokedIdentityRepository.existsBySubject(subject)) {
+            return true;
+        }
+        return username != null && !username.isBlank() && revokedIdentityRepository.existsByUsername(username);
+    }
+
+    private boolean isMfaToken(JwtVerifier.VerifiedToken token) {
+        Object acr = token.claims().get("acr");
+        if (acr != null && String.valueOf(acr).toLowerCase(java.util.Locale.ROOT).contains("mfa")) {
+            return true;
+        }
+        for (String claimName : new String[]{"amr", "step_up"}) {
+            Object value = token.claims().get(claimName);
+            if (value instanceof java.util.Collection<?> collection) {
+                for (Object item : collection) {
+                    String normalized = item == null ? "" : String.valueOf(item).toLowerCase(java.util.Locale.ROOT);
+                    if (normalized.contains("mfa") || normalized.equals("otp")) {
+                        return true;
+                    }
+                }
+            } else if (value != null) {
+                String normalized = String.valueOf(value).toLowerCase(java.util.Locale.ROOT);
+                if (normalized.contains("mfa") || normalized.equals("otp") || normalized.equals("true")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private String claimString(JwtVerifier.VerifiedToken token, String claim) {

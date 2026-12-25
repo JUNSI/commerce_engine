@@ -101,6 +101,14 @@ ce:
         enforce: ${CE_INTEGRATION_CALLBACK_TENANT_ENFORCE:true}
   internal:
     service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    outbound:
+      secret: ${CE_SERVICE_AUTH_HMAC_SECRET:${CE_AUTH_HMAC_SECRET:}}
+      issuer: ${CE_SERVICE_AUTH_ISSUER:${KEYCLOAK_ISSUER:}}
+      audience: ${CE_SERVICE_AUTH_AUDIENCE:commerce-api}
+      subject: ${CE_SERVICE_AUTH_SUBJECT:integration-runtime-sync}
+      roles: ${CE_SERVICE_AUTH_ROLES:ops}
+      scope: ${CE_SERVICE_AUTH_SCOPE:sync:write}
+      ttl-seconds: ${CE_SERVICE_AUTH_TTL_SECONDS:120}
   synthetic:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   ownership:
@@ -116,7 +124,16 @@ ce:
   # External spoke readiness: mode = disabled | simulated | live (default non-live).
   # A live spoke requires endpoint + non-secret credential-ref (env:/config:/secret:);
   # otherwise it is fail-closed (503) and never falls back to simulation.
+  channels:
+    extended-enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}
+  commerce:
+    url: ${CE_COMMERCE_URL:}
   spokes:
+    transport:
+      timeout-ms: ${CE_SPOKES_TRANSPORT_TIMEOUT_MS:2500}
+      max-retries: ${CE_SPOKES_TRANSPORT_MAX_RETRIES:1}
+      circuit-failure-threshold: ${CE_SPOKES_TRANSPORT_CIRCUIT_THRESHOLD:5}
+      circuit-open-seconds: ${CE_SPOKES_TRANSPORT_CIRCUIT_OPEN_SECONDS:30}
     oms:
       mode: ${CE_SPOKES_OMS_MODE:simulated}
       endpoint: ${CE_SPOKES_OMS_ENDPOINT:}
@@ -147,3 +164,19 @@ ce:
       endpoint: ${CE_SPOKES_MARKETPLACE2_ENDPOINT:}
       credential-ref: ${CE_SPOKES_MARKETPLACE2_CREDENTIAL_REF:}
       transport-wired: ${CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED:false}
+    antifraud:
+      mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
+      endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+  integrations:
+    sync:
+      marketplace2:
+        enabled: ${CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED:false}
+      ocp:
+        enabled: ${CE_INTEGRATIONS_SYNC_OCP_ENABLED:false}
+      scheduler:
+        enabled: ${CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED:false}
+        tenant-id: ${CE_INTEGRATIONS_SYNC_SCHEDULER_TENANT_ID:}
+        maison-id: ${CE_INTEGRATIONS_SYNC_SCHEDULER_MAISON_ID:}
+        interval-ms: ${CE_INTEGRATIONS_SYNC_SCHEDULER_INTERVAL_MS:300000}
+        initial-delay-ms: ${CE_INTEGRATIONS_SYNC_SCHEDULER_INITIAL_DELAY_MS:60000}
