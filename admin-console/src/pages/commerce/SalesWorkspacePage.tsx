@@ -1407,7 +1407,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: compactId(master?.cartNo), hint: t('commerce.nextBasket') },
     { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: compactId(checkout?.cartNo), hint: t('commerce.nextCheckout') },
     { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${compactId(quote.quoteNo)}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '', hint: t('commerce.nextQuote') },
-    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: compactId(order?.orderNo || savedOrderNo), hint: t('commerce.nextOrder') },
+    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: order ? compactId(order.orderNo) : '', hint: t('commerce.nextOrder') },
     { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${compactId(intent.intentNo)}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '', hint: paymentHint },
   ].map((step) => ({ ...step, hintActive: step.key === guidanceStepKey }))
   const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'completed'
@@ -1494,13 +1494,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               {step.detail ? (
                 <div className="mt-1.5 truncate pl-8 font-mono text-xs text-surface-muted" title={String(step.detail)}>{step.detail}</div>
               ) : null}
-              <div className={`mt-1.5 flex items-start gap-1.5 pl-8 text-xs leading-snug ${step.hintActive ? 'text-surface-secondary' : 'text-surface-muted'}`}>
-                <ArrowRight className={`mt-0.5 h-3 w-3 shrink-0 ${step.hintActive ? 'text-gold-700' : 'text-surface-muted'}`} aria-hidden="true" />
-                <span>
-                  {step.hintActive ? `${t('commerce.nextStepLabel')}: ` : ''}
-                  {step.hint}
-                </span>
-              </div>
+              {(!step.done || step.key === 'payment') && step.hint && (
+                <div className={`mt-1.5 flex min-w-0 items-start gap-1.5 pl-8 text-xs leading-relaxed ${step.hintActive ? 'text-surface-secondary' : 'text-surface-muted'}`}>
+                  <ArrowRight className={`mt-[3px] h-3 w-3 shrink-0 ${step.hintActive ? 'text-gold-700' : 'text-surface-muted'}`} aria-hidden="true" />
+                  <span className="min-w-0 break-words">{step.hint}</span>
+                </div>
+              )}
             </li>
           ))}
         </ol>
