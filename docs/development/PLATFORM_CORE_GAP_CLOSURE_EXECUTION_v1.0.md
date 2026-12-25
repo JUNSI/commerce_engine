@@ -56,8 +56,8 @@
 | C-01 | P0 | 生产员工身份、真实 MFA 与 Step-up 流程 | **PARTIAL** | admin-bff + management-runtime + common-security | 新增 `auth_time` step-up 新鲜度校验、dev token 带 auth_time/amr、`AdminSessionRegistry`、`/auth/session`、`/auth/logout` 与旧 token 立即 401（真栈 PASS）；`AdminStepUpFreshnessTest` PASS；生产 profile 不注册 dev AuthController。剩余：真实 OIDC/Keycloak sandbox、真实 MFA challenge/refresh token。 |
 | C-02 | P0 | 细粒度授权：RBAC + 数据范围 + 字段级 + 统一 PDP | **PARTIAL** | common-security + admin-bff + 全部 Runtime | `UserContext`/`AuthInterceptor` 新增 sellingEntity/region/field scope；`DataPermissionService`/`AbacQueryFilter` 支持 sellingEntity/region/channel 范围注入与越权拒绝并限定订单门店过滤；有效权限视图输出新 scope；新增 `DataPermissionServiceTest` PASS。剩余：统一 PDP 服务、委派管理员、访问复核活动。 |
 | C-03 | P0 | 服务间零信任与工作负载身份 | **PARTIAL** | common-web + 全部 Runtime | 新增 `InternalServiceAuth` nonce 防重放、双密钥轮换校验 API，`InternalRevocationController` 强制 nonce + 双密钥，`StaffSyncService` 使用 nonce 签名；`InternalServiceAuthTest` 新增 nonce/rotation PASS；真栈 MyAccess 吊销走签名链路 PASS。剩余：mTLS/SPIFFE/workload identity 基础设施、异步消费者签名身份。 |
-| C-04 | P0 | 全局会话/令牌吊销与访问生命周期 | **PARTIAL** | management-runtime + admin-bff + 全部 Runtime | MyAccess SCIM/签名 Webhook 离职吊销 admin-bff 旧 token 立即 401（真栈 PASS）；admin session logout 后 token 立即 401（真栈 PASS）；`V10__identity_revocations` 幂等。剩余：跨 Runtime/Gateway/worker 的统一吊销总线与 SCIM 组同步周期对账。 |
-| C-05 | P0 | 高风险操作审批、职责分离（SoD）与审计强化 | **PARTIAL** | admin-bff + management-runtime + common-security | step-up 高风险权限目录（20 项）、审批链既有 initiator!=approver SoD、审计转发保持；适配器映射新增 maker-checker 真栈 PASS。剩余：退款/政策/发票/导出阈值触发统一审批、break-glass、异常行为 SIEM 告警。 |
+| C-04 | P0 | 全局会话/令牌吊销与访问生命周期 | **PARTIAL** | management-runtime + admin-bff + 全部 Runtime | MyAccess SCIM/签名 Webhook 离职吊销 admin-bff 旧 token 立即 401；新增 admin-bff `POST /admin/api/v1/internal/revocations/check`（内部 token + nonce/双密钥签名校验）与 common-web `OwnershipEnforcementFilter` 撤销校验客户端（15s 可配置缓存、失败 fail-closed 503），真栈验证离职后 admin-bff=401、Commerce Runtime=401；admin session logout 后 token 立即 401；`V10__identity_revocations` 幂等。剩余：Gateway/异步 worker/customer session 吊销总线、SCIM 组同步周期对账。 |
+| C-05 | P0 | 高风险操作审批、职责分离（SoD）与审计强化 | **PARTIAL** | admin-bff + management-runtime + common-security | step-up 高风险权限目录（20 项）与适配器映射 maker-checker 保持；新增 admin-bff 高风险审批中心 `high_risk_approvals`（V11）与 `/admin/api/v1/high-risk-approvals`：动作阈值规则（REFUND:1000 等）、maker-checker 自审 403、需 `sc:approval:handle`+step-up、拒绝、过期、break-glass 开关默认 false（关闭时 403）、审计；真栈验证阈值以下 NOT_REQUIRED、独立审批通过、已审批再拒绝 409。剩余：将审批强制接入退款/政策/发票/导出/DLQ 具体执行端点、break-glass 时限自动扫描与异常行为 SIEM 告警。 |
 | C-06 | P0 | PII 加密/令牌化、导出保护与数据生命周期 | **PARTIAL** | 平台公共安全/持久化 + 全部 Runtime | 既有 PII 脱敏/AuditRedaction 测试与权限目录校验保持通过；导出/高风险 step-up 既有覆盖。剩余：字段级加密/令牌化、密钥轮换、PIPL 删除/匿名化/法律保全。 |
 | C-07 | P0 | 统一同意账本与客户 CIAM | **PARTIAL** | management-runtime + commerce-runtime | 新增 `consent_records`、`ConsentLedgerService/Controller`（grant/withdraw/list/check/audit），通知发送强制校验撤回 consent，真栈验证撤回 403→授权后 SENT；`V12__consent_ledger.sql` 幂等。剩余：客户 OTP/CIAM 账户体系、DTC 客户会话、CRM/Social 撤回传播。 |
 | C-08 | P1 | 渠道、合作伙伴与设备身份、接口授权 | **PARTIAL** | common-security + 渠道边缘 + Runtime | 既有服务 token scope、Marketplace 只读 scope、渠道扩展开关、GROUP/Maison 边界保持。剩余：POS/CRC/Retail 设备绑定与门店范围证书、合作方注册/退场。 |
@@ -71,7 +71,7 @@
 | D-03 | P0 | 可观测性、业务 SLO 与告警 | **PARTIAL** | 平台运维 + 全部 Runtime | 既有 Micrometer/Spoke 遥测/SLO/Readiness 真栈 PASS；新履约流程与回调写入 Trace/Outbox，readiness 返回真实状态。剩余：跨 Runtime 异步 OTel trace 全链路与业务 SLO 看板/告警演练。 |
 | D-04 | P0 | 分级 Feature Flag、灰度与 Kill Switch | **PARTIAL** | 配置治理 + 全部 Runtime | 既有 ConfigItem 按 boutique/channel/channelInstance/Maison/Group 继承和 Group 约束；新增履约/库存/RMA 开关默认 false 并在 Helm/runtime/harness 校验；验证脚本仅本地环境开启。剩余：按租户/Maison 动态开关热更新与 kill switch 演练。 |
 | D-05 | P0 | 异常运营工作台（Admin BFF + Console） | **PARTIAL** | admin-bff + admin-console | 既有 Readiness/Operations Monitoring/Permissions 页面与 Playwright 用例保持；新增后端操作账本/回调事件/库存差异查询接口供后续接入。剩余：统一异常中心 UI（同步失败/回调/DLQ/对账/待确认等处置动作）。 |
-| D-06 | P0 | 政策细粒度发布执行与影响分析 | **PARTIAL** | management-runtime + 交易/支付/集成 Runtime | 既有政策签名发布/审批/模拟/tenant-Maison-market-sellingEntity 作用域与缓存校验保持；真栈 DTC/支付政策校验 PASS。剩余：channel/store 作用域、发布前影响分析、灰度发布与回滚演练。 |
+| D-06 | P0 | 政策细粒度发布执行与影响分析 | **PARTIAL** | management-runtime + 交易/支付/集成 Runtime | 既有政策签名发布/审批/模拟/tenant-Maison-market-sellingEntity 作用域与缓存校验保持；新增 `PolicyImpactService` 与 `GET /api/v1/policy-releases/{releaseNo}/impact`（当前生效基线对比、结构化 added/removed/changed diff、受影响决策面 PRICING/RETURNS/CONTINUITY/PAYMENT/NOTIFICATION、dryRun 不修改数据）。剩余：channel/store 作用域解析、灰度发布/回滚演练与 UI 展示。 |
 | D-07 | P1 | 高可用、DR、备份、密钥轮换与演练 | **PARTIAL** | 平台运维 + 安全 | 既有 K8s/GitOps/runbook/SLO/治理资产校验 PASS；本轮新增内部服务双密钥轮换验证接口与 `InternalServiceAuth` 轮换单测。剩余：真实 staging 多实例/备份恢复/密钥轮换/混沌演练（需集群环境）。 |
 | D-08 | P1 | API/契约治理与开发者接入 | **PARTIAL** | 架构/契约 + admin-bff | harness OpenAPI 覆盖检查与 `check_events.py` 事件 schema 校验 PASS；新端点保持兼容路径。剩余：新端点 OpenAPI 文档补全、破坏性变更门禁/SDK 生成/弃用策略。 |
 
@@ -100,13 +100,20 @@
 | `./mvnw clean compile -Dmaven.test.skip=true` | **PASS** | 全模块编译通过 |
 | `make harness-check` | **PASS** | 权限目录 66 keys / 46 controller refs / 20 step-up；Transformation governance OK；OpenAPI 74 S0 paths；migrations/架构检查 OK |
 | `cd admin-console && npm run verify` | **PASS** | i18n 4611 keys、hygiene、contracts、tsc、vitest 33、生产构建通过 |
-| 单元测试（排除本机无 Docker 的 Testcontainers 用例） | **PASS** | common-security 14、common-web 34、common-event 24、admin-bff 119、integration-runtime 111、management-runtime 23、commerce-runtime 72、payment-service 69、payment-runtime 13；0 failures/errors |
-| `bash scripts/run-transformation-verify.sh` | **PASS 18/18** | 日志 `/tmp/gap-verify-final.log`（最终复跑 18/18 PASS）；含权限/step-up、映射治理、OMS 全链路、CRM/Carrier fail-closed、OCP、Marketplace 只读、DTC、PSP live、Fulfillment 编排+回调+失败重试+对账+取消、RMA 闭环、Notification、Consent、Admin session logout、MyAccess SCIM/吊销、Social、Readiness |
+| 单元测试（排除本机无 Docker 的 Testcontainers 用例） | **PASS** | Batch 3 复跑：common-web 34、admin-bff 119、configuration-service 29、management-runtime 23；前批基线：common-security 14、common-event 24、integration-runtime 111、commerce-runtime 72、payment-service 69、payment-runtime 13；0 failures/errors |
+| `bash scripts/run-transformation-verify.sh` | **PASS 19/19** | 日志 `/tmp/gap-batch3-verify3.log`；新增 High-risk approval center（阈值/maker-checker/step-up/break-glass gate）与跨 Runtime 吊销验证（admin-bff=401、commerce=401）；其余原有 18 项全部保持 PASS |
 | `./mvnw ... package` 各 Runtime | **PASS** | 生成最新可运行 jar 供真栈验证 |
 | 全量 Playwright | **PASS 282 passed** | `npx playwright test`（2026-12-25，1.2m） |
-| 默认关闭开关真栈 UI smoke | **PASS 13 steps** | `npm run smoke:ui`（2026-12-25，`/tmp/ui-smoke-gap.log`；仅预期 403 控制台日志） |
+| 默认关闭开关真栈 UI smoke | **PASS 13 steps** | `npm run smoke:ui`（Batch 3 复跑，`/tmp/ui-smoke-gap3.log`；仅预期 403 控制台日志） |
 
-### 3.3 已知阻塞/环境说明
+### 3.3 第二批推进记录（Batch 3，2026-12-25）
+
+- **C-04 全局吊销传播**：admin-bff 新增 `POST /admin/api/v1/internal/revocations/check`；common-web `OwnershipEnforcementFilter` 增加撤销校验客户端（支持内部 token/可签名请求、缓存 TTL、fail-closed 503）；本地真栈配置 `CE_REVOCATION_CHECK_ENABLED=true`，验证离职后 admin-bff 与 Commerce Runtime 均返回 401。
+- **C-05 高风险审批中心**：新增 `HighRiskApproval`/Repository/Service/Controller 与迁移 `V11__high_risk_approvals.sql`；支持阈值规则、maker-checker、`sc:approval:handle`+step-up、拒绝、过期、break-glass 默认关闭保护与审计；真栈验证通过。
+- **D-06 政策影响分析**：新增 `PolicyImpactService` 与 `GET /api/v1/policy-releases/{releaseNo}/impact`，输出与生效版本的结构化差异、变更数量、受影响决策面与 dryRun 标识。
+- **验证**：`bash scripts/run-transformation-verify.sh` **19/19 PASS**（`/tmp/gap-batch3-verify3.log`）。
+
+### 3.4 已知阻塞/环境说明
 
 - **Docker/Testcontainers**：本机无可用 Docker socket，`InboxAtomicityMySqlTest`、`PaymentIntegrationTest` 及依赖 MySQL 的容器测试无法运行；不伪造通过，列为 D-02/E-02 BLOCKED/PARTIAL。
 - **真实外部 Sandbox/Staging**：无真实 OMS/PSP/CRM/发票/物流/OIDC 凭证与 staging 集群，相关真实认证列 E-02 BLOCKED；所有真栈验证均基于 `scripts/mock-external-services.mjs` 协议级 Mock + 本地 H2 真栈。

@@ -247,6 +247,48 @@ async function main() {
       return `mapping=${v1.mappingKey} v1/v2 lifecycle + rollback ok`
     })
 
+    await step('High-risk approval center: threshold, maker-checker, step-up and break-glass gate', async () => {
+      const opsLeadLogin = await http('POST', ADMIN, '/admin/api/v1/auth/login', {
+        body: { username: 'ops_lead', password: process.env.CE_ADMIN_DEV_PASSWORD || 'local-dev' },
+      })
+      const opsLeadToken = dataOf(opsLeadLogin)?.token
+      assert(opsLeadToken, `ops_lead login failed: ${opsLeadLogin.status}`)
+      const request = await http('POST', ADMIN, '/admin/api/v1/high-risk-approvals', {
+        token: adminToken, headers: maisonHeaders,
+        body: { actionType: 'REFUND', targetType: 'RETURN', targetId: `RMA-${runId}`, amount: 5000, currency: 'CNY', reason: 'mock high value refund' },
+      })
+      assertEq(request.status, 200, `approval request ${request.text.slice(0, 220)}`)
+      const a = dataOf(request)
+      assert(a.id && a.status === 'PENDING' && a.requester === 'admin', `bad approval: ${JSON.stringify(a)}`)
+      const selfApprove = await http('POST', ADMIN, `/admin/api/v1/high-risk-approvals/${a.id}/approve`, {
+        token: adminToken, headers: maisonHeaders, body: { comment: 'self' },
+      })
+      assertEq(selfApprove.status, 403, `self approval must be 403, got ${selfApprove.status}`)
+      const approve = await http('POST', ADMIN, `/admin/api/v1/high-risk-approvals/${a.id}/approve`, {
+        token: opsLeadToken, headers: maisonHeaders, body: { comment: 'independent review' },
+      })
+      assertEq(approve.status, 200, `approval approve ${approve.text.slice(0, 220)}`)
+      const approved = dataOf(approve)
+      assertEq(approved.status, 'APPROVED', 'approval approved status')
+      assertEq(approved.approver, 'ops_lead', 'approval approver')
+      const below = await http('POST', ADMIN, '/admin/api/v1/high-risk-approvals', {
+        token: adminToken, headers: maisonHeaders,
+        body: { actionType: 'REFUND', targetType: 'RETURN', targetId: `RMA-LOW-${runId}`, amount: 500, currency: 'CNY', reason: 'below threshold' },
+      })
+      assertEq(below.status, 200, `threshold check ${below.text.slice(0, 200)}`)
+      assertEq(dataOf(below).status, 'NOT_REQUIRED', 'below-threshold request should not require approval')
+      const bg = await http('POST', ADMIN, '/admin/api/v1/high-risk-approvals/break-glass', {
+        token: adminToken, headers: maisonHeaders,
+        body: { actionType: 'REFUND', targetType: 'RETURN', targetId: `RMA-BG-${runId}`, reason: 'emergency break glass drill' },
+      })
+      assertEq(bg.status, 403, `break-glass disabled should be 403, got ${bg.status}`)
+      const notPending = await http('POST', ADMIN, `/admin/api/v1/high-risk-approvals/${a.id}/reject`, {
+        token: opsLeadToken, headers: maisonHeaders, body: { comment: 'x' },
+      })
+      assertEq(notPending.status, 409, `already approved request cannot be rejected, got ${notPending.status}`)
+      return `request=${a.requestNo} approvedBy=ops_lead belowThreshold=NOT_REQUIRED breakGlass=403`
+    })
+
     await step('OMS full chain operations call mock external API with scope/idempotency/customization', async () => {
       const handoffBody = {
         orderNo: omsOrderNo, currency: 'CNY', storeCode: 'STORE-WEB-001',
@@ -853,6 +895,10 @@ async function main() {
         token: victimToken, headers: authHeaders,
       })
       assertEq(before.status, 200, `pre-revocation victim call should be 200, got ${before.status}`)
+      const beforeCommerce = await http('GET', COMMERCE, '/api/v1/orders?page=0&size=1', {
+        token: victimToken, headers: maisonHeaders,
+      })
+      assertEq(beforeCommerce.status, 200, `pre-revocation commerce call should be 200, got ${beforeCommerce.status}`)
 
       const scimCreate = await http('POST', MANAGEMENT, '/scim/v2/Users', {
         token: adminToken, headers: maisonHeaders,
@@ -887,7 +933,11 @@ async function main() {
       })
       assert(after.status === 401 || after.status === 403, `revoked user should be rejected, got ${after.status} ${after.text.slice(0, 160)}`)
       assert(after.text.includes('revoked') || after.status === 401, `revocation rejection message unexpected: ${after.text.slice(0, 160)}`)
-      return `scim/webhook/revocation ok (after=${after.status})`
+      const commerceAfter = await http('GET', COMMERCE, '/api/v1/orders?page=0&size=1', {
+        token: victimToken, headers: maisonHeaders,
+      })
+      assertEq(commerceAfter.status, 401, `revoked user should also be rejected by commerce runtime, got ${commerceAfter.status}`)
+      return `scim/webhook/revocation ok (admin=${after.status}, commerce=${commerceAfter.status})`
     })
 
     await step('Social login OIDC authorize/callback validates state/PKCE/userinfo and replay', async () => {

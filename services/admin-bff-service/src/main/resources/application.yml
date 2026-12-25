@@ -121,6 +121,10 @@ ce:
         timeout-ms: ${CE_KUBERNETES_TIMEOUT_MS:1500}
         cache-ttl-ms: ${CE_KUBERNETES_CACHE_TTL_MS:15000}
 
+    high-risk-approval:
+      break-glass-enabled: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_ENABLED:false}
+      break-glass-minutes: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_MINUTES:15}
+      expiry-hours: ${CE_ADMIN_HIGH_RISK_EXPIRY_HOURS:24}
     identity:
       revocation:
         enabled: ${CE_ADMIN_IDENTITY_REVOCATION_ENABLED:false}

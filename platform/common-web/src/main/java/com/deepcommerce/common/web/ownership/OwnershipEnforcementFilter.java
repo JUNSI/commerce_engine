@@ -1,6 +1,8 @@
 package com.deepcommerce.common.web.ownership;
 
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
+import com.deepcommerce.common.web.client.InternalHttpClient;
+import com.deepcommerce.common.web.security.InternalServiceAuth;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.security.identity.VerifiedIdentity;
@@ -28,7 +30,11 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -64,6 +70,37 @@ public class OwnershipEnforcementFilter implements Filter {
 
     @Value("${ce.security.require-auth:false}")
     private boolean requireAuth;
+
+    @Value("${ce.security.revocation-check.enabled:${CE_REVOCATION_CHECK_ENABLED:false}}")
+    private boolean revocationCheckEnabled;
+
+    @Value("${ce.security.revocation-check.url:${CE_REVOCATION_CHECK_URL:${CE_ADMIN_BFF_URL:}}}")
+    private String revocationCheckUrl;
+
+    @Value("${ce.security.revocation-check.internal-token:${CE_INTERNAL_SERVICE_TOKEN:}}")
+    private String revocationCheckInternalToken;
+
+    @Value("${ce.security.revocation-check.timeout-ms:800}")
+    private long revocationCheckTimeoutMs;
+
+    @Value("${ce.security.revocation-check.cache-seconds:${CE_REVOCATION_CHECK_CACHE_SECONDS:15}}")
+    private long revocationCheckCacheSeconds;
+
+    @Value("${ce.security.revocation-check.fail-closed:true}")
+    private boolean revocationCheckFailClosed;
+
+    @Value("${ce.internal.auth.signing-enabled:${CE_INTERNAL_AUTH_SIGNING_ENABLED:false}}")
+    private boolean internalSigningEnabled;
+
+    @Value("${ce.internal.auth.signing-secret:${CE_INTERNAL_SIGNING_SECRET:}}")
+    private String internalSigningSecret;
+
+    @Value("${ce.internal.auth.tolerance-seconds:300}")
+    private long internalSigningToleranceSeconds;
+
+    private final Map<String, RevocationCacheEntry> revocationCache = new ConcurrentHashMap<>();
+
+    private record RevocationCacheEntry(boolean revoked, long expiresAtMillis) {}
 
     @Autowired(required = false)
     private SiemAuditForwarder siemAudit;
@@ -208,6 +245,23 @@ public class OwnershipEnforcementFilter implements Filter {
         try {
             if (validated.identity != null) {
                 VerifiedIdentityContext.set(validated.identity);
+                if (protectedPath && revocationCheckEnabled) {
+                    boolean revoked;
+                    try {
+                        revoked = isRevoked(validated.identity);
+                    } catch (com.deepcommerce.platform.error.DcException e) {
+                        audit(tenantId, http, "DENY", "REVOCATION_CHECK_UNAVAILABLE");
+                        writeError(httpResponse, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                            "DEPENDENCY_UNAVAILABLE", e.getMessage());
+                        return;
+                    }
+                    if (revoked) {
+                        audit(tenantId, http, "DENY", "IDENTITY_REVOKED");
+                        writeError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
+                            "Authentication required: identity revoked");
+                        return;
+                    }
+                }
             }
             if (validScope) {
                 TransactionScope scope = TransactionScope.builder()
@@ -244,6 +298,77 @@ public class OwnershipEnforcementFilter implements Filter {
             VerifiedIdentityContext.clear();
             TraceContext.clear();
         }
+    }
+
+    private boolean isRevoked(VerifiedIdentity identity) {
+        String subject = identity.subject();
+        String username = identity.username();
+        String key = (subject == null ? "" : subject) + "|" + (username == null ? "" : username);
+        long now = System.currentTimeMillis();
+        if (revocationCheckCacheSeconds > 0) {
+            RevocationCacheEntry cached = revocationCache.get(key);
+            if (cached != null && cached.expiresAtMillis() > now) {
+                return cached.revoked();
+            }
+        } else {
+            revocationCache.clear();
+        }
+        boolean revoked = fetchRevocation(subject, username);
+        if (revocationCheckCacheSeconds > 0) {
+            revocationCache.put(key, new RevocationCacheEntry(revoked,
+                now + revocationCheckCacheSeconds * 1000L));
+        }
+        return revoked;
+    }
+
+    private boolean fetchRevocation(String subject, String username) {
+        if (subject == null && username == null) return false;
+        try {
+            String baseUrl = revocationCheckUrl != null && !revocationCheckUrl.isBlank()
+                ? revocationCheckUrl.trim().replaceAll("/+$", "")
+                : firstNonBlank(environment.getProperty("ce.admin.url"), environment.getProperty("CE_ADMIN_BFF_URL"));
+            if (baseUrl == null || baseUrl.isBlank()) {
+                return unavailableRevocation( "revocation check URL is not configured");
+            }
+            Map<String, Object> body = new LinkedHashMap<>();
+            if (subject != null) body.put("subject", subject);
+            if (username != null) body.put("username", username);
+            String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body);
+            Map<String, String> headers = new LinkedHashMap<>();
+            if (revocationCheckInternalToken != null && !revocationCheckInternalToken.isBlank()) {
+                headers.put("X-CE-Internal-Token", revocationCheckInternalToken);
+            }
+            if (internalSigningEnabled) {
+                String nonce = InternalServiceAuth.newNonce();
+                headers.putAll(InternalServiceAuth.signWithNonce(
+                    internalSigningSecret, "runtime-revocation-check", "identity:sync",
+                    "POST", "/admin/api/v1/internal/revocations/check", json, Instant.now(), nonce));
+            }
+            headers.put(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
+            InternalHttpClient.Response response = InternalHttpClient.postJson(
+                baseUrl + "/admin/api/v1/internal/revocations/check", json, headers,
+                Duration.ofMillis(Math.max(revocationCheckTimeoutMs, 100)));
+            if (response.status() < 200 || response.status() >= 300) {
+                return unavailableRevocation("admin-bff revocation check returned HTTP " + response.status());
+            }
+            com.fasterxml.jackson.databind.JsonNode root =
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                    response.body() == null || response.body().isBlank() ? "{}" : response.body());
+            com.fasterxml.jackson.databind.JsonNode data = root.has("data") && !root.path("data").isMissingNode()
+                ? root.path("data") : root;
+            return data.path("revoked").asBoolean(false);
+        } catch (Exception e) {
+            return unavailableRevocation("revocation check failed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private boolean unavailableRevocation(String reason) {
+        if (revocationCheckFailClosed) {
+            throw new com.deepcommerce.platform.error.DcException(com.deepcommerce.platform.error.DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Identity revocation check unavailable (fail-closed): " + reason);
+        }
+        log.warn("[Security] Identity revocation check unavailable; fail-open configured: {}", reason);
+        return false;
     }
 
     private ValidatedIdentity validateAuthorization(HttpServletRequest http) {

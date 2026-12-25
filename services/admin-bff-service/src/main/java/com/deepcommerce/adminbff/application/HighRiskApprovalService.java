@@ -1,0 +1,331 @@
+package com.deepcommerce.adminbff.application;
+
+import com.deepcommerce.adminbff.domain.approval.HighRiskApproval;
+import com.deepcommerce.adminbff.domain.approval.HighRiskApprovalRepository;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Central high-risk approval governance: action thresholds, maker-checker, expiry and
+ * optional time-bound break-glass. Approval facts are persisted and audited; domain
+ * services may query {@link #isApproved} or require an approval reference.
+ */
+@Service
+@RequiredArgsConstructor
+public class HighRiskApprovalService {
+
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_APPROVED = "APPROVED";
+    public static final String STATUS_REJECTED = "REJECTED";
+    public static final String STATUS_EXPIRED = "EXPIRED";
+    public static final String STATUS_NOT_REQUIRED = "NOT_REQUIRED";
+
+    private static final List<String> KNOWN_ACTIONS = List.of(
+        "REFUND", "POLICY_ACTIVATE", "POLICY_ROLLBACK", "ADAPTER_CONFIG", "ADAPTER_SWITCH",
+        "INVENTORY_ADJUST", "INVOICE_RED_FLUSH", "AUDIT_EXPORT", "DLQ_REPLAY", "MANUAL_RISK_RELEASE");
+
+    private final HighRiskApprovalRepository repository;
+    private final AuditService auditService;
+    private final ObjectMapper objectMapper;
+
+    @Value("${ce.admin.high-risk-approval.rules:REFUND:1000,POLICY_ACTIVATE:0,POLICY_ROLLBACK:0,ADAPTER_CONFIG:0,ADAPTER_SWITCH:0,INVENTORY_ADJUST:0,INVOICE_RED_FLUSH:0,AUDIT_EXPORT:0,DLQ_REPLAY:0,MANUAL_RISK_RELEASE:0}")
+    private String rules;
+
+    @Value("${ce.admin.high-risk-approval.expiry-hours:24}")
+    private long expiryHours;
+
+    @Value("${ce.admin.high-risk-approval.break-glass-enabled:false}")
+    private boolean breakGlassEnabled;
+
+    @Value("${ce.admin.high-risk-approval.break-glass-minutes:15}")
+    private long breakGlassMinutes;
+
+    @Transactional
+    public Map<String, Object> request(String actionType, String targetType, String targetId,
+                                       BigDecimal amount, String currency, String reason,
+                                       Map<String, Object> metadata) {
+        String action = normalizeAction(actionType);
+        String tType = requireText(targetType, "targetType");
+        String tId = requireText(targetId, "targetId");
+        String actor = actor();
+        BigDecimal threshold = thresholdFor(action);
+        if (amount != null && threshold.signum() > 0 && amount.compareTo(threshold) < 0) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("required", false);
+            out.put("status", STATUS_NOT_REQUIRED);
+            out.put("actionType", action);
+            out.put("thresholdAmount", threshold);
+            out.put("amount", amount);
+            out.put("message", "Amount is below approval threshold; step-up audit applies without maker-checker");
+            return out;
+        }
+        HighRiskApproval entity = new HighRiskApproval();
+        entity.setRequestNo("HRA-" + UUID.randomUUID().toString().replace("-", "").substring(0, 18).toUpperCase(Locale.ROOT));
+        entity.setActionType(action);
+        entity.setTargetType(tType);
+        entity.setTargetId(tId);
+        entity.setAmount(amount);
+        entity.setCurrency(currency == null ? null : currency.trim().toUpperCase(Locale.ROOT));
+        entity.setReason(trimToNull(reason));
+        entity.setThresholdAmount(threshold);
+        entity.setRequester(actor);
+        entity.setStatus(STATUS_PENDING);
+        entity.setBreakGlass(false);
+        entity.setMetadataJson(writeJson(metadata));
+        entity.setExpiresAt(LocalDateTime.now().plusHours(Math.max(expiryHours, 1)));
+        HighRiskApproval saved = repository.save(entity);
+        audit(saved, "REQUEST", actor, "SUCCESS", "threshold=" + threshold + ";amount=" + amount);
+        Map<String, Object> view = view(saved);
+        view.put("required", true);
+        return view;
+    }
+
+    @Transactional
+    public Map<String, Object> approve(Long id, String comment) {
+        HighRiskApproval entity = require(id);
+        String actor = actor();
+        if (entity.getRequester() != null && entity.getRequester().equalsIgnoreCase(actor)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Separation of duties: requester cannot approve their own high-risk request");
+        }
+        if (!STATUS_PENDING.equals(entity.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Only PENDING approval can be approved; current status " + entity.getStatus());
+        }
+        if (entity.getExpiresAt() != null && entity.getExpiresAt().isBefore(LocalDateTime.now())) {
+            entity.setStatus(STATUS_EXPIRED);
+            repository.save(entity);
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Approval request has expired");
+        }
+        entity.setStatus(STATUS_APPROVED);
+        entity.setApprover(actor);
+        entity.setDecidedAt(LocalDateTime.now());
+        if (trimToNull(comment) != null) {
+            entity.setReason((entity.getReason() == null ? "" : entity.getReason() + "; ") + comment.trim());
+        }
+        HighRiskApproval saved = repository.save(entity);
+        audit(saved, "APPROVE", actor, "SUCCESS", trimToNull(comment));
+        return view(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> reject(Long id, String comment) {
+        HighRiskApproval entity = require(id);
+        String actor = actor();
+        if (entity.getRequester() != null && entity.getRequester().equalsIgnoreCase(actor)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Separation of duties: requester cannot reject their own high-risk request");
+        }
+        if (!STATUS_PENDING.equals(entity.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Only PENDING approval can be rejected; current status " + entity.getStatus());
+        }
+        entity.setStatus(STATUS_REJECTED);
+        entity.setApprover(actor);
+        entity.setDecidedAt(LocalDateTime.now());
+        if (trimToNull(comment) != null) {
+            entity.setReason((entity.getReason() == null ? "" : entity.getReason() + "; ") + comment.trim());
+        }
+        HighRiskApproval saved = repository.save(entity);
+        audit(saved, "REJECT", actor, "SUCCESS", trimToNull(comment));
+        return view(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> breakGlass(String actionType, String targetType, String targetId,
+                                          String reason) {
+        if (!breakGlassEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Break-glass is disabled (ce.admin.high-risk-approval.break-glass-enabled=false)");
+        }
+        String action = normalizeAction(actionType);
+        String actor = actor();
+        String effectiveReason = requireText(reason, "reason");
+        if (effectiveReason.length() < 8) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Break-glass reason must be at least 8 characters");
+        }
+        HighRiskApproval entity = new HighRiskApproval();
+        entity.setRequestNo("HRBG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase(Locale.ROOT));
+        entity.setActionType(action);
+        entity.setTargetType(requireText(targetType, "targetType"));
+        entity.setTargetId(requireText(targetId, "targetId"));
+        entity.setReason(effectiveReason);
+        entity.setRequester(actor);
+        entity.setApprover(actor);
+        entity.setStatus(STATUS_APPROVED);
+        entity.setBreakGlass(true);
+        entity.setDecidedAt(LocalDateTime.now());
+        entity.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(breakGlassMinutes, 1)));
+        HighRiskApproval saved = repository.save(entity);
+        audit(saved, "BREAK_GLASS", actor, "SUCCESS", "expiresAt=" + saved.getExpiresAt());
+        return view(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isApproved(String actionType, String targetType, String targetId) {
+        return repository.findFirstByActionTypeAndTargetTypeAndTargetIdOrderByCreatedAtDesc(
+                normalizeAction(actionType), targetType, targetId)
+            .map(a -> STATUS_APPROVED.equals(a.getStatus())
+                && (a.getExpiresAt() == null || a.getExpiresAt().isAfter(LocalDateTime.now())))
+            .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> list(int page, int size, String status) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+        Page<HighRiskApproval> result = status == null || status.isBlank()
+            ? repository.findAllByOrderByCreatedAtDesc(pageable)
+            : repository.findByStatusOrderByCreatedAtDesc(status.trim().toUpperCase(Locale.ROOT), pageable);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("data", result.getContent().stream().map(this::view).toList());
+        out.put("total", result.getTotalElements());
+        out.put("page", safePage);
+        out.put("size", safeSize);
+        out.put("hasNext", result.hasNext());
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> get(Long id) {
+        return view(require(id));
+    }
+
+    @Transactional
+    public int expireDue() {
+        LocalDateTime now = LocalDateTime.now();
+        int expired = 0;
+        for (HighRiskApproval row : repository.findAll()) {
+            if (STATUS_PENDING.equals(row.getStatus()) && row.getExpiresAt() != null && row.getExpiresAt().isBefore(now)) {
+                row.setStatus(STATUS_EXPIRED);
+                repository.save(row);
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    private HighRiskApproval require(Long id) {
+        if (id == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "id is required");
+        return repository.findById(id)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "approval not found: " + id));
+    }
+
+    private BigDecimal thresholdFor(String action) {
+        if (rules == null || rules.isBlank()) return BigDecimal.ZERO;
+        for (String entry : rules.split(",")) {
+            String item = entry.trim();
+            int idx = item.lastIndexOf(':');
+            if (idx <= 0) continue;
+            if (item.substring(0, idx).trim().equalsIgnoreCase(action)) {
+                try {
+                    return new BigDecimal(item.substring(idx + 1).trim());
+                } catch (NumberFormatException ignored) {
+                    return BigDecimal.ZERO;
+                }
+            }
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private Map<String, Object> view(HighRiskApproval a) {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("id", a.getId());
+        v.put("requestNo", a.getRequestNo());
+        v.put("actionType", a.getActionType());
+        v.put("targetType", a.getTargetType());
+        v.put("targetId", a.getTargetId());
+        v.put("amount", a.getAmount());
+        v.put("currency", a.getCurrency());
+        v.put("reason", a.getReason());
+        v.put("thresholdAmount", a.getThresholdAmount());
+        v.put("requester", a.getRequester());
+        v.put("approver", a.getApprover());
+        v.put("status", a.getStatus());
+        v.put("breakGlass", a.getBreakGlass());
+        v.put("requestedAt", a.getRequestedAt());
+        v.put("decidedAt", a.getDecidedAt());
+        v.put("expiresAt", a.getExpiresAt());
+        v.put("metadata", readJson(a.getMetadataJson()));
+        return v;
+    }
+
+    private void audit(HighRiskApproval a, String action, String actor, String outcome, String detail) {
+        try {
+            auditService.recordAction("HIGH_RISK_APPROVAL", a.getRequestNo(), action, actor, outcome, null,
+                "action=" + a.getActionType() + ";target=" + a.getTargetType() + ":" + a.getTargetId() + ";" + (detail == null ? "" : detail));
+        } catch (Exception ignored) {
+            // audit failure must not hide the approval result; SIEM forwarder still records HTTP/audit trail
+        }
+    }
+
+    private Map<String, Object> readJson(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private String writeJson(Map<String, Object> map) {
+        if (map == null || map.isEmpty()) return null;
+        try {
+            return objectMapper.writeValueAsString(map);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String normalizeAction(String raw) {
+        String text = requireText(raw, "actionType").toUpperCase(Locale.ROOT);
+        if (!KNOWN_ACTIONS.contains(text)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "actionType must be one of " + String.join(", ", KNOWN_ACTIONS));
+        }
+        return text;
+    }
+
+    private static String actor() {
+        UserContext ctx = UserContext.get();
+        if (ctx == null) throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
+        return firstNonBlank(ctx.getUserId(), ctx.getUsername(), "unknown");
+    }
+
+    private static String requireText(String value, String field) {
+        String t = trimToNull(value);
+        if (t == null) throw new DcException(DcErrorCode.INVALID_REQUEST, field + " is required");
+        return t;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String s = value.trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return null;
+    }
+}

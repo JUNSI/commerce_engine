@@ -126,6 +126,59 @@ public class InternalRevocationController {
         return Result.ok(view, TraceContext.getOrCreate());
     }
 
+    @PostMapping("/check")
+    public Result<Map<String, Object>> check(
+            @RequestHeader(value = "X-CE-Internal-Token", required = false) String providedToken,
+            @RequestHeader(value = InternalServiceAuth.HEADER_SERVICE, required = false) String serviceId,
+            @RequestHeader(value = InternalServiceAuth.HEADER_SCOPE, required = false) String scope,
+            @RequestHeader(value = InternalServiceAuth.HEADER_TIMESTAMP, required = false) String timestamp,
+            @RequestHeader(value = InternalServiceAuth.HEADER_NONCE, required = false) String nonce,
+            @RequestHeader(value = InternalServiceAuth.HEADER_SIGNATURE, required = false) String signature,
+            @RequestBody(required = false) Map<String, Object> body) {
+        if (!enabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "identity revocation is disabled (ce.admin.identity.revocation.enabled=false)");
+        }
+        if (!tokenValid(providedToken)) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Internal service authorization is required");
+        }
+        if (signingEnabled) {
+            String canonicalBody = canonicalBody(body);
+            if (requireNonce && (nonce == null || nonce.isBlank())) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Internal service nonce is required for replay protection");
+            }
+            java.util.List<String> secrets = new java.util.ArrayList<>();
+            if (signingSecret != null && !signingSecret.isBlank()) secrets.add(signingSecret);
+            if (signingSecretPrevious != null && !signingSecretPrevious.isBlank()) secrets.add(signingSecretPrevious);
+            boolean valid = InternalServiceAuth.verifyWithAnyKey(secrets, signingToleranceSeconds,
+                serviceId, scope, "POST", "/admin/api/v1/internal/revocations/check", canonicalBody,
+                timestamp, nonce, signature)
+                && InternalServiceAuth.scopeAllowed(scope, "identity:sync");
+            if (!valid) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Internal service signature invalid, expired/replayed or missing identity:sync scope");
+            }
+        }
+        String subject = text(body, "subject");
+        String username = text(body, "username");
+        boolean revoked = false;
+        String matchedBy = null;
+        if (subject != null && repository.existsBySubject(subject)) {
+            revoked = true;
+            matchedBy = "subject";
+        } else if (username != null && repository.existsByUsername(username)) {
+            revoked = true;
+            matchedBy = "username";
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("subject", subject);
+        out.put("username", username);
+        out.put("revoked", revoked);
+        out.put("matchedBy", matchedBy);
+        return Result.ok(out, TraceContext.getOrCreate());
+    }
+
     private boolean tokenValid(String providedToken) {
         if (internalServiceToken == null || internalServiceToken.isBlank()
                 || providedToken == null || providedToken.isBlank()) {

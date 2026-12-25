@@ -37,6 +37,7 @@ import java.util.Set;
 public class PolicyReleaseController {
 
     private final PolicyReleaseService policyReleaseService;
+    private final com.deepcommerce.configuration.application.service.PolicyImpactService policyImpactService;
     private final PolicySnapshotVerifier snapshotVerifier;
     private final WorkspaceTokenService workspaceTokenService;
 
@@ -213,6 +214,14 @@ public class PolicyReleaseController {
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.getRelease(releaseNo, tenantId, maisonId),
                 TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/{releaseNo}/impact")
+    public Result<Map<String, Object>> impact(@PathVariable String releaseNo,
+                                              @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:verify");
+        requireReleaseScope(token, releaseNo);
+        return Result.ok(policyImpactService.analyze(releaseNo), TraceContext.getOrCreate());
     }
 
     @GetMapping("/{releaseNo}/audit")
