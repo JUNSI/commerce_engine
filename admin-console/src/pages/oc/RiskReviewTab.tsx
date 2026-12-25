@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, ShieldCheck } from 'lucide-react'
-import api, { orderApi } from '@/services/api'
+import api, { orderApi, riskReviewApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
@@ -49,6 +49,14 @@ export default function RiskReviewTab() {
         params: { page: page - 1, size, ...(statusFilter ? { status: statusFilter } : {}) },
       }) as any,
   })
+
+  const slaQuery = useQuery({
+    queryKey: ['risk-review-sla'],
+    queryFn: () => riskReviewApi.sla(),
+    retry: false,
+  })
+  const slaItems = Array.isArray(slaQuery.data?.items) ? slaQuery.data.items : []
+  const slaByOrderNo = new Map<string, any>(slaItems.map((item: any) => [String(item.orderNo), item]))
 
   const deepLinkQuery = useQuery({
     queryKey: ['risk-review-deeplink', orderNoParam],
@@ -124,6 +132,24 @@ export default function RiskReviewTab() {
       render: (v?: string) => <span className="text-xs">{formatDateTime(v)}</span>,
     },
     {
+      title: t('oc.riskSlaColumn', { defaultValue: 'SLA' }),
+      key: 'sla',
+      render: (_: any, row: any) => {
+        const item = slaByOrderNo.get(String(row.orderNo))
+        if (!item) return <span className="text-xs text-surface-muted">—</span>
+        return (
+          <div className="text-xs">
+            <Badge tone={item.slaBreached ? 'danger' : 'success'} size="sm">
+              {item.slaBreached
+                ? t('oc.riskSlaOverdue', { defaultValue: 'BREACHED' })
+                : t('oc.riskSlaOnTrack', { defaultValue: 'ON TRACK' })}
+            </Badge>
+            {item.slaDeadline && <div className="mt-0.5 text-surface-muted whitespace-nowrap">{formatDateTime(item.slaDeadline)}</div>}
+          </div>
+        )
+      },
+    },
+    {
       title: t('oc.actions'),
       key: 'actions',
       render: (_: any, row: any) => {
@@ -175,6 +201,23 @@ export default function RiskReviewTab() {
             </h2>
           </div>
         </div>
+
+        {!slaQuery.isError && (slaQuery.data || slaQuery.isLoading) && (
+          <div role="status" className="mx-5 mb-3 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+            <span className="font-medium">{t('oc.riskSlaTitle', { defaultValue: 'Review SLA' })}</span>
+            {slaQuery.isLoading ? (
+              <span>{t('common.loading')}</span>
+            ) : (
+              <>
+                <span>{t('oc.riskSlaHours', { hours: slaQuery.data?.slaHours ?? '—', defaultValue: 'SLA {{hours}}h' })}</span>
+                <span>{t('oc.riskSlaTotal', { total: slaQuery.data?.total ?? 0, defaultValue: 'Tracked: {{total}}' })}</span>
+                <Badge tone={(slaQuery.data?.breached ?? 0) > 0 ? 'danger' : 'success'} size="sm">
+                  {t('oc.riskSlaBreached', { count: slaQuery.data?.breached ?? 0, defaultValue: 'Breached: {{count}}' })}
+                </Badge>
+              </>
+            )}
+          </div>
+        )}
 
         <FilterBar
           className="border-b-0 pt-0"

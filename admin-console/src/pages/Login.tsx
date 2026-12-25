@@ -1,5 +1,5 @@
 import NativeSelect from '@/components/ui/NativeSelect'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ShoppingBag, ShieldCheck, Eye, EyeOff, AlertCircle } from 'lucide-react'
@@ -7,6 +7,7 @@ import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
 import { setAuth, getToken, isTokenExpired } from '@/services/auth'
 import { authApi } from '@/services/api'
+import { useQuery } from '@tanstack/react-query'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { apiErrorMessage } from '@/utils/errors'
 
@@ -48,6 +49,62 @@ export default function Login() {
     ? `${fromState.pathname}${fromState.search || ''}${fromState.hash || ''}`
     : null
   const existingToken = getToken()
+  const oidcCode = searchParams.get('code')
+  const oidcState = searchParams.get('state')
+  const callbackHandled = useRef(false)
+  const [oidcLoading, setOidcLoading] = useState(false)
+  const oidcStatusQuery = useQuery({
+    queryKey: ['admin-oidc-status'],
+    queryFn: () => authApi.oidcStatus(),
+    retry: false,
+    enabled: !oidcCode && !oidcState,
+  })
+
+  useEffect(() => {
+    if (!oidcCode || !oidcState || callbackHandled.current) return
+    callbackHandled.current = true
+    setLoading(true)
+    setError(null)
+    authApi.oidcCallback({ code: oidcCode, state: oidcState })
+      .then(async (result) => {
+        if (!result?.token) {
+          setError(t('login.oidcFailed', { defaultValue: 'OIDC login failed: no access token returned' }))
+          return
+        }
+        setAuth(result.token, result.roles || [], result.userId || result.username || 'oidc')
+        if (result.refreshToken) {
+          try { sessionStorage.setItem('ce_oidc_refresh_token', result.refreshToken) } catch { /* ignore */ }
+        }
+        const ok = await refreshWorkspaces()
+        if (!ok) {
+          setError(t('errors.workspaceFailed', { defaultValue: 'Failed to load workspaces. Please retry or contact an administrator.' }))
+          return
+        }
+        navigate(fromPath || '/dashboard', { replace: true })
+      })
+      .catch((err: any) => {
+        setError(apiErrorMessage(err, t, 'login.oidcFailed'))
+      })
+      .finally(() => setLoading(false))
+  }, [oidcCode, oidcState, fromPath, navigate, refreshWorkspaces, t])
+
+  const onOidcLogin = async () => {
+    setOidcLoading(true)
+    setError(null)
+    try {
+      const auth = await authApi.oidcAuthorize()
+      if (!auth?.authorizationUrl) {
+        setError(t('login.oidcUnavailable', { defaultValue: 'OIDC authorization endpoint did not return a redirect URL' }))
+        return
+      }
+      try { sessionStorage.setItem('ce_oidc_state', auth.state || '') } catch { /* ignore */ }
+      window.location.assign(auth.authorizationUrl)
+    } catch (err: any) {
+      setError(apiErrorMessage(err, t, 'login.oidcFailed'))
+    } finally {
+      setOidcLoading(false)
+    }
+  }
 
   if (existingToken && !isTokenExpired(existingToken)) {
     return <Navigate to={fromPath || '/dashboard'} replace />
@@ -116,6 +173,28 @@ export default function Login() {
             <div role="status" className="mb-4 flex items-start gap-2 text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-md px-3 py-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{reason === 'timeout' ? t('login.sessionTimeout', { defaultValue: 'Your session expired due to inactivity. Please sign in again.' }) : t('login.sessionExpired', { defaultValue: 'Your session has expired. Please sign in again.' })}</span>
+            </div>
+          )}
+
+          {oidcStatusQuery.data?.ready && (
+            <div className="mb-4 space-y-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="w-full"
+                loading={oidcLoading}
+                disabled={loading || oidcLoading}
+                onClick={() => void onOidcLogin()}
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                {t('login.ssoSignIn', { defaultValue: 'Sign in with SSO (OIDC)' })}
+              </Button>
+              <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-surface-muted">
+                <span className="h-px flex-1 bg-surface-border" />
+                {t('login.orDevLogin', { defaultValue: 'or sign in below' })}
+                <span className="h-px flex-1 bg-surface-border" />
+              </div>
             </div>
           )}
 

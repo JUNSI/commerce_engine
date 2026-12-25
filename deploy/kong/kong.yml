@@ -14,6 +14,8 @@ services:
           - /api/v1/price-book
           - /api/v1/continuity
           - /api/v1/traces
+          - /api/v1/customization
+          - /api/v1/inventory/reservations
         strip_path: false
         methods: [POST, GET]
     plugins:
@@ -120,6 +122,10 @@ services:
           - /api/v1/config
           - /api/v1/policy-decisions
           - /api/v1/policy-releases
+          - /api/v1/feature-flags
+          - /api/v1/identity
+          - /api/v1/consent
+          - /api/v1/notifications
         strip_path: false
     plugins:
       - name: rate-limiting

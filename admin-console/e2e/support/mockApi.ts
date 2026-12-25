@@ -1367,6 +1367,244 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   await page.route(/\/admin\/api\/v1\/sagas\/definitions\/[^/]+\/discard$/, async (route) => {
     await fulfill(route, { discarded: true, status: 'ARCHIVED' })
   })
+
+  // ---- Final gap-closure admin UI endpoints (defaults; tests may override) ----
+  await page.route(/\/admin\/api\/v1\/auth\/oidc\/status$/, async (route) => {
+    await fulfill(route, { enabled: false, ready: false, missing: ['authorization-endpoint'], pkce: 'S256', refreshRotation: true })
+  })
+  await page.route(/\/admin\/api\/v1\/orders\/risk-review\/sla$/, async (route) => {
+    await fulfill(route, { slaHours: 24, total: 1, breached: 0, items: [{ orderNo: 'ORD-1001', slaHours: 24, slaBreached: false, slaDeadline: '2026-12-26T10:00:00' }], checkedAt: '2026-12-25T10:00:00' })
+  })
+  await page.route(/\/admin\/api\/v1\/audit-logs\/integrity\/verify$/, async (route) => {
+    await fulfill(route, { valid: true, checked: 1, totalRows: 1, tailHash: 'a'.repeat(64), algorithm: 'SHA-256 chain' })
+  })
+  await page.route(/\/admin\/api\/v1\/high-risk-approvals\/anomalies$/, async (route) => {
+    await fulfill(route, { total: 0, anomalies: [], enforcementEnabled: false, scannedAt: '2026-12-25T10:00:00' })
+  })
+  await page.route(/\/admin\/api\/v1\/high-risk-approvals\/expire$/, async (route) => {
+    await fulfill(route, { expired: 0 })
+  })
+  await page.route(/\/admin\/api\/v1\/high-risk-approvals(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { id: 1, requestNo: 'HRA-MOCK-1', status: 'PENDING', required: true, ...body })
+      return
+    }
+    await fulfill(route, { data: [{ id: 1, requestNo: 'HRA-MOCK-1', actionType: 'REFUND', targetType: 'ORDER', targetId: 'ORD-1', amount: 5000, currency: 'CNY', requester: 'ops', status: 'PENDING', expiresAt: '2026-12-26T10:00:00' }], total: 1, page: 0, size: 100, hasNext: false })
+  })
+  await page.route(/\/admin\/api\/v1\/high-risk-approvals\/\d+\/(approve|reject)$/, async (route) => {
+    const id = Number(route.request().url().match(/approvals\/(\d+)\//)?.[1] || 1)
+    const status = route.request().url().includes('/approve') ? 'APPROVED' : 'REJECTED'
+    await fulfill(route, { id, requestNo: 'HRA-MOCK-1', status })
+  })
+  await page.route(/\/admin\/api\/v1\/pdp\/evaluate$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    await fulfill(route, { allowed: true, permission: body.permission || 'oc:order:view', risk: 'LOW', stepUpRequired: false, subject: 'sys_admin', reasons: [], fieldDecisions: (body.fields || []).map((field: string) => ({ field, allowed: true, display: 'CLEAR' })) })
+  })
+  await page.route(/\/admin\/api\/v1\/pdp\/delegations(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      await fulfill(route, { delegationNo: 'DEL-MOCK-1', delegatee: 'ops_lead', permissions: 'oc:order:view', scope: {}, status: 'ACTIVE' })
+      return
+    }
+    await fulfill(route, [{ delegationNo: 'DEL-MOCK-1', delegator: 'sys_admin', delegatee: 'ops_lead', permissions: 'oc:order:view', scope: {}, status: 'ACTIVE', expiresAt: '2026-12-26T10:00:00' }])
+  })
+  await page.route(/\/admin\/api\/v1\/pdp\/delegations\/[^/]+\/revoke$/, async (route) => {
+    await fulfill(route, { delegationNo: 'DEL-MOCK-1', status: 'REVOKED' })
+  })
+  await page.route(/\/admin\/api\/v1\/access-reviews(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      await fulfill(route, { campaignNo: 'ARC-MOCK-1', name: 'Mock review', status: 'OPEN', items: [{ id: 1, subject: 'sys_admin', username: 'sys_admin', roles: 'sys_admin', status: 'PENDING' }], pendingCount: 1, certifiedCount: 0, revokedCount: 0 })
+      return
+    }
+    await fulfill(route, [{ campaignNo: 'ARC-MOCK-1', name: 'Mock review', status: 'OPEN', items: [{ id: 1, subject: 'sys_admin', username: 'sys_admin', roles: 'sys_admin', status: 'PENDING' }], pendingCount: 1, certifiedCount: 0, revokedCount: 0 }])
+  })
+  await page.route(/\/admin\/api\/v1\/access-reviews\/[^/]+$/, async (route) => {
+    await fulfill(route, { campaignNo: 'ARC-MOCK-1', name: 'Mock review', status: 'OPEN', items: [{ id: 1, subject: 'sys_admin', username: 'sys_admin', roles: 'sys_admin', status: 'PENDING' }], pendingCount: 1, certifiedCount: 0, revokedCount: 0 })
+  })
+  await page.route(/\/admin\/api\/v1\/access-reviews\/items\/\d+\/(certify|revoke)$/, async (route) => {
+    const id = Number(route.request().url().match(/items\/(\d+)\//)?.[1] || 1)
+    await fulfill(route, { id, status: route.request().url().includes('/certify') ? 'CERTIFIED' : 'REVOKED' })
+  })
+  await page.route(/\/admin\/api\/v1\/auth\/sessions(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') { await fulfill(route, { revoked: true }); return }
+    await fulfill(route, { subject: 'sys_admin', username: 'sys_admin', sessions: [{ jti: 'jti-mock-1', subject: 'sys_admin', username: 'sys_admin', expiresAt: '2026-12-26T10:00:00' }], total: 1 })
+  })
+  await page.route(/\/admin\/api\/v1\/auth\/sessions\/[^/]+\/revoke$/, async (route) => {
+    await fulfill(route, { jti: 'jti-mock-1', revoked: true, sessionRevoked: true, refreshTokensRevoked: 1 })
+  })
+  await page.route(/\/api\/v1\/identity\/myaccess\/status$/, async (route) => {
+    await fulfill(route, { enabled: true, readyForSync: true, revocationEnabled: true })
+  })
+  await page.route(/\/api\/v1\/identity\/myaccess\/reconcile$/, async (route) => {
+    await fulfill(route, { reconciled: true, fixedMissing: 0, fixedDrift: 0, rejectedInvalid: 0, disabled: 0 })
+  })
+  await page.route(/\/api\/v1\/feature-flags(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { id: 1, version: 1, outcome: 'UPDATED', ...body })
+      return
+    }
+    await fulfill(route, [{ id: 1, tenantId: 'maison-a', maisonId: 'maison-a', channel: 'web', flagKey: 'CE_ORDER_ORCHESTRATION_ENABLED', enabled: false, killSwitch: false, rolloutPercentage: 0, whitelist: [], version: 1, updatedAt: '2026-12-25T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/feature-flags\/evaluate(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { flagKey: 'CE_ORDER_ORCHESTRATION_ENABLED', enabled: false, killSwitch: false, source: 'DEFAULT_OFF', matchedOverride: 'DEFAULT_OFF', version: null, reason: 'No override for scope; default OFF' })
+  })
+  await page.route(/\/api\/v1\/feature-flags\/history(?:\?.*)?$/, async (route) => {
+    await fulfill(route, [{ id: 1, flagKey: 'CE_ORDER_ORCHESTRATION_ENABLED', channel: 'web', versionNo: 1, action: 'UPSERT', actor: 'sys_admin', snapshot: { enabled: false, killSwitch: false, rolloutPercentage: 0 }, createdAt: '2026-12-25T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/feature-flags\/rollback$/, async (route) => {
+    await fulfill(route, { id: 1, flagKey: 'CE_ORDER_ORCHESTRATION_ENABLED', version: 2, rolledBackToVersion: 1 })
+  })
+  await page.route(/\/api\/v1\/feature-flags\/drift$/, async (route) => {
+    await fulfill(route, { drifted: false, checked: 1, checks: [{ flag: 'CE_ORDER_ORCHESTRATION_ENABLED', status: 'OK', detail: 'Runtime config defaults false' }], checkedAt: '2026-12-25T10:00:00' })
+  })
+  await page.route(/\/api\/v1\/notifications\/templates(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { id: 1, templateCode: body.templateCode || 'ORDER_SHIPPED', channel: body.channel || 'EMAIL', locale: body.locale || 'zh-CN', versionNo: 1, status: 'DRAFT', subjectTemplate: body.subjectTemplate, contentTemplate: body.contentTemplate })
+      return
+    }
+    await fulfill(route, [{ id: 1, templateCode: 'ORDER_SHIPPED', channel: 'EMAIL', locale: 'zh-CN', versionNo: 1, status: 'DRAFT', subjectTemplate: 'Mock subject', contentTemplate: 'Mock content' }])
+  })
+  await page.route(/\/api\/v1\/notifications\/templates\/\d+\/(approve|activate)$/, async (route) => {
+    const id = Number(route.request().url().match(/templates\/(\d+)\//)?.[1] || 1)
+    await fulfill(route, { id, templateCode: 'ORDER_SHIPPED', channel: 'EMAIL', locale: 'zh-CN', versionNo: 1, status: route.request().url().includes('/approve') ? 'APPROVED' : 'ACTIVE' })
+  })
+  await page.route(/\/admin\/api\/v1\/privacy\/status(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { tenantId: 'maison-a', customerId: '1', activeLegalHolds: 1, legalHolds: [{ id: 7, customerId: '1', reason: 'Litigation hold', status: 'ACTIVE', createdAt: '2026-12-25T09:00:00' }], erasures: [] })
+  })
+  await page.route(/\/admin\/api\/v1\/privacy\/subjects(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { id: 2, customerNo: 'PV-MOCK-1', name: 'Mock Subject', status: 'ACTIVE', piiEncryptionActive: true })
+  })
+  await page.route(/\/admin\/api\/v1\/privacy\/subjects\/[^/]+\/(legal-hold|erase)$/, async (route) => {
+    if (route.request().url().includes('/legal-hold')) {
+      await fulfill(route, { id: 8, customerId: '1', reason: 'Litigation hold', status: 'ACTIVE' })
+    } else {
+      await fulfill(route, { erasureNo: 'ERA-MOCK-1', customerId: '1', status: 'EXECUTED', anonymized: true })
+    }
+  })
+  await page.route(/\/admin\/api\/v1\/privacy\/legal-holds\/\d+\/release$/, async (route) => {
+    await fulfill(route, { id: 7, status: 'RELEASED' })
+  })
+  await page.route(/\/api\/v1\/consent\/records(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { id: 1, subject: body.subject || '1', channel: body.channel || 'EMAIL', recipient: body.recipient || 'user@example.invalid', purpose: body.purpose || 'NOTIFICATION', status: body.status || 'GRANTED', outcome: 'UPDATED' })
+      return
+    }
+    await fulfill(route, [{ id: 1, subject: '1', channel: 'EMAIL', recipient: 'user@example.invalid', purpose: 'NOTIFICATION', status: 'WITHDRAWN', updatedAt: '2026-12-25T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/consent\/withdraw$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    await fulfill(route, { id: 1, subject: body.subject || '1', status: 'WITHDRAWN', outcome: 'UPDATED' })
+  })
+  await page.route(/\/api\/v1\/consent\/propagation(?:\?.*)?$/, async (route) => {
+    await fulfill(route, [{ id: 1, subject: '1', target: 'NOTIFICATION', consentStatus: 'WITHDRAWN', outcome: 'ENFORCED_BLOCK', detail: 'Blocked', createdAt: '2026-12-25T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/identity\/ciam\/sessions(?:\?.*)?$/, async (route) => {
+    await fulfill(route, [{ sessionId: 'CSES-MOCK-1', customerId: '1', channel: 'WEB', status: 'ACTIVE', expiresAt: '2026-12-26T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/identity\/ciam\/sessions\/[^/]+\/revoke$/, async (route) => {
+    await fulfill(route, { sessionId: 'CSES-MOCK-1', status: 'REVOKED' })
+  })
+  await page.route(/\/api\/v1\/identity\/ciam\/customers\/[^/]+\/delete$/, async (route) => {
+    await fulfill(route, { customerId: '1', deleted: true, sessionsRevoked: 1 })
+  })
+  await page.route(/\/api\/v1\/identity\/access\/clients(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { clientId: body.clientId || 'CHC-MOCK-1', channel: body.channel || 'WEB', scopes: body.scopes || 'order:read', status: 'ACTIVE', readOnly: false, clientSecret: 'ccs_mock_secret_shown_once', secretShownOnce: true })
+      return
+    }
+    await fulfill(route, [{ clientId: 'CHC-MOCK-1', channel: 'WEB', scopes: 'order:read,order:write', storeScope: 'SH001', status: 'ACTIVE', readOnly: false }])
+  })
+  await page.route(/\/api\/v1\/identity\/access\/clients\/[^/]+\/revoke$/, async (route) => {
+    await fulfill(route, { clientId: 'CHC-MOCK-1', status: 'REVOKED' })
+  })
+  await page.route(/\/api\/v1\/identity\/access\/devices(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { deviceId: body.deviceId || 'DEV-MOCK-1', storeCode: body.storeCode || 'SH001', channel: body.channel || 'POS', certificateFingerprint: body.certificateFingerprint || 'fp', status: 'ACTIVE' })
+      return
+    }
+    await fulfill(route, [{ deviceId: 'DEV-MOCK-1', storeCode: 'SH001', channel: 'POS', certificateFingerprint: 'aa:bb:cc', status: 'ACTIVE' }])
+  })
+  await page.route(/\/api\/v1\/identity\/access\/devices\/[^/]+\/revoke$/, async (route) => {
+    await fulfill(route, { deviceId: 'DEV-MOCK-1', status: 'REVOKED' })
+  })
+  await page.route(/\/api\/v1\/identity\/access\/partners(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { partnerId: 'PTR-MOCK-1', name: body.name || 'Mock Partner', scopes: body.scopes || 'order:read', status: 'PENDING' })
+      return
+    }
+    await fulfill(route, [{ partnerId: 'PTR-MOCK-1', name: 'Mock Partner', scopes: 'order:read', status: 'PENDING', updatedAt: '2026-12-25T10:00:00' }])
+  })
+  await page.route(/\/api\/v1\/identity\/access\/partners\/[^/]+\/(approve|suspend|offboard)$/, async (route) => {
+    const action = route.request().url().match(/\/(approve|suspend|offboard)$/)?.[1]
+    const status = action === 'approve' ? 'ACTIVE' : action === 'suspend' ? 'SUSPENDED' : 'OFFBOARDED'
+    await fulfill(route, { partnerId: 'PTR-MOCK-1', status })
+  })
+  await page.route(/\/api\/v1\/integrations\/fapiao\/requests(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { requestNo: 'FPREQ-MOCK-1', orderNo: body.orderNo, title: body.title, amount: body.amount, currency: body.currency || 'CNY', status: 'ISSUED', providerFapiaoNo: 'FP-MOCK-1' })
+      return
+    }
+    await fulfill(route, [])
+  })
+  await page.route(/\/api\/v1\/integrations\/fapiao\/requests\/[^/]+\/(retry|red-flush|reissue|download)$/, async (route) => {
+    const action = route.request().url().match(/\/(retry|red-flush|reissue|download)$/)?.[1]
+    const status = action === 'red-flush' ? 'RED_FLUSHED' : action === 'reissue' ? 'REISSUED' : action === 'download' ? 'ISSUED' : 'ISSUED'
+    await fulfill(route, { requestNo: 'FPREQ-MOCK-1', status, downloadAvailable: action === 'download', watermark: action === 'download' ? 'CE-mock-watermark' : undefined })
+  })
+  await page.route(/\/api\/v1\/integrations\/crm\/customers\/[^/]+\/360(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { customerId: 'CUST-001', crmIdentityId: 'CRM-ID-1', displayName: 'Mock CRM Customer', tier: 'VIP', phoneMasked: '138****0000', emailMasked: 'm***@example.invalid', consentStatus: 'GRANTED', sourceSystem: 'CRM', version: 'v3', syncedAt: '2026-12-25T10:00:00', stale: false, lastError: null, projectionSource: 'PROJECTION' })
+  })
+  await page.route(/\/api\/v1\/integrations\/crm\/customers\/[^/]+\/consent$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    await fulfill(route, { customerId: 'CUST-001', consentStatus: body.status || 'GRANTED', purpose: body.purpose || 'NOTIFICATION', propagatedTo: 'CRM', acknowledged: true, syncedAt: '2026-12-25T10:00:00' })
+  })
+  await page.route(/\/api\/v1\/integrations\/carrier\/tracking-events(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { data: [{ id: 1, provider: 'SF', trackingNo: 'SF123', orderNo: 'ORD-1', status: 'IN_TRANSIT', anomaly: false, receivedAt: '2026-12-25T10:00:00' }], total: 1 })
+  })
+  await page.route(/\/api\/v1\/integrations\/carrier\/anomalies$/, async (route) => {
+    await fulfill(route, { data: [{ id: 2, provider: 'SF', trackingNo: 'SF123', status: 'EXCEPTION', anomaly: true, anomalyReason: 'Carrier reported EXCEPTION', receivedAt: '2026-12-25T11:00:00' }], total: 1 })
+  })
+  await page.route(/\/api\/v1\/integrations\/marketplace2\/mirror(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { readOnly: true, data: [{ recordType: 'SETTLEMENT', externalId: 'MKT-1', orderNo: 'ORD-1', status: 'SETTLED', stale: false, syncedAt: '2026-12-25T10:00:00' }], total: 1 })
+  })
+  await page.route(/\/api\/v1\/integrations\/marketplace2\/mirror\/discrepancies$/, async (route) => {
+    await fulfill(route, { data: [{ recordType: 'SETTLEMENT', externalId: 'MKT-1', discrepancyType: 'SETTLEMENT_AMOUNT_MISMATCH', expectedSettlementAmount: 100, actualSettlementAmount: 90 }] })
+  })
+  await page.route(/\/api\/v1\/integrations\/marketplace2\/mirror\/sync$/, async (route) => {
+    await fulfill(route, { status: 'SUCCESS', readOnly: true, afterSalesSynced: 1, settlementsSynced: 1, skippedOlderVersions: 0, total: 2, discrepancyCount: 1 })
+  })
+  await page.route(/\/api\/v1\/inventory\/reservations(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { data: [{ id: 1, reservationNo: 'RES-MOCK-1', orderNo: 'ORD-1', sku: 'RING-001', quantity: 1, storeCode: 'SH001', status: 'RESERVED', expiresAt: '2026-12-25T12:00:00' }], total: 1 })
+  })
+  await page.route(/\/api\/v1\/inventory\/reservations\/(expire|reconcile|adjust)$/, async (route) => {
+    const action = route.request().url().match(/\/(expire|reconcile|adjust)$/)?.[1]
+    if (action === 'expire') await fulfill(route, { expired: 1 })
+    else if (action === 'reconcile') await fulfill(route, { checked: 1, matched: 1, discrepancies: [] })
+    else await fulfill(route, { sku: 'RING-001', delta: 2, nodeCode: 'DEFAULT', status: 'SYNCED' })
+  })
+  await page.route(/\/api\/v1\/customization\/options(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { sku: 'RING-001', source: 'OMS_SPOKE', options: [
+      { code: 'engraving', label: 'Engraving', required: false, maxLength: 16, available: true, price: 200, currency: 'CNY', leadTimeDays: 3 },
+      { code: 'size', label: 'Size', required: true, allowedValues: ['50', '52', '54'], available: true, price: 0, leadTimeDays: 0 },
+    ] })
+  })
+  await page.route(/\/api\/v1\/customization\/validate$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    await fulfill(route, { valid: true, requestNo: 'CUST-MOCK-1', contentHash: 'b'.repeat(64), attachments: [], leadTimeDays: 3, optionTotal: 200, currency: 'CNY', customization: body.customization || {}, status: 'VALIDATED' })
+  })
+  await page.route(/\/api\/v1\/customization\/confirm$/, async (route) => {
+    await fulfill(route, { requestNo: 'CUST-MOCK-1', status: 'CONFIRMED', confirmed: true, contentHash: 'b'.repeat(64) })
+  })
+  await page.route(/\/api\/v1\/customization\/requests\/[^/]+\/compensate$/, async (route) => {
+    await fulfill(route, { requestNo: 'CUST-MOCK-1', status: 'COMPENSATED', compensated: true })
+  })
 }
 
 export async function loginAsMock(page: Page, role = 'sys_admin', workspaceId = 'maison-cartier') {

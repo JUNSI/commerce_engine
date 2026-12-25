@@ -19,6 +19,10 @@ import TradeManagementPage from './pages/commerce/TradeManagementPage'
 import SCPage from './pages/sc'
 import PlatformReadinessPage from './pages/sc/PlatformReadinessPage'
 import ExceptionCenterPage from './pages/sc/ExceptionCenterPage'
+import AccessGovernancePage from './pages/sc/AccessGovernancePage'
+import PrivacyConsentPage from './pages/sc/PrivacyConsentPage'
+import ChannelIdentityPage from './pages/sc/ChannelIdentityPage'
+import HighRiskApprovalsPage from './pages/sc/HighRiskApprovalsPage'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
@@ -272,6 +276,10 @@ function AppLayout() {
         <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaManagementPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:saga:edit"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaDesignerPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/exceptions" element={<WorkspaceGuard allow="any" permissions={['ic:dlq:view', 'ic:rec:view', 'ic:adapter:view', 'dc:dashboard:view']}><ExceptionCenterPage /></WorkspaceGuard>} />
+        <Route path="/sc/access" element={<WorkspaceGuard allow="any" permissions={['sc:role:view', 'sc:role:edit']}><AccessGovernancePage /></WorkspaceGuard>} />
+        <Route path="/sc/privacy" element={<WorkspaceGuard allow="any" permissions={['sc:config:view', 'sc:audit:view', 'oc:customer:view']}><PrivacyConsentPage /></WorkspaceGuard>} />
+        <Route path="/sc/channel-identity" element={<WorkspaceGuard allow="any" permissions={['sc:config:view', 'sc:config:edit']}><ChannelIdentityPage /></WorkspaceGuard>} />
+        <Route path="/sc/high-risk-approvals" element={<WorkspaceGuard allow="any" permissions={['sc:approval:view', 'sc:approval:handle']}><HighRiskApprovalsPage /></WorkspaceGuard>} />
         <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><ModuleGate module="approvals" titleKey="menu.approvalMgmt" breadcrumbKey="menu.administration"><SCPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/audit" element={<WorkspaceGuard allow="any" permission="sc:audit:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/permissions" element={<WorkspaceGuard allow="group" permission="sc:role:view"><SCPage /></WorkspaceGuard>} />

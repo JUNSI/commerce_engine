@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
-import { customerApi, productApi, campaignApi, storeApi, reservationApi, inventoryApi, reconciliationApi, adapterApi, crmApi } from '@/services/api'
+import { customerApi, productApi, campaignApi, storeApi, reservationApi, inventoryApi, reconciliationApi, adapterApi, crmApi, integrationApi, inventoryReservationAdminApi, customizationApi } from '@/services/api'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import OrderDetail from './OrderDetail'
 import { useTx } from './tradeState'
 import { toast } from '@/utils/toast'
@@ -37,8 +38,13 @@ function ProductTab() {
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<any>(null)
-  const [detailTab, setDetailTab] = useState<'info' | 'inventory' | 'reservations'>('info')
+  const [detailTab, setDetailTab] = useState<'info' | 'inventory' | 'reservations' | 'customization'>('info')
+  const [customValues, setCustomValues] = useState<Record<string, string>>({})
+  const [customResult, setCustomResult] = useState<any>(null)
+  const [customError, setCustomError] = useState<string | null>(null)
   const pageSize = 10
+  const { data: moduleAvailability } = useModuleAvailability()
+  const customizationEnabled = moduleAvailability?.customization === true
 
   const [debouncedSearch, setDebouncedSearch] = useState(search)
   useEffect(() => { const timer = setTimeout(() => setDebouncedSearch(search), 300); return () => clearTimeout(timer) }, [search])
@@ -58,6 +64,33 @@ function ProductTab() {
     queryFn: () => crmApi.listProductSyncRecords(crmVendor, selectedProduct!.sku),
     enabled: !!crmVendor && !!selectedProduct?.sku && canSyncProduct,
     retry: false,
+  })
+  const customOptionsQuery = useQuery({
+    queryKey: ['customization-options', selectedProduct?.sku],
+    queryFn: () => customizationApi.options(selectedProduct!.sku),
+    enabled: modalOpen && detailTab === 'customization' && customizationEnabled && Boolean(selectedProduct?.sku),
+    retry: false,
+  })
+  const customActionMut = useMutation({
+    mutationFn: (action: 'validate' | 'confirm' | 'compensate') => {
+      if (action === 'validate') {
+        return customizationApi.validate({ sku: selectedProduct?.sku, customization: customValues, attachments: [] })
+      }
+      if (action === 'confirm') {
+        return customizationApi.confirm({ requestNo: customResult?.requestNo, contentHash: customResult?.contentHash })
+      }
+      return customizationApi.compensate(customResult?.requestNo, { reason: 'OMS_REJECTED' })
+    },
+    onSuccess: (data) => {
+      setCustomResult(data)
+      setCustomError(null)
+      toast.success(t('oc.customizationActionDone', { defaultValue: 'Customization action completed' }))
+    },
+    onError: (err: any) => {
+      const message = apiErrorMessage(err, t, 'oc.customizationActionFailed')
+      setCustomError(message)
+      toast.error(message)
+    },
   })
   const productSyncRecords = Array.isArray(productSyncData) ? productSyncData : (productSyncData?.data || [])
 
@@ -145,7 +178,7 @@ function ProductTab() {
     }},
   ]
 
-  const openDetail = (p: any) => { setSelectedProduct(p); setDetailTab('info'); setModalOpen(true) }
+  const openDetail = (p: any) => { setSelectedProduct(p); setDetailTab('info'); setModalOpen(true); setCustomValues({}); setCustomResult(null); setCustomError(null) }
 
   const getBrandColor = (brand?: string) => {
     if (!brand) return 'bg-surface-border'
@@ -192,7 +225,7 @@ function ProductTab() {
           <div className="space-y-4">
             {/* Tabs */}
             <div className="flex border-b border-surface-border">
-              {[{k:'info',l:t('oc.tabProductInfo')},{k:'inventory',l:t('oc.tabInventory')},{k:'reservations',l:t('oc.tabReservations')}].map(tab => (
+              {[{k:'info',l:t('oc.tabProductInfo')},{k:'inventory',l:t('oc.tabInventory')},{k:'reservations',l:t('oc.tabReservations')},{k:'customization',l:t('oc.tabCustomization',{defaultValue:'Customization'})}].map(tab => (
                 <button key={tab.k} type="button" aria-pressed={detailTab === tab.k} onClick={() => setDetailTab(tab.k as any)} className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${detailTab===tab.k?'border-primary-600 text-status-info':'border-transparent text-surface-secondary hover:text-surface-ink'}`}>{tab.l}</button>
               ))}
             </div>
@@ -397,6 +430,78 @@ function ProductTab() {
                 )}
               </div>
             )}
+
+            {detailTab === 'customization' && (
+              <div className="space-y-4" data-testid="product-customization">
+                {!customizationEnabled ? (
+                  <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                    {t('oc.customizationDisabled', { defaultValue: 'Customization module is disabled (ce.customization.enabled=false).' })}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-surface-muted">{t('oc.customizationHint', { defaultValue: 'External options from OMS are validated server-side; preview generates a contentHash required for confirmation.' })}</p>
+                    {customOptionsQuery.isLoading ? (
+                      <PageState state="loading" compact />
+                    ) : customOptionsQuery.isError ? (
+                      <EmptyState variant="error" compact description={apiErrorMessage(customOptionsQuery.error, t, 'oc.customizationLoadFailed')} onRetry={() => void customOptionsQuery.refetch()} />
+                    ) : (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {(customOptionsQuery.data?.options || []).map((option: any) => {
+                          const code = String(option.code)
+                          const allowed = Array.isArray(option.allowedValues) ? option.allowedValues : []
+                          const value = customValues[code] ?? ''
+                          const onChange = (v: string) => setCustomValues((prev) => ({ ...prev, [code]: v }))
+                          return allowed.length > 0 ? (
+                            <div key={code}>
+                              <label className="mb-1 block text-xs font-medium text-surface-secondary" htmlFor={`custom-${code}`}>
+                                {option.label || code}{option.required ? ' *' : ''}
+                              </label>
+                              <NativeSelect id={`custom-${code}`} value={value} onChange={(e) => onChange(e.target.value)} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
+                                <option value="">—</option>
+                                {allowed.map((v: any) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
+                              </NativeSelect>
+                            </div>
+                          ) : (
+                            <Input
+                              id={`custom-${code}`}
+                              label={`${option.label || code}${option.required ? ' *' : ''}`}
+                              value={value}
+                              maxLength={option.maxLength || 512}
+                              onChange={(e) => onChange(e.target.value)}
+                              hint={option.price != null ? `+${option.price} ${option.currency || 'CNY'} · ${option.leadTimeDays ?? 0}d` : undefined}
+                            />
+                          )
+                        })}
+                      </div>
+                    )}
+                    {customError && <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{customError}</div>}
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" loading={customActionMut.isPending} onClick={() => customActionMut.mutate('validate')}>
+                        {t('oc.customizationValidate', { defaultValue: 'Validate & preview' })}
+                      </Button>
+                      <Button size="sm" disabled={!customResult?.requestNo || !customResult?.contentHash} loading={customActionMut.isPending} onClick={() => customActionMut.mutate('confirm')}>
+                        {t('oc.customizationConfirm', { defaultValue: 'Confirm selection' })}
+                      </Button>
+                      <Button size="sm" variant="danger" disabled={!customResult?.requestNo} loading={customActionMut.isPending} onClick={() => customActionMut.mutate('compensate')}>
+                        {t('oc.customizationCompensate', { defaultValue: 'Compensate' })}
+                      </Button>
+                    </div>
+                    {customResult && (
+                      <div role="status" className="space-y-1 rounded-md border border-surface-border bg-surface-subtle p-3 text-xs">
+                        <div className="flex flex-wrap gap-2">
+                          <span>{t('oc.customizationRequestNo', { defaultValue: 'Request' })}: <b className="font-mono">{customResult.requestNo || '—'}</b></span>
+                          <span>{t('oc.status')}: <b>{customResult.status || '—'}</b></span>
+                          {customResult.leadTimeDays != null && <span>{t('oc.customizationLeadTime', { defaultValue: 'Lead time' })}: <b>{customResult.leadTimeDays}d</b></span>}
+                          {customResult.optionTotal != null && <span>{t('oc.customizationPrice', { defaultValue: 'Option price' })}: <b>{customResult.optionTotal} {customResult.currency || 'CNY'}</b></span>}
+                        </div>
+                        {customResult.contentHash && <div className="font-mono break-all text-surface-muted">hash={customResult.contentHash}</div>}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
           </div>
         ) : (
           <div className="flex items-center justify-center py-12 text-surface-muted"><Loader2 className="w-5 h-5 animate-spin mr-2" />{t('common.loading')}</div>
@@ -421,12 +526,18 @@ function DetailItem({ icon, label, value, mono }: { icon: React.ReactNode; label
 function CustomerTab() {
   const { t } = useTranslation()
   const txd = useTx()
+  const qc = useQueryClient()
+  const canViewCrm360 = usePermission('ic:adapter:view')
+  const canOperateCrm = usePermission('ic:adapter:operate')
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null)
+  const [crmConsentStatus, setCrmConsentStatus] = useState<'GRANTED' | 'WITHDRAWN'>('GRANTED')
+  const [crmActionResult, setCrmActionResult] = useState<any>(null)
   const pageSize = 10
+  const crmCustomerId = selectedCustomer ? String(selectedCustomer.customerNo ?? selectedCustomer.id ?? '') : ''
 
   const { data: customerData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['customers', page, pageSize, statusFilter, search],
@@ -436,6 +547,35 @@ function CustomerTab() {
 
   const customers = customerData?.data || []
   const total = customerData?.total || 0
+
+  const crm360Query = useQuery({
+    queryKey: ['crm-customer-360', crmCustomerId],
+    queryFn: () => integrationApi.crmCustomer360(crmCustomerId),
+    enabled: drawerOpen && Boolean(crmCustomerId) && canViewCrm360,
+    retry: false,
+  })
+  const crmRefreshMut = useMutation({
+    mutationFn: () => integrationApi.crmCustomer360(crmCustomerId, true),
+    onSuccess: (data) => {
+      setCrmActionResult(data)
+      toast.success(t('oc.crm360Refreshed', { defaultValue: 'CRM customer 360 refreshed' }))
+      void qc.invalidateQueries({ queryKey: ['crm-customer-360', crmCustomerId] })
+    },
+    onError: (err: any) => toast.error(apiErrorMessage(err, t, 'oc.crm360RefreshFailed')),
+  })
+  const crmConsentMut = useMutation({
+    mutationFn: () => integrationApi.crmSyncConsent(crmCustomerId, {
+      status: crmConsentStatus,
+      purpose: 'NOTIFICATION',
+      evidence: 'admin-console',
+    }),
+    onSuccess: (data) => {
+      setCrmActionResult(data)
+      toast.success(t('oc.crmConsentSynced', { defaultValue: 'Consent propagated to CRM' }))
+      void qc.invalidateQueries({ queryKey: ['crm-customer-360', crmCustomerId] })
+    },
+    onError: (err: any) => toast.error(apiErrorMessage(err, t, 'oc.crmConsentSyncFailed')),
+  })
 
   const tierBadge = (tier: string) => {
     const tone = tier === 'VIP' ? 'danger' : tier === 'GOLD' ? 'warning' : 'info'
@@ -531,6 +671,62 @@ function CustomerTab() {
               <DetailItem icon={<ShieldAlert className="w-3.5 h-3.5" />} label={t('oc.status')} value={selectedCustomer.status} />
               <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label="ID" value={selectedCustomer.id} mono />
             </div>
+
+            {canViewCrm360 && crmCustomerId && (
+              <div className="space-y-2 rounded-md border border-surface-border p-3" data-testid="crm-customer-360">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-medium text-surface-ink">{t('oc.crm360Title', { defaultValue: 'CRM Customer 360' })}</h4>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" disabled={!canOperateCrm} loading={crmRefreshMut.isPending} onClick={() => crmRefreshMut.mutate()}>
+                      {t('oc.crm360Refresh', { defaultValue: 'Refresh from CRM' })}
+                    </Button>
+                  </div>
+                </div>
+                {crm360Query.isLoading ? (
+                  <PageState state="loading" compact />
+                ) : crm360Query.isError ? (
+                  <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                    {apiErrorMessage(crm360Query.error, t, 'oc.crm360LoadFailed')}
+                  </div>
+                ) : crm360Query.data ? (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex flex-wrap gap-2">
+                      <Badge tone={crm360Query.data.stale ? 'warning' : 'success'} size="sm">{crm360Query.data.stale ? t('oc.crmStale', { defaultValue: 'STALE' }) : t('oc.crmFresh', { defaultValue: 'FRESH' })}</Badge>
+                      <span>{t('oc.crmSource', { defaultValue: 'Source' })}: <b>{crm360Query.data.sourceSystem || '—'}</b></span>
+                      <span>{t('oc.crmVersion', { defaultValue: 'Version' })}: <b>{crm360Query.data.version || '—'}</b></span>
+                      <span>{t('oc.crmSyncedAt', { defaultValue: 'Synced at' })}: <b>{crm360Query.data.syncedAt ? formatDateTime(crm360Query.data.syncedAt) : '—'}</b></span>
+                    </div>
+                    {crm360Query.data.lastError && <div className="text-status-warning break-words">{crm360Query.data.lastError}</div>}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>{t('oc.crmDisplayName', { defaultValue: 'Display name' })}: {crm360Query.data.displayName || '—'}</div>
+                      <div>{t('oc.tier')}: {crm360Query.data.tier || '—'}</div>
+                      <div>{t('oc.phone')}: {crm360Query.data.phoneMasked || '—'}</div>
+                      <div>{t('oc.email')}: {crm360Query.data.emailMasked || '—'}</div>
+                      <div>{t('oc.crmConsentStatus', { defaultValue: 'Consent status' })}: {crm360Query.data.consentStatus || '—'}</div>
+                      <div>{t('oc.crmIdentity', { defaultValue: 'CRM identity' })}: {crm360Query.data.crmIdentityId || '—'}</div>
+                    </div>
+                  </div>
+                ) : null}
+                <div className="flex flex-wrap items-end gap-2 border-t border-surface-border pt-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-surface-secondary" htmlFor="crm-consent-status">{t('oc.crmConsentStatus', { defaultValue: 'Consent status' })}</label>
+                    <NativeSelect id="crm-consent-status" value={crmConsentStatus} onChange={(e) => setCrmConsentStatus(e.target.value as 'GRANTED' | 'WITHDRAWN')} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
+                      <option value="GRANTED">GRANTED</option>
+                      <option value="WITHDRAWN">WITHDRAWN</option>
+                    </NativeSelect>
+                  </div>
+                  <Button size="sm" variant="secondary" disabled={!canOperateCrm} loading={crmConsentMut.isPending} onClick={() => crmConsentMut.mutate()}>
+                    {t('oc.crmSyncConsent', { defaultValue: 'Sync consent to CRM' })}
+                  </Button>
+                </div>
+                {crmActionResult && (
+                  <div role="status" className="text-xs text-status-success break-words">
+                    {crmActionResult.propagatedTo ? `${t('oc.crmSyncedTo', { defaultValue: 'Propagated to' })} ${crmActionResult.propagatedTo}` : t('oc.crm360Refreshed', { defaultValue: 'CRM customer 360 refreshed' })}
+                  </div>
+                )}
+              </div>
+            )}
+
           </div>
         ) : (
           <div className="flex items-center justify-center py-12 text-surface-muted"><Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden="true" />{t('common.loading')}</div>
@@ -1213,37 +1409,102 @@ function StoreTab() {
 function ReservationTab() {
   const { t } = useTranslation()
   const txd = useTx()
+  const qc = useQueryClient()
+  const canAdjust = usePermission('oc:inventory:adjust')
+  const canOperate = usePermission('oc:order:handle') || canAdjust
   const [page, setPage] = useState(0)
   const [size] = useState(10)
+  const [adjustSku, setAdjustSku] = useState('')
+  const [adjustQty, setAdjustQty] = useState('')
+  const [adjustNode, setAdjustNode] = useState('DEFAULT')
+  const [adjustReason, setAdjustReason] = useState('MANUAL_ADJUSTMENT')
+  const [adjustTarget, setAdjustTarget] = useState('')
+  const [opResult, setOpResult] = useState<any>(null)
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['reservations', page, size],
-    queryFn: () => reservationApi.list({ page, size }),
+    queryFn: () => inventoryReservationAdminApi.list(),
     retry: false,
   })
+  const allRows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []
+  const rows = allRows.slice(page * size, (page + 1) * size)
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
     { title: t('oc.reservationNo'), dataIndex: 'reservationNo', key: 'reservationNo' },
     { title: t('oc.sku'), dataIndex: 'sku', key: 'sku' },
-    { title: t('oc.warehouse'), dataIndex: 'warehouseCode', key: 'warehouseCode' },
-    { title: t('oc.qty'), dataIndex: 'qty', key: 'qty' },
+    { title: t('oc.warehouse'), dataIndex: 'warehouseCode', key: 'warehouseCode', render: (_: any, r: any) => r.storeCode || r.warehouseCode || '—' },
+    { title: t('oc.qty'), dataIndex: 'quantity', key: 'quantity', render: (_: any, r: any) => r.quantity ?? r.qty ?? 0 },
     { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
     { title: t('oc.status'), dataIndex: 'status', key: 'status', render: (s: string) => {
-      const statusMap: Record<string, string> = { RESERVED: t('oc.reserved'), RELEASED: t('oc.released'), CONFIRMED: t('oc.confirmed') }
-      return <Badge tone={s === 'RESERVED' ? 'info' : s === 'RELEASED' ? 'success' : 'warning'} size="sm">{statusMap[s] || s}</Badge>
+      const statusMap: Record<string, string> = { RESERVED: t('oc.reserved'), RELEASED: t('oc.released'), CONVERTED: t('oc.confirmed'), EXPIRED: 'EXPIRED' }
+      return <Badge tone={s === 'RESERVED' ? 'info' : s === 'RELEASED' || s === 'CONVERTED' ? 'success' : s === 'EXPIRED' ? 'warning' : 'default'} size="sm">{statusMap[s] || s}</Badge>
     } },
-    { title: t('oc.expires'), dataIndex: 'expiredAt', key: 'expiredAt', render: (v?: string) => formatDateTime(v) },
+    { title: t('oc.expires'), dataIndex: 'expireAt', key: 'expireAt', render: (_: any, r: any) => r.expiresAt ? formatDateTime(r.expiresAt) : '—' },
   ]
+  const opMut = useMutation({
+    mutationFn: (action: 'expire' | 'reconcile' | 'adjust') => {
+      if (action === 'expire') return inventoryReservationAdminApi.expire()
+      if (action === 'reconcile') return inventoryReservationAdminApi.reconcile({})
+      return inventoryReservationAdminApi.adjust({
+        sku: adjustSku.trim(),
+        quantity: Number(adjustQty),
+        nodeCode: adjustNode.trim() || 'DEFAULT',
+        reason: adjustReason.trim() || 'MANUAL_ADJUSTMENT',
+        targetId: adjustTarget.trim() || undefined,
+      })
+    },
+    onSuccess: (res) => {
+      setOpResult(res)
+      toast.success(t('oc.reservationOpDone', { defaultValue: 'Reservation operation completed' }))
+      void qc.invalidateQueries({ queryKey: ['reservations'] })
+    },
+    onError: (err: any) => toast.error(apiErrorMessage(err, t, 'oc.reservationOpFailed')),
+  })
   return (
     <div className="space-y-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-surface-ink">{t('oc.reservationOpsTitle', { defaultValue: 'Reservation lifecycle operations' })}</h3>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" disabled={!canOperate} loading={opMut.isPending} onClick={() => opMut.mutate('expire')}>
+              {t('oc.expireReservations', { defaultValue: 'Sweep expired reservations' })}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={!canOperate} loading={opMut.isPending} onClick={() => opMut.mutate('reconcile')}>
+              {t('oc.reconcileReservations', { defaultValue: 'Reconcile with OMS' })}
+            </Button>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-5">
+          <Input label={t('oc.sku')} value={adjustSku} onChange={(e) => setAdjustSku(e.target.value)} />
+          <Input label={t('oc.qty')} value={adjustQty} onChange={(e) => setAdjustQty(e.target.value)} />
+          <Input label={t('oc.inventoryNode', { defaultValue: 'Node code' })} value={adjustNode} onChange={(e) => setAdjustNode(e.target.value)} />
+          <Input label={t('oc.adjustReason', { defaultValue: 'Reason' })} value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} />
+          <Input label={t('oc.adjustTargetId', { defaultValue: 'Approval target ID' })} value={adjustTarget} onChange={(e) => setAdjustTarget(e.target.value)} />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!canAdjust || !adjustSku.trim() || !adjustQty.trim()}
+            loading={opMut.isPending}
+            onClick={() => opMut.mutate('adjust')}
+          >
+            {t('oc.adjustInventory', { defaultValue: 'Adjust inventory (approval-gated)' })}
+          </Button>
+          <span className="text-xs text-surface-muted">{t('oc.adjustApprovalHint', { defaultValue: 'Requires an approved INVENTORY_ADJUST high-risk request for the target ID.' })}</span>
+        </div>
+        {opResult && (
+          <pre role="status" className="mt-3 max-h-40 overflow-auto rounded-md border border-surface-border bg-surface-subtle p-2 text-xs whitespace-pre-wrap break-all">{JSON.stringify(opResult, null, 2)}</pre>
+        )}
+      </Card>
       <DataTable
         columns={columns}
-        dataSource={data?.data || []}
+        dataSource={rows}
         rowKey="id"
         loading={isLoading}
         error={isError ? apiErrorMessage(error, t, txd('oc.reservationsLoadFailed')) : null}
         onRetry={() => refetch()}
         empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noReservations')}</div>}
-        pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }}
+        pagination={{ current: page + 1, pageSize: size, total: allRows.length, onChange: (p) => setPage(p - 1) }}
       />
     </div>
   )

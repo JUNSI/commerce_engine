@@ -44,6 +44,7 @@ import Drawer from '@/components/ui/Drawer'
 import Select from '@/components/ui/Select'
 import Input from '@/components/ui/Input'
 import ServiceRegistryTab from './ServiceRegistryTab'
+import RuntimeFeatureFlagsCard from './RuntimeFeatureFlagsCard'
 import { useDebouncedValue } from './service-registry/useDebouncedValue'
 
 function unwrapRows(res: any): any[] {
@@ -365,6 +366,8 @@ function ConfigManagementTab() {
           />
         )}
       </Card>
+
+      <RuntimeFeatureFlagsCard isGroup={isGroup} />
     </div>
   )
 }
@@ -650,6 +653,8 @@ function AuditLogTab() {
   const [size, setSize] = useState(20)
   const [selected, setSelected] = useState<any | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [verifyingIntegrity, setVerifyingIntegrity] = useState(false)
+  const [integrityResult, setIntegrityResult] = useState<any | null>(null)
   const { showToast } = useToast()
 
   const query = useQuery({
@@ -696,6 +701,24 @@ function AuditLogTab() {
       showToast(apiErrorMessage(e, t, 'sc.actionFailed'), 'error')
     } finally {
       setExporting(false)
+    }
+  }
+
+  const verifyIntegrity = async () => {
+    setVerifyingIntegrity(true)
+    try {
+      const res = await auditApi.verifyIntegrity()
+      setIntegrityResult(res)
+      showToast(
+        res?.valid
+          ? t('sc.auditIntegrityOk', { checked: res?.checked ?? 0, defaultValue: 'Audit hash chain valid ({{checked}} rows verified)' })
+          : t('sc.auditIntegrityBroken', { defaultValue: 'Audit hash chain verification failed' }),
+        res?.valid ? 'success' : 'error',
+      )
+    } catch (e: any) {
+      showToast(apiErrorMessage(e, t, 'sc.actionFailed'), 'error')
+    } finally {
+      setVerifyingIntegrity(false)
     }
   }
 
@@ -779,7 +802,19 @@ function AuditLogTab() {
               <Download className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.export')}
             </Button>
           )}
+          <Button variant="secondary" loading={verifyingIntegrity} onClick={() => void verifyIntegrity()}>
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" /> {t('sc.verifyIntegrity', { defaultValue: 'Verify audit integrity' })}
+          </Button>
         </div>
+        {integrityResult && (
+          <div role="status" className={`mt-3 rounded-md border px-3 py-2 text-xs ${integrityResult.valid ? 'border-status-success-border bg-status-success-bg text-status-success' : 'border-status-error-border bg-status-error-bg text-status-error'}`}>
+            {integrityResult.valid
+              ? t('sc.auditIntegrityOk', { checked: integrityResult.checked ?? 0, defaultValue: 'Audit hash chain valid ({{checked}} rows verified)' })
+              : `${t('sc.auditIntegrityBroken', { defaultValue: 'Audit hash chain verification failed' })}: ${integrityResult.reason || ''} (id=${integrityResult.brokenAtId ?? '—'})`}
+            {integrityResult.algorithm ? ` · ${integrityResult.algorithm}` : ''}
+            {integrityResult.tailHash ? ` · tail=${String(integrityResult.tailHash).slice(0, 12)}…` : ''}
+          </div>
+        )}
       </Card>
       <Card title={t('sc.auditLogsTitle')} bodyClassName="p-0">
         {query.isLoading ? (

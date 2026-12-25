@@ -24,3 +24,8 @@
 3. Execute rollback drill: previously validated locally via file-H2 backup/restore (`/tmp/ce-dr-drill-report.json`), policy rollback and mapping rollback checks; attach staging multi-replica/MySQL/RabbitMQ evidence.
 4. Verify SLO/alert routing (`deploy/prometheus/alerts/commerce-engine-slo.rules.yml`), runbooks, on-call contacts, reconciliation/exception workbench and manual takeover paths.
 5. Sign the release checklist with business owner + security + SRE; record remaining risks in `DECISIONS.md`.
+
+
+## Console OIDC browser redirect note
+
+The admin console Login page supports the OIDC authorization-code + PKCE flow by redirecting to the configured IdP authorization endpoint and handling `code`/`state` on `/login` via `POST /admin/api/v1/auth/oidc/callback`. For browser SSO in a real environment set `CE_ADMIN_OIDC_REDIRECT_URI` to the console callback URL (for example `https://<console-host>/login`); the local API verification script may keep the admin-bff callback URL because it exercises the callback endpoint directly.

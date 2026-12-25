@@ -10,7 +10,7 @@ import Tag from '@/components/ui/Tag'
 import StatusBadge from '@/components/ui/StatusBadge'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Input from '@/components/ui/Input'
-import { exceptionApi, notificationOpsApi, reconciliationCenterApi } from '@/services/api'
+import { exceptionApi, notificationGovernanceApi, notificationOpsApi, reconciliationCenterApi } from '@/services/api'
 import { useToast } from '@/contexts/ToastContext'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
@@ -51,6 +51,12 @@ export default function ExceptionCenterPage() {
   const [reconStatus, setReconStatus] = useState('')
   const [reconDomain, setReconDomain] = useState('')
   const [reason, setReason] = useState('')
+  const [templateCode, setTemplateCode] = useState('ORDER_SHIPPED')
+  const [templateChannel, setTemplateChannel] = useState('EMAIL')
+  const [templateLocale, setTemplateLocale] = useState('zh-CN')
+  const [templateSubject, setTemplateSubject] = useState('Order {{orderNo}} shipped')
+  const [templateContent, setTemplateContent] = useState('Your order {{orderNo}} has been shipped.')
+  const [templateResult, setTemplateResult] = useState<any>(null)
 
   const exceptionsQuery = useQuery({
     queryKey: ['exception-center', exceptionType, exceptionStatus],
@@ -79,6 +85,11 @@ export default function ExceptionCenterPage() {
     enabled: tab === 'notifications',
     refetchInterval: 30000,
   })
+  const templatesQuery = useQuery({
+    queryKey: ['notification-templates-governance'],
+    queryFn: () => notificationGovernanceApi.list(),
+    enabled: tab === 'notifications',
+  })
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ['exception-center'] })
@@ -86,6 +97,7 @@ export default function ExceptionCenterPage() {
     void queryClient.invalidateQueries({ queryKey: ['reconciliation-center'] })
     void queryClient.invalidateQueries({ queryKey: ['reconciliation-center-summary'] })
     void queryClient.invalidateQueries({ queryKey: ['notification-ops-summary'] })
+    void queryClient.invalidateQueries({ queryKey: ['notification-templates-governance'] })
   }
 
   const exceptionAction = useMutation({
@@ -129,6 +141,33 @@ export default function ExceptionCenterPage() {
     onError: (error) => showToast(apiErrorMessage(error, t, 'exceptions.actionFailed'), 'error'),
   })
 
+  const templateDraft = useMutation({
+    mutationFn: () => notificationGovernanceApi.createDraft({
+      templateCode: templateCode.trim(),
+      channel: templateChannel.trim(),
+      locale: templateLocale.trim(),
+      subjectTemplate: templateSubject.trim() || undefined,
+      contentTemplate: templateContent.trim(),
+    }),
+    onSuccess: (data) => {
+      setTemplateResult(data)
+      showToast(t('exceptions.actionSuccess'), 'success')
+      invalidateAll()
+    },
+    onError: (error) => showToast(apiErrorMessage(error, t, 'exceptions.actionFailed'), 'error'),
+  })
+
+  const templateAction = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: 'approve' | 'activate' }) =>
+      action === 'approve' ? notificationGovernanceApi.approve(id) : notificationGovernanceApi.activate(id),
+    onSuccess: (data) => {
+      setTemplateResult(data)
+      showToast(t('exceptions.actionSuccess'), 'success')
+      invalidateAll()
+    },
+    onError: (error) => showToast(apiErrorMessage(error, t, 'exceptions.actionFailed'), 'error'),
+  })
+
   const exceptionRows = useMemo(() => exceptionsQuery.data?.data || [], [exceptionsQuery.data])
   const sources = exceptionsQuery.data?.sources || {}
   const exceptionColumns = [
@@ -143,6 +182,7 @@ export default function ExceptionCenterPage() {
   ]
   const workItems = reconciliationQuery.data?.data || []
   const failedNotifications = notificationSummaryQuery.data?.failed || []
+  const templates = Array.isArray(templatesQuery.data) ? templatesQuery.data : []
 
   const header = (
     <PageHeader
@@ -407,6 +447,66 @@ export default function ExceptionCenterPage() {
           {notificationSummaryQuery.data?.generatedAt && (
             <div className="text-xs text-surface-muted">{formatDateTime(notificationSummaryQuery.data.generatedAt)}</div>
           )}
+
+          <div className="rounded-md border border-surface-border bg-surface-card p-4">
+            <h3 className="text-sm font-semibold text-surface-ink">{t('exceptions.templatesTitle', { defaultValue: 'Notification templates (maker-checker)' })}</h3>
+            <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-3">
+              <Input label={t('exceptions.templateCode', { defaultValue: 'Template code' })} value={templateCode} onChange={(e) => setTemplateCode(e.target.value)} />
+              <Input label={t('exceptions.templateChannel', { defaultValue: 'Channel' })} value={templateChannel} onChange={(e) => setTemplateChannel(e.target.value)} />
+              <Input label={t('exceptions.templateLocale', { defaultValue: 'Locale' })} value={templateLocale} onChange={(e) => setTemplateLocale(e.target.value)} />
+              <Input label={t('exceptions.templateSubject', { defaultValue: 'Subject template' })} value={templateSubject} onChange={(e) => setTemplateSubject(e.target.value)} />
+              <div className="md:col-span-2"><Input label={t('exceptions.templateContent', { defaultValue: 'Content template' })} value={templateContent} onChange={(e) => setTemplateContent(e.target.value)} /></div>
+            </div>
+            <div className="mt-2">
+              <Button size="sm" loading={templateDraft.isPending} onClick={() => templateDraft.mutate()}>{t('exceptions.templateCreate', { defaultValue: 'Create draft' })}</Button>
+            </div>
+            {templatesQuery.isLoading ? (
+              <div className="mt-3"><PageState state="loading" compact /></div>
+            ) : templatesQuery.isError ? (
+              <div className="mt-3"><EmptyState variant="error" compact description={apiErrorMessage(templatesQuery.error, t, 'exceptions.loadFailed')} onRetry={() => void templatesQuery.refetch()} /></div>
+            ) : templates.length > 0 ? (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="bg-surface-subtle text-surface-muted">
+                    <tr>
+                      {[t('exceptions.templateCode', { defaultValue: 'Template code' }), t('exceptions.templateChannel', { defaultValue: 'Channel' }), t('exceptions.templateLocale', { defaultValue: 'Locale' }), t('exceptions.colStatus'), t('exceptions.colActions')].map((c) => (
+                        <th key={c} scope="col" className="px-3 py-2 font-semibold">{c}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {templates.map((tpl: any) => (
+                      <tr key={tpl.id} className="border-t border-surface-border align-top">
+                        <td className="px-3 py-2 font-mono">{tpl.templateCode} v{tpl.versionNo}</td>
+                        <td className="px-3 py-2"><Tag>{tpl.channel}</Tag></td>
+                        <td className="px-3 py-2">{tpl.locale}</td>
+                        <td className="px-3 py-2"><StatusBadge tone={badgeTone(tpl.status)} label={tpl.status} size="sm" /></td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            {tpl.status === 'DRAFT' && (
+                              <Button size="sm" variant="secondary" loading={templateAction.isPending} onClick={() => templateAction.mutate({ id: tpl.id, action: 'approve' })}>
+                                {t('exceptions.templateApprove', { defaultValue: 'Approve' })}
+                              </Button>
+                            )}
+                            {['APPROVED', 'RETIRED'].includes(tpl.status) && (
+                              <Button size="sm" variant="secondary" loading={templateAction.isPending} onClick={() => templateAction.mutate({ id: tpl.id, action: 'activate' })}>
+                                {t('exceptions.templateActivate', { defaultValue: 'Activate' })}
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {templateResult && (
+              <div role="status" className="mt-2 text-xs text-status-success">
+                {templateResult.templateCode} v{templateResult.versionNo} · {templateResult.status}
+              </div>
+            )}
+          </div>
         </section>
       )}
     </div>

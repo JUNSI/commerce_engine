@@ -1,4 +1,5 @@
 import NativeSelect from '@/components/ui/NativeSelect'
+import Input from '@/components/ui/Input'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -308,6 +309,8 @@ export default function PolicySimulatorPage() {
   const [draftContent, setDraftContent] = useState(() => formToJson(DEFAULT_FORM))
   const [editorBaselineContent, setEditorBaselineContent] = useState('')
   const [editorSourceReleaseNo, setEditorSourceReleaseNo] = useState('')
+  const [releaseChannel, setReleaseChannel] = useState('')
+  const [releaseStoreCode, setReleaseStoreCode] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [jsonError, setJsonError] = useState<string | null>(null)
@@ -549,6 +552,7 @@ export default function PolicySimulatorPage() {
         price: input.price,
         quantity: input.quantity,
         currency: form.currency || 'CNY',
+        ...(releaseStoreCode.trim() ? { storeCode: releaseStoreCode.trim() } : {}),
       }
       const previewPayload: Record<string, any> = inlineEditor
         ? { previewContentJson: draftContent }
@@ -935,6 +939,8 @@ export default function PolicySimulatorPage() {
                 {t('policy.scope')}: {activeRelease.tenantId || '—'} / {activeRelease.maisonId || '—'}
                 {activeRelease.marketId ? ` · ${activeRelease.marketId}` : ''}
                 {activeRelease.sellingEntityId ? ` · ${activeRelease.sellingEntityId}` : ''}
+                {activeRelease.channel ? ` · ${activeRelease.channel}` : ''}
+                {activeRelease.storeCode ? ` · ${activeRelease.storeCode}` : ''}
               </div>
             </div>
             <div>
@@ -1334,6 +1340,24 @@ export default function PolicySimulatorPage() {
               {Object.keys(formErrors).length > 0 && <span className="text-status-error"> · {t('policy.fixValidationErrors', { defaultValue: 'Fix validation errors before creating a draft' })}</span>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="w-32">
+                <Input
+                  id="policy-release-channel"
+                  label={t('policy.releaseChannel', { defaultValue: 'Channel scope' })}
+                  value={releaseChannel}
+                  onChange={(e) => setReleaseChannel(e.target.value)}
+                  placeholder="web"
+                />
+              </div>
+              <div className="w-36">
+                <Input
+                  id="policy-release-store-code"
+                  label={t('policy.releaseStoreCode', { defaultValue: 'Store scope' })}
+                  value={releaseStoreCode}
+                  onChange={(e) => setReleaseStoreCode(e.target.value)}
+                  placeholder="SH001"
+                />
+              </div>
               <Button
                 disabled={!canSimulate}
                 variant="secondary"
@@ -1352,7 +1376,13 @@ export default function PolicySimulatorPage() {
                     return
                   }
                   void runReleaseAction('create', 'new', () =>
-                    policyReleaseApi.createDraft({ tenantId, maisonId, contentJson: draftContent }),
+                    policyReleaseApi.createDraft({
+                      tenantId,
+                      maisonId,
+                      contentJson: draftContent,
+                      channel: releaseChannel.trim() || undefined,
+                      storeCode: releaseStoreCode.trim() || undefined,
+                    }),
                     'policy.createdDraft')
                     .then((created) => {
                       if (created?.releaseNo) {
@@ -1479,8 +1509,8 @@ export default function PolicySimulatorPage() {
                           </td>
                           <td className="px-4 py-3 text-xs text-surface-secondary">
                             <div>{release.tenantId || '—'} / {release.maisonId || '—'}</div>
-                            {(release.marketId || release.sellingEntityId) && (
-                              <div className="text-surface-muted mt-0.5">{[release.marketId, release.sellingEntityId].filter(Boolean).join(' · ')}</div>
+                            {(release.marketId || release.sellingEntityId || release.channel || release.storeCode) && (
+                              <div className="text-surface-muted mt-0.5">{[release.marketId, release.sellingEntityId, release.channel, release.storeCode].filter(Boolean).join(' · ')}</div>
                             )}
                             <div className="text-surface-muted mt-0.5">
                               {release.expiresAt
@@ -1837,7 +1867,7 @@ export default function PolicySimulatorPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {[
                 [t('policy.status'), t(`policy.statuses.${detailRelease.status}`, { defaultValue: detailRelease.status })],
-                [t('policy.scope'), `${detailRelease.tenantId || '—'} / ${detailRelease.maisonId || '—'}${detailRelease.marketId ? ` · ${detailRelease.marketId}` : ''}${detailRelease.sellingEntityId ? ` · ${detailRelease.sellingEntityId}` : ''}`],
+                [t('policy.scope'), `${detailRelease.tenantId || '—'} / ${detailRelease.maisonId || '—'}${detailRelease.marketId ? ` · ${detailRelease.marketId}` : ''}${detailRelease.sellingEntityId ? ` · ${detailRelease.sellingEntityId}` : ''}${detailRelease.channel ? ` · ${detailRelease.channel}` : ''}${detailRelease.storeCode ? ` · ${detailRelease.storeCode}` : ''}`],
                 [t('policy.contentHash'), detailRelease.contentHash || '—'],
                 [t('policy.baselineRelease', { defaultValue: 'Baseline' }), detailRelease.baselineReleaseNo || '—'],
                 [t('policy.createdBy'), detailRelease.createdBy || '—'],

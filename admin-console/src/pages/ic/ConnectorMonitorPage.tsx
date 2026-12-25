@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
@@ -12,6 +12,8 @@ import StatusBadge from '@/components/ui/StatusBadge'
 import { RuntimeMetricsSections } from '@/components/business/monitoring/RuntimeMetricsSections'
 import { useRuntimeMetrics } from '@/components/business/monitoring/useMonitoringQueries'
 import { integrationApi } from '@/services/api'
+import { usePermission } from '@/hooks/usePermission'
+import { toast } from '@/utils/toast'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import { deriveHealth, operationActionLabel } from '@/components/business/integration/integrationUtils'
@@ -79,6 +81,61 @@ export default function ConnectorMonitorPage() {
 
   const connectors = Array.isArray(landscapeQuery.data) ? landscapeQuery.data : []
   const connector = connectors.find((item: any) => item.id === id || item.connectorId === id)
+  const connectorType = String(connector?.type || '').toLowerCase()
+  const isCarrierConnector = connectorType === 'logistics' || connectorType === 'carrier'
+  const isMarketplaceConnector = connectorType === 'channel' || connectorType === 'marketplace'
+  const qc = useQueryClient()
+  const canSyncMirror = usePermission('ic:adapter:config')
+
+  const carrierEventsQuery = useQuery({
+    queryKey: ['ic-carrier-tracking-events', id],
+    queryFn: () => integrationApi.carrierTrackingEvents(),
+    enabled: Boolean(id) && isCarrierConnector,
+    retry: false,
+  })
+  const carrierAnomaliesQuery = useQuery({
+    queryKey: ['ic-carrier-anomalies', id],
+    queryFn: () => integrationApi.carrierAnomalies(),
+    enabled: Boolean(id) && isCarrierConnector,
+    retry: false,
+  })
+  const marketplaceMirrorQuery = useQuery({
+    queryKey: ['ic-marketplace-mirror', id],
+    queryFn: () => integrationApi.marketplaceMirror(),
+    enabled: Boolean(id) && isMarketplaceConnector,
+    retry: false,
+  })
+  const marketplaceDiscrepanciesQuery = useQuery({
+    queryKey: ['ic-marketplace-discrepancies', id],
+    queryFn: () => integrationApi.marketplaceDiscrepancies(),
+    enabled: Boolean(id) && isMarketplaceConnector,
+    retry: false,
+  })
+  const syncMirrorMut = useMutation({
+    mutationFn: () => integrationApi.syncMarketplaceMirror(),
+    onSuccess: (data) => {
+      toast.success(t('monitoring.mirror.syncDone', { defaultValue: 'Marketplace mirror synced', count: data?.total ?? 0 }))
+      void qc.invalidateQueries({ queryKey: ['ic-marketplace-mirror'] })
+      void qc.invalidateQueries({ queryKey: ['ic-marketplace-discrepancies'] })
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, t, 'monitoring.mirror.syncFailed')),
+  })
+  const asRows = (value: any): any[] => Array.isArray(value) ? value : Array.isArray(value?.data) ? value.data : []
+  const carrierEvents = asRows(carrierEventsQuery.data)
+  const carrierAnomalies = asRows(carrierAnomaliesQuery.data)
+  const carrierDisplayRows = (() => {
+    const seen = new Set<string>()
+    const merged: any[] = []
+    for (const row of [...carrierAnomalies, ...carrierEvents]) {
+      const key = String(row.id ?? row.eventId ?? `${row.trackingNo}:${row.status}`)
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(row)
+    }
+    return merged
+  })()
+  const mirrorRows = asRows(marketplaceMirrorQuery.data)
+  const mirrorDiscrepancies = asRows(marketplaceDiscrepanciesQuery.data)
   const checks = Array.isArray(checksQuery.data) ? checksQuery.data : []
   const operations = Array.isArray(operationsQuery.data) ? operationsQuery.data : []
   const lifecycleHistory = Array.isArray(lifecycleHistoryQuery.data) ? lifecycleHistoryQuery.data : []
@@ -452,6 +509,105 @@ export default function ConnectorMonitorPage() {
           </ul>
         )}
       </section>
+
+      {isCarrierConnector && (
+        <section aria-labelledby="connector-carrier-tracking" className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5">
+          <h2 id="connector-carrier-tracking" className="text-base font-semibold text-surface-ink">
+            {t('monitoring.carrier.title', { defaultValue: 'Carrier tracking callbacks & anomalies' })}
+          </h2>
+          {carrierAnomaliesQuery.isError && carrierEventsQuery.isError ? (
+            <EmptyState variant="error" compact description={apiErrorMessage(carrierEventsQuery.error, t, 'integration.loadFailed')} onRetry={() => { void carrierEventsQuery.refetch(); void carrierAnomaliesQuery.refetch() }} />
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <Badge tone={carrierAnomalies.length > 0 ? 'danger' : 'success'} size="sm">
+                  {t('monitoring.carrier.anomalies', { count: carrierAnomalies.length, defaultValue: 'Anomalies: {{count}}' })}
+                </Badge>
+                <Badge tone="info" size="sm">{t('monitoring.carrier.events', { count: carrierDisplayRows.length, defaultValue: 'Tracking events: {{count}}' })}</Badge>
+              </div>
+              {carrierDisplayRows.length === 0 ? (
+                <p className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-2 text-xs text-surface-muted">
+                  {t('monitoring.carrier.empty', { defaultValue: 'No carrier tracking events recorded yet.' })}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-sm">
+                    <thead className="bg-surface-subtle/60 text-xs text-surface-muted">
+                      <tr>
+                        {[t('monitoring.carrier.trackingNo', { defaultValue: 'Tracking no.' }), t('monitoring.carrier.provider', { defaultValue: 'Provider' }), t('monitoring.carrier.status', { defaultValue: 'Status' }), t('oc.orderNo'), t('monitoring.carrier.anomaly', { defaultValue: 'Anomaly' }), t('monitoring.carrier.receivedAt', { defaultValue: 'Received at' })].map((c) => (
+                          <th key={c} scope="col" className="px-3 py-2 text-left font-medium">{c}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {carrierDisplayRows.slice(0, 30).map((ev: any) => (
+                        <tr key={ev.id ?? `${ev.eventId}-${ev.trackingNo}`} className="border-t border-surface-border/60">
+                          <td className="px-3 py-2 font-mono text-xs">{ev.trackingNo}</td>
+                          <td className="px-3 py-2 text-xs">{ev.provider}</td>
+                          <td className="px-3 py-2 text-xs">{ev.status}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{ev.orderNo || ev.returnNo || '—'}</td>
+                          <td className="px-3 py-2 text-xs">{ev.anomaly ? <Badge tone="danger" size="sm">{ev.anomalyReason || 'ANOMALY'}</Badge> : '—'}</td>
+                          <td className="px-3 py-2 text-xs text-surface-muted">{ev.receivedAt ? formatDateTime(ev.receivedAt) : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {isMarketplaceConnector && (
+        <section aria-labelledby="connector-marketplace-mirror" className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="connector-marketplace-mirror" className="text-base font-semibold text-surface-ink">
+              {t('monitoring.mirror.title', { defaultValue: 'Marketplace read-only mirror' })}
+            </h2>
+            <Button size="sm" variant="secondary" disabled={!canSyncMirror} loading={syncMirrorMut.isPending} onClick={() => syncMirrorMut.mutate()}>
+              {t('monitoring.mirror.sync', { defaultValue: 'Sync mirror' })}
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Badge tone="info" size="sm">{t('monitoring.mirror.records', { count: mirrorRows.length, defaultValue: 'Mirrored records: {{count}}' })}</Badge>
+            <Badge tone={mirrorDiscrepancies.length > 0 ? 'danger' : 'success'} size="sm">
+              {t('monitoring.mirror.discrepancies', { count: mirrorDiscrepancies.length, defaultValue: 'Settlement discrepancies: {{count}}' })}
+            </Badge>
+          </div>
+          {marketplaceMirrorQuery.isLoading ? <PageState state="loading" compact /> : marketplaceMirrorQuery.isError ? (
+            <EmptyState variant="error" compact description={apiErrorMessage(marketplaceMirrorQuery.error, t, 'integration.loadFailed')} onRetry={() => void marketplaceMirrorQuery.refetch()} />
+          ) : mirrorRows.length === 0 ? (
+            <p className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-2 text-xs text-surface-muted">
+              {t('monitoring.mirror.empty', { defaultValue: 'No mirrored marketplace records yet.' })}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-sm">
+                <thead className="bg-surface-subtle/60 text-xs text-surface-muted">
+                  <tr>
+                    {[t('monitoring.mirror.recordType', { defaultValue: 'Type' }), t('monitoring.mirror.externalId', { defaultValue: 'External ID' }), t('oc.orderNo'), t('monitoring.carrier.status', { defaultValue: 'Status' }), t('monitoring.mirror.stale', { defaultValue: 'Stale' }), t('monitoring.mirror.syncedAt', { defaultValue: 'Synced at' })].map((c) => (
+                      <th key={c} scope="col" className="px-3 py-2 text-left font-medium">{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {mirrorRows.slice(0, 30).map((row: any) => (
+                    <tr key={`${row.recordType}-${row.externalId}`} className="border-t border-surface-border/60">
+                      <td className="px-3 py-2 text-xs">{row.recordType}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.externalId}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.orderNo || '—'}</td>
+                      <td className="px-3 py-2 text-xs">{row.status}</td>
+                      <td className="px-3 py-2 text-xs">{row.stale ? <Badge tone="warning" size="sm">{row.lastError || 'STALE'}</Badge> : <Badge tone="success" size="sm">FRESH</Badge>}</td>
+                      <td className="px-3 py-2 text-xs text-surface-muted">{row.syncedAt ? formatDateTime(row.syncedAt) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="connector-monitor-host" className="space-y-3">
         <div>

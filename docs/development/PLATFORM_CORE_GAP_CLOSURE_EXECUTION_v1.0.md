@@ -79,7 +79,7 @@
 
 | ID | 优先级 | 工作项 | 状态 | 主责 Runtime | 验收/证据 |
 |---|---|---|---|---|---|
-| E-01 | P0 | 全链路故障注入与验证矩阵 | **DONE** | 测试基础设施 + 全部改造项 | `bash scripts/run-transformation-verify.sh` 扩展至 **37/37 真栈+Mock 验收 PASS**（`/tmp/gap-final-verify-final.log`）：权限/step-up、Adapter 生命周期、审批中心、OMS/CRM/Carrier、OCP 冲突/backfill、Marketplace 订单/镜像、DTC/PSP/退款/对账、履约/回调/预订单/ATP/过期清扫、RMA/EXCHANGE、通知模板/回执/投诉/运维、consent、session/logout、5 Runtime 吊销、Social 自动绑定、Feature Flag、OIDC 刷新复用/负例、PDP/委派/访问复核、Fapiao 全生命周期、Carrier 回调异常、CRM 360/SLA、Customization、CIAM OTP、Channel/Device/Partner、SCIM 对账、隐私生命周期、Policy scope、统一对账、DLQ/高风险执行门禁/审计链、异常工作台、业务指标、Readiness；另有全量 Playwright 286 passed、UI smoke 13 steps、monitor 56 checks。 |
+| E-01 | P0 | 全链路故障注入与验证矩阵 | **DONE** | 测试基础设施 + 全部改造项 | `bash scripts/run-transformation-verify.sh` 扩展至 **37/37 真栈+Mock 验收 PASS**（`/tmp/gap-final-verify-final.log`）：权限/step-up、Adapter 生命周期、审批中心、OMS/CRM/Carrier、OCP 冲突/backfill、Marketplace 订单/镜像、DTC/PSP/退款/对账、履约/回调/预订单/ATP/过期清扫、RMA/EXCHANGE、通知模板/回执/投诉/运维、consent、session/logout、5 Runtime 吊销、Social 自动绑定、Feature Flag、OIDC 刷新复用/负例、PDP/委派/访问复核、Fapiao 全生命周期、Carrier 回调异常、CRM 360/SLA、Customization、CIAM OTP、Channel/Device/Partner、SCIM 对账、隐私生命周期、Policy scope、统一对账、DLQ/高风险执行门禁/审计链、异常工作台、业务指标、Readiness；另有全量 Playwright **314 passed**（含新增 14 个后台功能前端组件用例 × 2 project）、UI smoke 13 steps、monitor 56 checks。 |
 | E-02 | P0 | 真实 Sandbox/Staging 认证与上线 Gate | **BLOCKED** | 平台交付 + 安全 + 业务 Owner | 新增自动化 release gate `scripts/release-gate.mjs` 与检查表 `docs/development/E02_RELEASE_GATE.md`，真实报告 `/tmp/e02-release-gate.json` 明确 status=BLOCKED、8 类真实凭证/staging 缺口；本机无真实 OMS/PSP/CRM/发票/物流/OIDC/MyAccess 凭证与 staging 集群，不伪造 PASS。解除条件：提供非秘密凭证引用与 staging 窗口后执行认证与签字 Gate。 |
 
 ## 3. 最终全量复验结果（2026-12-25）
@@ -88,10 +88,10 @@
 |---|---|---|
 | `./mvnw clean compile -Dmaven.test.skip=true` | **PASS** | 全模块编译通过 |
 | `make harness-check` | **PASS** | 权限目录 66/20 step-up；governance；OpenAPI 8 active；OpenAPI/事件兼容基线；SDK compile+smoke 232 ops；ownership 边界；SLO/治理资产；迁移；平台 schema；secrets OK |
-| `cd admin-console && npm run verify` | **PASS** | i18n 4662 keys、hygiene、contracts、tsc、vitest 33 passed、生产构建 PASS（`/tmp/npm-verify-final.log`） |
+| `cd admin-console && npm run verify` | **PASS** | i18n 4973 keys、hygiene、contracts、tsc、vitest 33 passed、生产构建 PASS（`/tmp/npm-verify-uicov-final.log`） |
 | 单元测试（排除无 Docker Testcontainers 用例） | **PASS** | common-security 16、common-web 36（含 WorkloadIdentityTest）、common-event 24、admin-bff 119、configuration-service 29、payment-service 69（排除 PaymentIntegrationTest）、payment-runtime 13、management-runtime 23、commerce-runtime 72、integration-runtime 111；合计 512 tests，0 failures/errors |
 | `bash scripts/run-transformation-verify.sh` | **PASS 37/37** | `/tmp/gap-final-verify-final.log` |
-| 全量 Playwright | **PASS 286 passed** | `/tmp/playwright-final2.log`（含新增 exception-center 2 用例；dev server 4173，因 approval-chain 测试路由仅 dev 启用） |
+| 全量 Playwright | **PASS 314 passed** | `/tmp/playwright-uicov2.log`（含新增 `transformation-console.component.spec.ts` 14 用例覆盖访问治理/隐私/渠道身份/高风险审批/运行时开关/审计完整性/发票生命周期/SLA/CRM 360/策略作用域/通知模板/承运商与 Marketplace 镜像/预留与定制化/OIDC 登录；dev server 4173） |
 | 默认关闭开关真栈 UI smoke | **PASS 13 steps** | `/tmp/ui-smoke-final.log`（仅预期 403 控制台日志） |
 | UI 可用性监测 `npm run monitor:ui` | **PASS 56 checks** | 50 OK / 6 GATED（模块默认关闭显式不可用）/ 0 FAIL，`/tmp/ui-monitor-final.log` |
 | 本地 DR 备份恢复/密钥轮换演练 | **PASS** | `bash scripts/dr-drill-local.sh`，`/tmp/ce-dr-drill-report.json`（4 runtime UP、数据恢复、RTO 45s、双密钥轮换测试 PASS） |
@@ -103,6 +103,7 @@
 - **外部与客户能力**：B-04 Fapiao 全生命周期+签名回调；B-05 Carrier 轨迹回调/异常队列；B-06 CRM 360/同意同步/风险复核 SLA；B-10 模板+回执+投诉退订+运营 API/UI；B-11/C-07 CIAM OTP/会话/注销+Social 自动绑定。
 - **安全与合规**：C-01 Admin OIDC/PKCE/refresh 轮换复用检测/session；C-02 PDP/委派/访问复核；C-03 WorkloadIdentity 短时 JWT/异步签名；C-04 五 Runtime 吊销传播+SCIM 周期对账；C-05 退款/政策/库存/发票/DLQ/导出高风险审批强制门禁+过期/异常扫描+审计哈希链；C-06 隐私生命周期/PII 扩展加密/导出水印；C-08 渠道/设备/合作伙伴身份。
 - **治理与体验**：D-01 ownership 清单与架构检测；D-03 业务 SLO 指标/告警/runbook；D-04 动态租户/Maison/渠道灰度与 kill switch；D-05 统一异常/对账/通知运营工作台（API+Console+Playwright）；D-06 Policy channel/store 作用域；D-07 本地 DR 演练脚本；D-08 契约兼容基线/SDK/弃用策略；E-02 自动 Release Gate 检查表。
+- **前端配套补齐（2026-12-25 第二轮）**：新增 `/sc/access`（PDP/委派/访问复核/OIDC 会话/MyAccess SCIM）、`/sc/privacy`（隐私生命周期/同意账本/客户 CIAM 会话）、`/sc/channel-identity`（渠道客户端/设备绑定/合作伙伴）、`/sc/high-risk-approvals`（高风险审批/异常扫描/过期清扫）；既有页面接入运行时 Feature Flags/漂移/回滚（System Config）、审计哈希链校验（Audit Logs）、Fapiao 生命周期（Invoice Query）、风险复核 SLA（Risk Review）、CRM 360 与同意同步（Customer drawer）、策略 channel/store 作用域（Policy Simulator）、通知模板治理（Exception Center）、承运商轨迹/异常与 Marketplace 只读镜像（Connector Monitor）、预留过期清扫/对账/库存调整（Reservation）、定制化预览/确认/补偿（Product detail）、OIDC SSO 登录与回调；补充 Vite proxy 与 Kong 路由；新增 `transformation-console.component.spec.ts` 14 用例；全量 Playwright 314 passed、`npm run verify` PASS（i18n 4973）。
 - **阻塞说明**：D-02（MySQL/Testcontainers）与 E-02（真实厂商 sandbox/staging 凭证与集群）因本机环境不可用保持 BLOCKED；所有 Mock/H2 验证证据已归档，绝不将 Mock 结果冒充真实环境 PASS。
 
 ## 5. 后续真实环境解除条件

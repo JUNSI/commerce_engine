@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FileText, RotateCcw, Search } from 'lucide-react'
 import { fapiaoApi } from '@/services/api'
+import { usePermission } from '@/hooks/usePermission'
+import { useToast } from '@/contexts/ToastContext'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
@@ -11,6 +13,7 @@ import Button from '@/components/ui/Button'
 import DataTable from '@/components/ui/DataTable'
 import Input from '@/components/ui/Input'
 import EmptyState from '@/components/EmptyState'
+import PageState from '@/components/PageState'
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   PENDING: 'warning',
@@ -31,6 +34,63 @@ export default function FapiaoTab() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
+  const { showToast } = useToast()
+  const qc = useQueryClient()
+  const canViewFapiaoLifecycle = usePermission('ic:adapter:view')
+  const canOperateFapiao = usePermission('ic:adapter:operate')
+  const [applyOrderNo, setApplyOrderNo] = useState('')
+  const [applyTitle, setApplyTitle] = useState('')
+  const [applyAmount, setApplyAmount] = useState('')
+  const [applyCurrency, setApplyCurrency] = useState('CNY')
+  const [applyTaxNo, setApplyTaxNo] = useState('')
+  const [applyEmail, setApplyEmail] = useState('')
+  const [redFlushReason, setRedFlushReason] = useState('CUSTOMER_REQUEST')
+  const [lifecycleResult, setLifecycleResult] = useState<any>(null)
+
+  const lifecycleQuery = useQuery({
+    queryKey: ['fapiao-requests'],
+    queryFn: () => fapiaoApi.requests(),
+    enabled: canViewFapiaoLifecycle,
+    retry: false,
+  })
+  const lifecycleRows = Array.isArray(lifecycleQuery.data) ? lifecycleQuery.data : []
+  const refreshLifecycle = () => {
+    void qc.invalidateQueries({ queryKey: ['fapiao-requests'] })
+    void qc.invalidateQueries({ queryKey: ['fapiao-query'] })
+  }
+  const applyMut = useMutation({
+    mutationFn: () => fapiaoApi.apply({
+      orderNo: applyOrderNo.trim(),
+      title: applyTitle.trim(),
+      amount: Number(applyAmount),
+      currency: applyCurrency.trim() || 'CNY',
+      taxNo: applyTaxNo.trim() || undefined,
+      email: applyEmail.trim() || undefined,
+    }, `fapiao-ui-${applyOrderNo.trim()}-${Date.now()}`),
+    onSuccess: (data) => {
+      setLifecycleResult(data)
+      setApplyOrderNo('')
+      setApplyTitle('')
+      setApplyAmount('')
+      showToast(t('oc.fapiaoApplied', { defaultValue: 'Fapiao request submitted' }), 'success')
+      refreshLifecycle()
+    },
+    onError: (e: any) => showToast(apiErrorMessage(e, t, 'oc.fapiaoActionFailed'), 'error'),
+  })
+  const actionMut = useMutation({
+    mutationFn: ({ requestNo, action }: { requestNo: string; action: 'retry' | 'redFlush' | 'reissue' | 'download' }) => {
+      if (action === 'retry') return fapiaoApi.retry(requestNo)
+      if (action === 'redFlush') return fapiaoApi.redFlush(requestNo, { reason: redFlushReason.trim() || undefined })
+      if (action === 'reissue') return fapiaoApi.reissue(requestNo)
+      return fapiaoApi.download(requestNo)
+    },
+    onSuccess: (data) => {
+      setLifecycleResult(data)
+      showToast(t('oc.fapiaoActionDone', { defaultValue: 'Fapiao action completed' }), 'success')
+      refreshLifecycle()
+    },
+    onError: (e: any) => showToast(apiErrorMessage(e, t, 'oc.fapiaoActionFailed'), 'error'),
+  })
   const [orderNo, setOrderNo] = useState('')
   const [fapiaoNo, setFapiaoNo] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -286,6 +346,93 @@ export default function FapiaoTab() {
           </div>
         )}
       </div>
+
+      {canViewFapiaoLifecycle && (
+        <div className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4" data-testid="fapiao-lifecycle">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-surface-ink">{t('oc.fapiaoLifecycleTitle', { defaultValue: 'Fapiao request lifecycle' })}</h3>
+              <p className="text-xs text-surface-muted">{t('oc.fapiaoLifecycleHint', { defaultValue: 'Apply, retry failed issuance, red-flush with high-risk approval, reissue and audited download.' })}</p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => void lifecycleQuery.refetch()}>{t('common.refresh', { defaultValue: 'Refresh' })}</Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <Input id="fapiao-apply-order-no" label={t('oc.fapiaoApplyOrderNo', { defaultValue: 'Invoice order reference' })} value={applyOrderNo} onChange={(e) => setApplyOrderNo(e.target.value)} />
+            <Input id="fapiao-apply-title" label={t('oc.fapiaoTitle', { defaultValue: 'Title' })} value={applyTitle} onChange={(e) => setApplyTitle(e.target.value)} />
+            <Input id="fapiao-apply-amount" label={t('oc.amount')} value={applyAmount} onChange={(e) => setApplyAmount(e.target.value)} />
+            <Input id="fapiao-apply-currency" label={t('oc.currency', { defaultValue: 'Currency' })} value={applyCurrency} onChange={(e) => setApplyCurrency(e.target.value)} />
+            <Input id="fapiao-apply-tax-no" label={t('oc.fapiaoTaxNo', { defaultValue: 'Tax number (optional)' })} value={applyTaxNo} onChange={(e) => setApplyTaxNo(e.target.value)} />
+            <Input id="fapiao-apply-email" label={t('oc.fapiaoEmail', { defaultValue: 'Email (optional)' })} value={applyEmail} onChange={(e) => setApplyEmail(e.target.value)} />
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[220px] flex-1"><Input id="fapiao-red-flush-reason" label={t('oc.fapiaoRedFlushReason', { defaultValue: 'Red-flush reason' })} value={redFlushReason} onChange={(e) => setRedFlushReason(e.target.value)} /></div>
+            <Button size="sm" disabled={!canOperateFapiao || !applyOrderNo.trim() || !applyTitle.trim() || !Number.isFinite(Number(applyAmount))} loading={applyMut.isPending} onClick={() => applyMut.mutate()}>
+              {t('oc.fapiaoApplyAction', { defaultValue: 'Apply fapiao' })}
+            </Button>
+          </div>
+          {!canOperateFapiao && <p className="text-xs text-surface-muted">{t('oc.fapiaoReadOnlyPermission', { defaultValue: 'Requires ic:adapter:operate to apply, retry, red-flush, reissue or download.' })}</p>}
+          {lifecycleQuery.isLoading ? (
+            <PageState state="loading" compact />
+          ) : lifecycleQuery.isError ? (
+            <EmptyState variant="error" compact description={apiErrorMessage(lifecycleQuery.error, t, 'oc.fapiaoLoadFailed')} onRetry={() => void lifecycleQuery.refetch()} />
+          ) : lifecycleRows.length === 0 ? (
+            <EmptyState variant="empty" compact description={t('oc.fapiaoLifecycleEmpty', { defaultValue: 'No fapiao lifecycle requests yet.' })} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left text-xs">
+                <thead className="bg-surface-subtle text-surface-muted">
+                  <tr>
+                    {[t('oc.fapiaoRequestNo', { defaultValue: 'Request' }), t('oc.orderNo'), t('oc.fapiaoTitle', { defaultValue: 'Title' }), t('oc.amount'), t('oc.status'), t('oc.fapiaoProviderNo', { defaultValue: 'Provider invoice no.' }), t('oc.actions')].map((c) => (
+                      <th key={c} scope="col" className="px-3 py-2 font-semibold">{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lifecycleRows.map((row: any) => (
+                    <tr key={row.requestNo} className="border-t border-surface-border align-top">
+                      <td className="px-3 py-2 font-mono text-surface-ink">{row.requestNo}</td>
+                      <td className="px-3 py-2 font-mono">{row.orderNo}</td>
+                      <td className="px-3 py-2">{row.title}</td>
+                      <td className="px-3 py-2">{row.amount} {row.currency}</td>
+                      <td className="px-3 py-2"><Badge tone={row.status === 'ISSUED' || row.status === 'REISSUED' ? 'success' : row.status === 'ISSUE_FAILED' ? 'danger' : row.status === 'RED_FLUSHED' ? 'info' : 'warning'} size="sm">{row.status}</Badge>{row.lastError && <div className="mt-1 max-w-[220px] text-status-error break-words">{row.lastError}</div>}</td>
+                      <td className="px-3 py-2 font-mono">{row.providerFapiaoNo || '—'}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap gap-1">
+                          {['APPLIED', 'ISSUE_FAILED'].includes(row.status) && (
+                            <Button size="sm" variant="secondary" disabled={!canOperateFapiao} loading={actionMut.isPending} onClick={() => actionMut.mutate({ requestNo: row.requestNo, action: 'retry' })}>
+                              {t('oc.fapiaoRetry', { defaultValue: 'Retry' })}
+                            </Button>
+                          )}
+                          {['ISSUED', 'REISSUED'].includes(row.status) && (
+                            <Button size="sm" variant="secondary" disabled={!canOperateFapiao} loading={actionMut.isPending} onClick={() => actionMut.mutate({ requestNo: row.requestNo, action: 'redFlush' })}>
+                              {t('oc.fapiaoRedFlush', { defaultValue: 'Red-flush' })}
+                            </Button>
+                          )}
+                          {row.status === 'RED_FLUSHED' && (
+                            <Button size="sm" variant="secondary" disabled={!canOperateFapiao} loading={actionMut.isPending} onClick={() => actionMut.mutate({ requestNo: row.requestNo, action: 'reissue' })}>
+                              {t('oc.fapiaoReissue', { defaultValue: 'Reissue' })}
+                            </Button>
+                          )}
+                          {['ISSUED', 'REISSUED', 'RED_FLUSHED'].includes(row.status) && (
+                            <Button size="sm" variant="secondary" disabled={!canOperateFapiao} loading={actionMut.isPending} onClick={() => actionMut.mutate({ requestNo: row.requestNo, action: 'download' })}>
+                              {t('oc.fapiaoDownload', { defaultValue: 'Download' })}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {lifecycleResult && (
+            <div role="status" className="rounded-md border border-surface-border bg-surface-subtle p-3 text-xs">
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(lifecycleResult, null, 2)}</pre>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -18,7 +18,13 @@ const proxy = {
   '/api/v1/continuity': 'http://localhost:8110',
   '/api/v1/traces': 'http://localhost:8110',
   '/api/v1/integrations': 'http://localhost:8112',
+  '/api/v1/inventory/reservations': 'http://localhost:8110',
   '/api/v1/inventory': 'http://localhost:8112',
+  '/api/v1/feature-flags': 'http://localhost:8113',
+  '/api/v1/identity': 'http://localhost:8113',
+  '/api/v1/consent': 'http://localhost:8113',
+  '/api/v1/notifications': 'http://localhost:8113',
+  '/api/v1/customization': 'http://localhost:8110',
   '/api/v1/payment-intents': 'http://localhost:8111',
   '/api/v1/payments': 'http://localhost:8111',
 }

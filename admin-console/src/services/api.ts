@@ -271,6 +271,20 @@ export const fapiaoApi = {
   /** Read-only platform invoice query over local fapiao records (no OMS call). */
   query: (params: { orderNo?: string; fapiaoNo?: string }): Promise<any[]> =>
     api.get('/admin/api/v1/fapiao', { params: cleanParams(params) }),
+  requests: (params?: { orderNo?: string }): Promise<any[]> =>
+    api.get('/api/v1/integrations/fapiao/requests', { params: cleanParams(params) }),
+  request: (requestNo: string): Promise<any> =>
+    api.get(`/api/v1/integrations/fapiao/requests/${encodeURIComponent(requestNo)}`),
+  apply: (body: { orderNo: string; title: string; amount: number; currency?: string; taxNo?: string; email?: string }, idempotencyKey?: string): Promise<any> =>
+    api.post('/api/v1/integrations/fapiao/requests', body, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
+  retry: (requestNo: string): Promise<any> =>
+    api.post(`/api/v1/integrations/fapiao/requests/${encodeURIComponent(requestNo)}/retry`, {}),
+  redFlush: (requestNo: string, body?: { reason?: string }): Promise<any> =>
+    api.post(`/api/v1/integrations/fapiao/requests/${encodeURIComponent(requestNo)}/red-flush`, body || {}),
+  reissue: (requestNo: string): Promise<any> =>
+    api.post(`/api/v1/integrations/fapiao/requests/${encodeURIComponent(requestNo)}/reissue`, {}),
+  download: (requestNo: string): Promise<any> =>
+    api.get(`/api/v1/integrations/fapiao/requests/${encodeURIComponent(requestNo)}/download`),
 }
 
 export const inventoryApi = {
@@ -618,6 +632,7 @@ export const sagaApi = {
 export const riskReviewApi = {
   list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/orders/risk-review', { params: cleanParams(params) }),
+  sla: (): Promise<any> => api.get('/admin/api/v1/orders/risk-review/sla'),
   decision: (id: number, decision: 'PASS' | 'REVIEW' | 'REJECT' | 'MANUALACCEPT' | 'MANUALREJECT', reason?: string): Promise<any> =>
     api.post(`/admin/api/v1/orders/${id}/risk-decision`, { decision, reason }),
 }
@@ -627,6 +642,7 @@ export const auditApi = {
     api.get('/admin/api/v1/audit-logs', { params: cleanParams(params) }),
   export: (params?: { entityType?: string; entityId?: string; operator?: string; action?: string; result?: string; startDate?: string; endDate?: string }): Promise<{ filename: string; csv: string; total: number }> =>
     api.get('/admin/api/v1/audit-logs/export', { params: cleanParams(params) }),
+  verifyIntegrity: (): Promise<any> => api.get('/admin/api/v1/audit-logs/integrity/verify'),
 }
 
 export const dcApi = {
@@ -904,7 +920,7 @@ export const policyReleaseApi = {
     api.get('/api/v1/policy-releases/active', { params: cleanParams({ tenantId, maisonId, ...params }) }),
   get: (releaseNo: string, params?: { tenantId?: string; maisonId?: string }): Promise<any> =>
     api.get(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}`, { params: cleanParams(params) }),
-  createDraft: (body: { tenantId: string; maisonId: string; contentJson: string; marketId?: string; sellingEntityId?: string }): Promise<any> =>
+  createDraft: (body: { tenantId: string; maisonId: string; contentJson: string; marketId?: string; sellingEntityId?: string; channel?: string; storeCode?: string }): Promise<any> =>
     api.post('/api/v1/policy-releases', body),
   validate: (releaseNo: string): Promise<any> =>
     api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/validate`, {}),
@@ -1103,6 +1119,20 @@ export const integrationApi = {
     api.post('/api/v1/inventory/availability', body, withWorkspaceScope(scope)),
   cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }, scope?: ApiWorkspaceScope): Promise<any> =>
     api.get('/api/v1/inventory/sellable', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
+  crmCustomer360: (customerId: string, refresh = false): Promise<any> =>
+    api.get(`/api/v1/integrations/crm/customers/${encodeURIComponent(customerId)}/360`, { params: cleanParams({ refresh }) }),
+  crmSyncConsent: (customerId: string, body: { status: 'GRANTED' | 'WITHDRAWN'; purpose?: string; channel?: string; evidence?: string }): Promise<any> =>
+    api.post(`/api/v1/integrations/crm/customers/${encodeURIComponent(customerId)}/consent`, body),
+  carrierTrackingEvents: (params?: { trackingNo?: string; anomalyOnly?: boolean }): Promise<any> =>
+    api.get('/api/v1/integrations/carrier/tracking-events', { params: cleanParams(params) }),
+  carrierAnomalies: (): Promise<any> =>
+    api.get('/api/v1/integrations/carrier/anomalies'),
+  marketplaceMirror: (params?: { recordType?: string; staleOnly?: boolean }): Promise<any> =>
+    api.get('/api/v1/integrations/marketplace2/mirror', { params: cleanParams(params) }),
+  marketplaceDiscrepancies: (): Promise<any> =>
+    api.get('/api/v1/integrations/marketplace2/mirror/discrepancies'),
+  syncMarketplaceMirror: (): Promise<any> =>
+    api.post('/api/v1/integrations/marketplace2/mirror/sync', {}),
 }
 
 export const paymentIntentApi = {
@@ -1133,6 +1163,136 @@ export const paymentLegacyApi = {
 export const authApi = {
   login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
     api.post('/admin/api/v1/auth/login', { username, password }),
+  oidcStatus: (): Promise<{ enabled: boolean; ready: boolean; missing?: string[]; clientId?: string; pkce?: string; refreshRotation?: boolean }> =>
+    api.get('/admin/api/v1/auth/oidc/status'),
+  oidcAuthorize: (): Promise<{ authorizationUrl: string; state: string; pkce?: string; expiresAt?: string }> =>
+    api.post('/admin/api/v1/auth/oidc/authorize', {}),
+  oidcCallback: (body: { code: string; state: string }): Promise<{ token: string; refreshToken?: string; userId: string; username?: string; roles: string[]; expiresIn?: number; jti?: string }> =>
+    api.post('/admin/api/v1/auth/oidc/callback', body),
+  oidcRefresh: (refreshToken: string): Promise<any> =>
+    api.post('/admin/api/v1/auth/oidc/refresh', { refreshToken }),
+}
+
+export const highRiskApprovalApi = {
+  list: (params?: { page?: number; size?: number; status?: string }): Promise<any> =>
+    api.get('/admin/api/v1/high-risk-approvals', { params: cleanParams(params) }),
+  request: (body: any): Promise<any> => api.post('/admin/api/v1/high-risk-approvals', body),
+  approve: (id: number, comment?: string): Promise<any> => api.post(`/admin/api/v1/high-risk-approvals/${id}/approve`, { comment }),
+  reject: (id: number, comment?: string): Promise<any> => api.post(`/admin/api/v1/high-risk-approvals/${id}/reject`, { comment }),
+  breakGlass: (body: any): Promise<any> => api.post('/admin/api/v1/high-risk-approvals/break-glass', body),
+  anomalies: (): Promise<any> => api.get('/admin/api/v1/high-risk-approvals/anomalies'),
+  expire: (): Promise<any> => api.post('/admin/api/v1/high-risk-approvals/expire', {}),
+}
+
+export const accessGovernanceApi = {
+  evaluatePdp: (body: any): Promise<any> => api.post('/admin/api/v1/pdp/evaluate', body),
+  listDelegations: (): Promise<any[]> => api.get('/admin/api/v1/pdp/delegations'),
+  createDelegation: (body: any): Promise<any> => api.post('/admin/api/v1/pdp/delegations', body),
+  revokeDelegation: (delegationNo: string): Promise<any> =>
+    api.post(`/admin/api/v1/pdp/delegations/${encodeURIComponent(delegationNo)}/revoke`, {}),
+  listAccessReviews: (): Promise<any[]> => api.get('/admin/api/v1/access-reviews'),
+  getAccessReview: (campaignNo: string): Promise<any> => api.get(`/admin/api/v1/access-reviews/${encodeURIComponent(campaignNo)}`),
+  createAccessReview: (body: any): Promise<any> => api.post('/admin/api/v1/access-reviews', body),
+  certifyAccessReviewItem: (itemId: number, note?: string): Promise<any> =>
+    api.post(`/admin/api/v1/access-reviews/items/${itemId}/certify`, { note }),
+  revokeAccessReviewItem: (itemId: number, note?: string): Promise<any> =>
+    api.post(`/admin/api/v1/access-reviews/items/${itemId}/revoke`, { note }),
+  listSessions: (): Promise<any> => api.get('/admin/api/v1/auth/sessions'),
+  revokeSession: (jti: string, reason?: string): Promise<any> =>
+    api.post(`/admin/api/v1/auth/sessions/${encodeURIComponent(jti)}/revoke`, { reason }),
+}
+
+export const runtimeFeatureFlagApi = {
+  list: (): Promise<any[]> => api.get('/api/v1/feature-flags'),
+  upsert: (body: any): Promise<any> => api.post('/api/v1/feature-flags', body),
+  evaluate: (params: { flagKey: string; channel?: string; userId?: string }): Promise<any> =>
+    api.get('/api/v1/feature-flags/evaluate', { params: cleanParams(params) }),
+  history: (flagKey?: string): Promise<any[]> => api.get('/api/v1/feature-flags/history', { params: cleanParams({ flagKey }) }),
+  rollback: (body: { flagKey: string; channel?: string; versionNo: number; maisonId?: string }): Promise<any> =>
+    api.post('/api/v1/feature-flags/rollback', body),
+  drift: (): Promise<any> => api.get('/api/v1/feature-flags/drift'),
+}
+
+export const privacyApi = {
+  registerSubject: (body: any): Promise<any> => api.post('/admin/api/v1/privacy/subjects', body),
+  status: (customerId?: string): Promise<any> => api.get('/admin/api/v1/privacy/status', { params: cleanParams({ customerId }) }),
+  setLegalHold: (customerId: string, reason: string): Promise<any> =>
+    api.post(`/admin/api/v1/privacy/subjects/${encodeURIComponent(customerId)}/legal-hold`, { reason }),
+  releaseLegalHold: (id: number, note?: string): Promise<any> =>
+    api.post(`/admin/api/v1/privacy/legal-holds/${id}/release`, { note }),
+  erase: (customerId: string, reason?: string): Promise<any> =>
+    api.post(`/admin/api/v1/privacy/subjects/${encodeURIComponent(customerId)}/erase`, { reason }),
+}
+
+export const consentApi = {
+  list: (params?: { subject?: string; channel?: string; recipient?: string; purpose?: string }): Promise<any[]> =>
+    api.get('/api/v1/consent/records', { params: cleanParams(params) }),
+  upsert: (body: any): Promise<any> => api.post('/api/v1/consent/records', body),
+  withdraw: (body: any): Promise<any> => api.post('/api/v1/consent/withdraw', body),
+  propagation: (subject?: string): Promise<any[]> =>
+    api.get('/api/v1/consent/propagation', { params: cleanParams({ subject }) }),
+  check: (params: { channel: string; recipient: string; purpose?: string }): Promise<any> =>
+    api.get('/api/v1/consent/check', { params: cleanParams(params) }),
+}
+
+export const ciamApi = {
+  requestOtp: (body: any): Promise<any> => api.post('/api/v1/identity/ciam/otp/request', body),
+  verifyOtp: (body: any): Promise<any> => api.post('/api/v1/identity/ciam/otp/verify', body),
+  sessions: (customerId: string): Promise<any[]> => api.get('/api/v1/identity/ciam/sessions', { params: { customerId } }),
+  checkSession: (sessionId: string): Promise<any> => api.get(`/api/v1/identity/ciam/sessions/${encodeURIComponent(sessionId)}/check`),
+  revokeSession: (sessionId: string, reason?: string): Promise<any> =>
+    api.post(`/api/v1/identity/ciam/sessions/${encodeURIComponent(sessionId)}/revoke`, { reason }),
+  deleteCustomer: (customerId: string): Promise<any> =>
+    api.post(`/api/v1/identity/ciam/customers/${encodeURIComponent(customerId)}/delete`, {}),
+}
+
+export const channelIdentityApi = {
+  listClients: (): Promise<any[]> => api.get('/api/v1/identity/access/clients'),
+  createClient: (body: any): Promise<any> => api.post('/api/v1/identity/access/clients', body),
+  revokeClient: (clientId: string): Promise<any> => api.post(`/api/v1/identity/access/clients/${encodeURIComponent(clientId)}/revoke`, {}),
+  validateClient: (body: any): Promise<any> => api.post('/api/v1/identity/access/validate', body),
+  listDevices: (): Promise<any[]> => api.get('/api/v1/identity/access/devices'),
+  bindDevice: (body: any): Promise<any> => api.post('/api/v1/identity/access/devices', body),
+  revokeDevice: (deviceId: string): Promise<any> => api.post(`/api/v1/identity/access/devices/${encodeURIComponent(deviceId)}/revoke`, {}),
+  validateDevice: (body: any): Promise<any> => api.post('/api/v1/identity/access/devices/validate', body),
+  listPartners: (): Promise<any[]> => api.get('/api/v1/identity/access/partners'),
+  registerPartner: (body: any): Promise<any> => api.post('/api/v1/identity/access/partners', body),
+  approvePartner: (partnerId: string): Promise<any> => api.post(`/api/v1/identity/access/partners/${encodeURIComponent(partnerId)}/approve`, {}),
+  suspendPartner: (partnerId: string): Promise<any> => api.post(`/api/v1/identity/access/partners/${encodeURIComponent(partnerId)}/suspend`, {}),
+  offboardPartner: (partnerId: string): Promise<any> => api.post(`/api/v1/identity/access/partners/${encodeURIComponent(partnerId)}/offboard`, {}),
+}
+
+export const myAccessApi = {
+  status: (): Promise<any> => api.get('/api/v1/identity/myaccess/status'),
+  reconcile: (body?: any): Promise<any> => api.post('/api/v1/identity/myaccess/reconcile', body || {}),
+}
+
+export const notificationGovernanceApi = {
+  list: (templateCode?: string): Promise<any[]> =>
+    api.get('/api/v1/notifications/templates', { params: cleanParams({ templateCode }) }),
+  createDraft: (body: any): Promise<any> => api.post('/api/v1/notifications/templates', body),
+  approve: (id: number): Promise<any> => api.post(`/api/v1/notifications/templates/${id}/approve`, {}),
+  activate: (id: number): Promise<any> => api.post(`/api/v1/notifications/templates/${id}/activate`, {}),
+}
+
+export const customizationApi = {
+  options: (sku: string): Promise<any> => api.get('/api/v1/customization/options', { params: { sku } }),
+  validate: (body: any): Promise<any> => api.post('/api/v1/customization/validate', body),
+  confirm: (body: any): Promise<any> => api.post('/api/v1/customization/confirm', body),
+  get: (requestNo: string): Promise<any> => api.get(`/api/v1/customization/requests/${encodeURIComponent(requestNo)}`),
+  compensate: (requestNo: string, body?: { reason?: string }): Promise<any> =>
+    api.post(`/api/v1/customization/requests/${encodeURIComponent(requestNo)}/compensate`, body || {}),
+}
+
+export const inventoryReservationAdminApi = {
+  list: (params?: { orderNo?: string }): Promise<any> =>
+    api.get('/api/v1/inventory/reservations', { params: cleanParams(params) }),
+  reserve: (body: any): Promise<any> => api.post('/api/v1/inventory/reservations/reserve', body),
+  release: (body: any): Promise<any> => api.post('/api/v1/inventory/reservations/release', body),
+  convert: (body: any): Promise<any> => api.post('/api/v1/inventory/reservations/convert', body),
+  adjust: (body: any): Promise<any> => api.post('/api/v1/inventory/reservations/adjust', body),
+  expire: (): Promise<any> => api.post('/api/v1/inventory/reservations/expire', {}),
+  reconcile: (body?: any): Promise<any> => api.post('/api/v1/inventory/reservations/reconcile', body || {}),
 }
 
 export default api
