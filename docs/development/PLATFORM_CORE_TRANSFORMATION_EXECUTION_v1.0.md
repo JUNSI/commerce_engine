@@ -104,3 +104,8 @@
 ## 5. 环境/外部依赖说明（诚实声明）
 - 本仓库不包含真实外部供应商凭证/sandbox 网络；因此本轮“真实 transport”验收使用本地 mock 外部 API 服务模拟 sandbox 协议（HTTP 路径、超时、5xx、401/403、未知结果、幂等与回调），代码路径与真实 HTTP 调用一致。
 - staging 集群 DR/混沌/密钥轮换等演练仍按既有 runbook 在具备集群窗口时执行；本轮完成本地静态资产校验与故障注入验证，未伪造集群演练结果。
+
+### 3.4 Web E2E 功能可用性监测（2026-12-25）
+- 新增 `admin-console/scripts/monitor-ui-availability.mjs`（`npm run monitor:ui`），支持单次或周期巡检（`--iterations 0 --interval 60`）。
+- 巡检结果：**56 项 = 50 OK + 6 GATED + 0 FAIL**（6 项 GATED 均为默认模块开关关闭的治理模块，页面明确展示未启用状态，非失败）。
+- 覆盖：真实 UI 登录/会话、Maison 与 Group 工作空间切换、25+ 页面路由内容与关键 API 2xx、控制台/页面异常、零意外 4xx/5xx、策略模拟/版本页签、销售客户/门店选择、订单搜索、发票校验、OMS 接口清单、服务目录搜索；报告输出 `/tmp/ce-ui-availability-report.json`。

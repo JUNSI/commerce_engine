@@ -15,7 +15,8 @@
     "smoke:ui": "node scripts/run-ui-smoke.mjs",
     "check:hygiene": "node scripts/check-frontend-hygiene.mjs",
     "verify": "npm run check:i18n && npm run check:hygiene && npm run check:contracts && npx tsc --noEmit && npm test -- --run && npm run build:prod",
-    "check:contracts": "node scripts/generate-api-client.js --check"
+    "check:contracts": "node scripts/generate-api-client.js --check",
+    "monitor:ui": "node scripts/monitor-ui-availability.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",
