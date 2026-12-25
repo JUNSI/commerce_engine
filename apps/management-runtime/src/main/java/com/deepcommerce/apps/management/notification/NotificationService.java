@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.management.notification;
 
+import com.deepcommerce.apps.management.consent.ConsentLedgerService;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -12,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
@@ -76,6 +78,9 @@ public class NotificationService {
     private final NotificationPreferenceRepository preferenceRepository;
     private final ObjectMapper objectMapper;
     private final Environment environment;
+
+    @Autowired(required = false)
+    private ConsentLedgerService consentLedgerService;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(2))
@@ -294,6 +299,11 @@ public class NotificationService {
         if (pref != null && Boolean.FALSE.equals(pref.getOptedIn())) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Recipient opted out of " + channel + " notifications");
+        }
+        if (consentLedgerService != null && tenantId != null
+            && consentLedgerService.isWithdrawn(tenantId, channel, recipient, "NOTIFICATION")) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Recipient consent withdrawn for " + channel + " notifications");
         }
     }
 

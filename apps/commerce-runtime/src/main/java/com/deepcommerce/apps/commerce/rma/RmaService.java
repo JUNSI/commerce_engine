@@ -1,5 +1,8 @@
 package com.deepcommerce.apps.commerce.rma;
 
+import com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient;
+import com.deepcommerce.apps.commerce.fulfillment.ExternalActionLedgerService;
+import com.deepcommerce.apps.commerce.fulfillment.InventoryReservationService;
 import com.deepcommerce.apps.commerce.trace.TraceService;
 import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.order.domain.entity.Order;
@@ -17,6 +20,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -65,8 +69,20 @@ public class RmaService {
     private final ObjectMapper objectMapper;
     private final TraceService traceService;
 
+    @Autowired(required = false)
+    private CommerceIntegrationClient integrationClient;
+
+    @Autowired(required = false)
+    private ExternalActionLedgerService ledgerService;
+
+    @Autowired(required = false)
+    private InventoryReservationService inventoryReservationService;
+
     @Value("${ce.rma.enabled:false}")
     private boolean rmaEnabled;
+
+    @Value("${ce.rma.external-closure-enabled:false}")
+    private boolean externalClosureEnabled;
 
     @Value("${ce.payment.url:http://payment-runtime:8080}")
     private String paymentUrl;
@@ -181,12 +197,19 @@ public class RmaService {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                 "Only PENDING RMA can be approved; current status " + rma.getStatus());
         }
+        if (externalClosureEnabled) {
+            closeOmsReturn(externalClosureEnabled && integrationClient != null && ledgerService != null,
+                scope, rma, rma.getReturnType(), "APPROVE");
+        }
         rma.setStatus("APPROVED");
         ReturnCase saved = repository.save(rma);
         enqueue(saved, "order.return.approved.v1", Map.of(
             "orderNo", saved.getOrderNo(), "returnNo", saved.getReturnNo(),
             "status", saved.getStatus(), "tenantId", saved.getTenantId()));
-        recordTrace(scope, saved, "rma-approved", "success", "RMA " + saved.getReturnNo() + " approved");
+        recordTrace(scope, saved, "rma-approved", "success",
+            "RMA " + saved.getReturnNo() + " approved"
+                + (saved.getOmsReturnNo() != null ? " / OMS " + saved.getOmsReturnNo()
+                : saved.getOmsExchangeNo() != null ? " / OMS exchange " + saved.getOmsExchangeNo() : ""));
         return toView(saved);
     }
 
@@ -221,11 +244,38 @@ public class RmaService {
                 "Only APPROVED RMA can schedule pickup; current status " + rma.getStatus());
         }
         String tracking = trimToNull(trackingNo);
-        if (tracking == null) {
+        if (tracking == null && !externalClosureEnabled) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "trackingNo is required");
         }
+        if (tracking == null) tracking = "PICKUP-" + rma.getReturnNo();
+        if (externalClosureEnabled && integrationClient != null && ledgerService != null) {
+            String key = "rma-pickup:" + rma.getReturnNo();
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("orderNo", rma.getOrderNo());
+            payload.put("returnNo", rma.getReturnNo());
+            payload.put("trackingNo", tracking);
+            payload.put("returnType", rma.getReturnType());
+            try {
+                Map<String, Object> response = ledgerService.execute(scope, null, rma.getOrderNo(),
+                    "CARRIER_RMA_PICKUP", key, null,
+                    () -> integrationClient.carrierPickup(scope, payload, key));
+                rma.setCarrierBookingNo(firstNonBlank(text(response.get("bookingNo")),
+                    text(response.get("pickupNo")), rma.getCarrierBookingNo()));
+                String confirmedTracking = firstNonBlank(text(response.get("trackingNo")), tracking);
+                rma.setPickupTrackingNo(confirmedTracking);
+                rma.setExternalFailureReason(null);
+            } catch (RuntimeException e) {
+                rma.setExternalFailureReason(truncate(e.getMessage(), 500));
+                repository.save(rma);
+                recordTrace(scope, rma, "rma-pickup", "failure",
+                    "Carrier pickup booking failed: " + e.getMessage());
+                if (e instanceof DcException dc) throw dc;
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "Carrier pickup booking failed");
+            }
+        } else {
+            rma.setPickupTrackingNo(tracking);
+        }
         rma.setStatus("PICKUP_SCHEDULED");
-        rma.setPickupTrackingNo(tracking);
         ReturnCase saved = repository.save(rma);
         enqueue(saved, "order.return.pickup-scheduled.v1", Map.of(
             "orderNo", saved.getOrderNo(), "returnNo", saved.getReturnNo(),
@@ -346,6 +396,12 @@ public class RmaService {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                 "RMA cannot be closed from status " + rma.getStatus());
         }
+        if (externalClosureEnabled && "REFUNDED".equals(rma.getStatus())
+            && "RETURN".equalsIgnoreCase(rma.getReturnType())
+            && "FAILED".equalsIgnoreCase(rma.getRestockStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Return restock failed; retry external closure before closing RMA");
+        }
         rma.setStatus("CLOSED");
         ReturnCase saved = repository.save(rma);
         enqueue(saved, "order.return.closed.v1", Map.of(
@@ -437,6 +493,98 @@ public class RmaService {
         return summary;
     }
 
+    @Transactional
+    public Map<String, Object> retryExternal(Long id) {
+        requireEnabled();
+        TransactionScope scope = requireScope();
+        ReturnCase rma = requireCase(scope, id);
+        if (externalClosureEnabled && integrationClient != null && ledgerService != null) {
+            if (rma.getOmsReturnNo() == null && rma.getOmsExchangeNo() == null
+                && List.of("PENDING", "APPROVED").contains(rma.getStatus())) {
+                closeOmsReturn(true, scope, rma, rma.getReturnType(), "RETRY");
+                rma = repository.save(rma);
+            }
+            if ("APPROVED".equals(rma.getStatus()) && rma.getCarrierBookingNo() == null && rma.getPickupTrackingNo() != null) {
+                return schedulePickup(id, rma.getPickupTrackingNo());
+            }
+            if ("REFUNDED".equals(rma.getStatus()) && "RETURN".equalsIgnoreCase(rma.getReturnType())
+                && ("FAILED".equalsIgnoreCase(rma.getRestockStatus()) || rma.getRestockStatus() == null)) {
+                restockReturn(scope, rma);
+                rma = repository.save(rma);
+            }
+        }
+        return toView(rma);
+    }
+
+    private void closeOmsReturn(boolean enabled, TransactionScope scope, ReturnCase rma,
+                               String returnType, String phase) {
+        if (!enabled || integrationClient == null || ledgerService == null) return;
+        String key = "rma-oms-" + ("EXCHANGE".equalsIgnoreCase(returnType) ? "exchange:" : "return:")
+            + rma.getReturnNo();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("returnNo", rma.getReturnNo());
+        payload.put("orderNo", rma.getOrderNo());
+        payload.put("returnType", returnType);
+        payload.put("reason", rma.getReason());
+        payload.put("refundAmount", rma.getRefundAmount());
+        payload.put("currency", rma.getCurrency());
+        try {
+            Map<String, Object> response = ledgerService.execute(scope, null, rma.getOrderNo(),
+                "EXCHANGE".equalsIgnoreCase(returnType) ? "OMS_EXCHANGE" : "OMS_RETURN", key, null,
+                () -> "EXCHANGE".equalsIgnoreCase(returnType)
+                    ? integrationClient.omsExchange(scope, rma.getOrderNo(), payload, key)
+                    : integrationClient.omsReturn(scope, rma.getOrderNo(), payload, key));
+            String status = upper(text(response.get("status")));
+            rma.setOmsStatus(status == null ? "ACCEPTED" : status);
+            if ("EXCHANGE".equalsIgnoreCase(returnType)) {
+                rma.setOmsExchangeNo(firstNonBlank(text(response.get("omsExchangeNo")),
+                    text(response.get("externalReference")), rma.getOmsExchangeNo()));
+                rma.setReplacementOrderNo(firstNonBlank(text(response.get("replacementOrderNo")),
+                    rma.getReplacementOrderNo()));
+            } else {
+                rma.setOmsReturnNo(firstNonBlank(text(response.get("omsReturnNo")),
+                    text(response.get("externalReference")), rma.getOmsReturnNo()));
+            }
+            rma.setExternalFailureReason(null);
+            recordTrace(scope, rma, "rma-oms-" + ("EXCHANGE".equalsIgnoreCase(returnType) ? "exchange" : "return"),
+                "success", "OMS " + returnType + " accepted for RMA " + rma.getReturnNo()
+                    + (rma.getOmsReturnNo() != null ? " returnNo=" + rma.getOmsReturnNo()
+                    : rma.getOmsExchangeNo() != null ? " exchangeNo=" + rma.getOmsExchangeNo() : ""));
+        } catch (RuntimeException e) {
+            rma.setExternalFailureReason(truncate(e.getMessage(), 500));
+            repository.save(rma);
+            recordTrace(scope, rma, "rma-oms-" + ("EXCHANGE".equalsIgnoreCase(returnType) ? "exchange" : "return"),
+                "failure", "OMS " + returnType + " failed: " + e.getMessage());
+            if (e instanceof DcException dc) throw dc;
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OMS " + returnType + " creation failed");
+        }
+    }
+
+    private void restockReturn(TransactionScope scope, ReturnCase rma) {
+        if (integrationClient == null || ledgerService == null) return;
+        String key = "rma-restock:" + rma.getReturnNo();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", rma.getOrderNo());
+        payload.put("returnNo", rma.getReturnNo());
+        payload.put("returnType", rma.getReturnType());
+        payload.put("refundAmount", rma.getRefundAmount());
+        try {
+            ledgerService.execute(scope, null, rma.getOrderNo(), "OMS_RESTOCK", key, null,
+                () -> integrationClient.omsInventoryRestock(scope, payload, key));
+            rma.setRestockStatus("RESTOCKED");
+            rma.setOmsStatus("CLOSED");
+            rma.setExternalFailureReason(null);
+            recordTrace(scope, rma, "rma-restock", "success",
+                "OMS restock completed for RMA " + rma.getReturnNo());
+        } catch (RuntimeException e) {
+            rma.setRestockStatus("FAILED");
+            rma.setExternalFailureReason(truncate(e.getMessage(), 500));
+            recordTrace(scope, rma, "rma-restock", "failure",
+                "OMS restock failed; retry external closure: " + e.getMessage());
+        }
+    }
+
     private Map<String, Object> executeRefund(TransactionScope scope, ReturnCase rma,
                                               String simulateResult, String authorization) {
         Map<String, String> headers = scopeHeaders(scope, authorization);
@@ -476,13 +624,18 @@ public class RmaService {
         if ("SUCCEEDED".equals(refundStatus)) {
             rma.setStatus("REFUNDED");
             rma.setRefundFailureReason(null);
+            if (externalClosureEnabled && integrationClient != null && ledgerService != null
+                && !"EXCHANGE".equalsIgnoreCase(rma.getReturnType())) {
+                restockReturn(scope, rma);
+            }
             ReturnCase saved = repository.save(rma);
             enqueue(saved, "order.return.refunded.v1", Map.of(
                 "orderNo", saved.getOrderNo(), "returnNo", saved.getReturnNo(),
                 "status", saved.getStatus(), "refundNo", saved.getRefundNo() == null ? "" : saved.getRefundNo(),
                 "refundAmount", saved.getRefundAmount(), "tenantId", saved.getTenantId()));
             recordTrace(scope, saved, "rma-refunded", "success",
-                "RMA " + saved.getReturnNo() + " refunded via Payment Runtime " + saved.getRefundNo());
+                "RMA " + saved.getReturnNo() + " refunded via Payment Runtime " + saved.getRefundNo()
+                    + (saved.getRestockStatus() == null ? "" : " / restock=" + saved.getRestockStatus()));
         } else if ("FAILED".equals(refundStatus)) {
             rma.setStatus("REFUND_FAILED");
             ReturnCase saved = repository.save(rma);
@@ -570,6 +723,13 @@ public class RmaService {
         view.put("refundNo", rma.getRefundNo());
         view.put("refundStatus", rma.getRefundStatus());
         view.put("refundFailureReason", rma.getRefundFailureReason());
+        view.put("omsReturnNo", rma.getOmsReturnNo());
+        view.put("omsExchangeNo", rma.getOmsExchangeNo());
+        view.put("replacementOrderNo", rma.getReplacementOrderNo());
+        view.put("omsStatus", rma.getOmsStatus());
+        view.put("carrierBookingNo", rma.getCarrierBookingNo());
+        view.put("restockStatus", rma.getRestockStatus());
+        view.put("externalFailureReason", rma.getExternalFailureReason());
         view.put("createdBy", rma.getCreatedBy());
         view.put("createdAt", rma.getCreatedAt());
         view.put("updatedAt", rma.getUpdatedAt());
@@ -689,5 +849,21 @@ public class RmaService {
 
     private static String trimSlash(String value) {
         return value == null ? "" : value.replaceAll("/+$", "");
+    }
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) if (v != null && !v.isBlank()) return v.trim();
+        return null;
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) return null;
+        return value.length() <= max ? value : value.substring(0, max);
     }
 }

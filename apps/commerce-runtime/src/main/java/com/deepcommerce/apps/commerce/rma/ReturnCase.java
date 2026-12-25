@@ -74,6 +74,27 @@ public class ReturnCase {
     @Column(name = "refund_failure_reason", length = 512)
     private String refundFailureReason;
 
+    @Column(name = "oms_return_no", length = 128)
+    private String omsReturnNo;
+
+    @Column(name = "oms_exchange_no", length = 128)
+    private String omsExchangeNo;
+
+    @Column(name = "replacement_order_no", length = 64)
+    private String replacementOrderNo;
+
+    @Column(name = "oms_status", length = 64)
+    private String omsStatus;
+
+    @Column(name = "carrier_booking_no", length = 128)
+    private String carrierBookingNo;
+
+    @Column(name = "restock_status", length = 32)
+    private String restockStatus;
+
+    @Column(name = "external_failure_reason", length = 512)
+    private String externalFailureReason;
+
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
 

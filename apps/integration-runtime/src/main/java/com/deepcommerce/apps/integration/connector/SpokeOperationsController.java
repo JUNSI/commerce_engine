@@ -64,6 +64,56 @@ public class SpokeOperationsController {
     }
 
     @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/inventory/reserve")
+    public ResponseEntity<?> omsInventoryReserve(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsInventoryReserve(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/inventory/release")
+    public ResponseEntity<?> omsInventoryRelease(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsInventoryRelease(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/inventory/convert")
+    public ResponseEntity<?> omsInventoryConvert(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsInventoryConvert(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/inventory/restock")
+    public ResponseEntity<?> omsInventoryRestock(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsInventoryRestock(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/oms/inventory/reservations/{reservationNo}")
+    public ResponseEntity<?> omsInventoryReservationStatus(@PathVariable String reservationNo) {
+        return execute(() -> operationsService.omsInventoryReservationStatus(reservationNo));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/orders/{orderNo}/return")
+    public ResponseEntity<?> omsReturn(@PathVariable String orderNo,
+                                       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                       @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsReturn(orderNo, body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
+    @PostMapping("/oms/orders/{orderNo}/exchange")
+    public ResponseEntity<?> omsExchange(@PathVariable String orderNo,
+                                         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                         @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.omsExchange(orderNo, body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
     @PostMapping("/oms/preorder")
     public ResponseEntity<?> omsPreorder(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                          @RequestBody(required = false) Map<String, Object> body) {

@@ -53,8 +53,31 @@ public class AbacQueryFilter {
             params = new java.util.HashMap<>(params);
             params.put("storeCode", ctx.getStoreScope().toArray(new String[0]));
         }
-
+        params = enforceScopeParam(params, "sellingEntityId", ctx.getSellingEntityScope(), "selling entity");
+        params = enforceScopeParam(params, "region", ctx.getRegionScope(), "region");
+        params = enforceScopeParam(params, "channel", ctx.getChannelScope(), "channel");
         return params;
+    }
+
+    private Map<String, String[]> enforceScopeParam(Map<String, String[]> params, String name,
+                                                     Set<String> scope, String label) {
+        if (scope == null || scope.isEmpty()) return params;
+        String[] requested = params.get(name);
+        if (requested != null && requested.length > 0) {
+            for (String value : requested) {
+                if (!scope.contains(value)) {
+                    log.warn("ABAC violation: user={} attempted {}={} outside scope={}",
+                        UserContext.get() == null ? null : UserContext.get().getUserId(), name, value, scope);
+                    throw new com.deepcommerce.platform.error.DcException(
+                        com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN,
+                        "Access to " + label + " " + value + " is not permitted");
+                }
+            }
+            return params;
+        }
+        Map<String, String[]> updated = new java.util.HashMap<>(params);
+        updated.put(name, scope.toArray(new String[0]));
+        return updated;
     }
 
     private boolean isAbacCovered(String permission) {

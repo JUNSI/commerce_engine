@@ -31,6 +31,34 @@ class InternalServiceAuthTest {
     }
 
     @Test
+    void nonceReplayIsRejectedAndKeyRotationAcceptsPreviousKey() {
+        String body = "{\"revoke\":\"u1\"}";
+        Instant now = Instant.now();
+        String nonce = InternalServiceAuth.newNonce();
+        Map<String, String> headers = InternalServiceAuth.signWithNonce(
+            SECRET, "management-runtime", "identity:sync", "POST",
+            "/admin/api/v1/internal/revocations", body, now, nonce);
+        assertTrue(InternalServiceAuth.verifyWithNonce(SECRET, 300, "management-runtime", "identity:sync",
+            "POST", "/admin/api/v1/internal/revocations", body,
+            headers.get(InternalServiceAuth.HEADER_TIMESTAMP), nonce,
+            headers.get(InternalServiceAuth.HEADER_SIGNATURE)));
+        assertFalse(InternalServiceAuth.verifyWithNonce(SECRET, 300, "management-runtime", "identity:sync",
+            "POST", "/admin/api/v1/internal/revocations", body,
+            headers.get(InternalServiceAuth.HEADER_TIMESTAMP), nonce,
+            headers.get(InternalServiceAuth.HEADER_SIGNATURE)), "replayed nonce must be rejected");
+
+        String nonce2 = InternalServiceAuth.newNonce();
+        Map<String, String> rotated = InternalServiceAuth.signWithNonce(
+            "rotated-secret-32-bytes-minimum!!", "management-runtime", "identity:sync", "POST",
+            "/admin/api/v1/internal/revocations", body, now, nonce2);
+        assertTrue(InternalServiceAuth.verifyWithAnyKey(
+            java.util.List.of(SECRET, "rotated-secret-32-bytes-minimum!!"), 300,
+            "management-runtime", "identity:sync", "POST", "/admin/api/v1/internal/revocations", body,
+            rotated.get(InternalServiceAuth.HEADER_TIMESTAMP), nonce2,
+            rotated.get(InternalServiceAuth.HEADER_SIGNATURE)));
+    }
+
+    @Test
     void expiredTimestampAndInsufficientScopeAreRejected() {
         String body = "{}";
         Instant old = Instant.now().minusSeconds(600);

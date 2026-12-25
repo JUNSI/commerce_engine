@@ -48,6 +48,10 @@ def check_helm_defaults():
         "CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED": "false",
         "CE_ADMIN_IDENTITY_REVOCATION_ENABLED": "false",
         "CE_INTERNAL_AUTH_SIGNING_ENABLED": "false",
+        "CE_RMA_EXTERNAL_CLOSURE_ENABLED": "false",
+        "CE_ORDER_ORCHESTRATION_ENABLED": "false",
+        "CE_INVENTORY_RESERVATION_ENABLED": "false",
+        "CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED": "false",
     }
     for key, expected in defaults.items():
         pattern = re.compile(rf"^\s*{re.escape(key)}:\s*[\"']?([^\"'\n#]+)[\"']?\s*$", re.MULTILINE)
@@ -72,6 +76,9 @@ def check_runtime_config():
         ],
         "apps/commerce-runtime/src/main/resources/commerce-runtime.yml": [
             "enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}",
+            "enabled: ${CE_ORDER_ORCHESTRATION_ENABLED:false}",
+            "enabled: ${CE_INVENTORY_RESERVATION_ENABLED:false}",
+            "enabled: ${CE_RMA_EXTERNAL_CLOSURE_ENABLED:false}",
         ],
         "apps/management-runtime/src/main/resources/management-runtime.yml": [
             "transport-wired: ${CE_NOTIFICATION_TRANSPORT_WIRED:false}",

@@ -45,6 +45,12 @@ public class InternalRevocationController {
     @Value("${ce.internal.auth.signing-secret:${CE_INTERNAL_SIGNING_SECRET:}}")
     private String signingSecret;
 
+    @Value("${ce.internal.auth.signing-secret-previous:${CE_INTERNAL_SIGNING_SECRET_PREVIOUS:}}")
+    private String signingSecretPrevious;
+
+    @Value("${ce.internal.auth.require-nonce:true}")
+    private boolean requireNonce;
+
     @Value("${ce.internal.auth.tolerance-seconds:300}")
     private long signingToleranceSeconds;
 
@@ -54,6 +60,7 @@ public class InternalRevocationController {
             @RequestHeader(value = InternalServiceAuth.HEADER_SERVICE, required = false) String serviceId,
             @RequestHeader(value = InternalServiceAuth.HEADER_SCOPE, required = false) String scope,
             @RequestHeader(value = InternalServiceAuth.HEADER_TIMESTAMP, required = false) String timestamp,
+            @RequestHeader(value = InternalServiceAuth.HEADER_NONCE, required = false) String nonce,
             @RequestHeader(value = InternalServiceAuth.HEADER_SIGNATURE, required = false) String signature,
             @RequestBody(required = false) Map<String, Object> body) {
         if (!enabled) {
@@ -64,12 +71,20 @@ public class InternalRevocationController {
         }
         if (signingEnabled) {
             String canonicalBody = canonicalBody(body);
-            boolean valid = InternalServiceAuth.verify(signingSecret, signingToleranceSeconds,
-                serviceId, scope, "POST", "/admin/api/v1/internal/revocations", canonicalBody, timestamp, signature)
+            if (requireNonce && (nonce == null || nonce.isBlank())) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Internal service nonce is required for replay protection");
+            }
+            java.util.List<String> secrets = new java.util.ArrayList<>();
+            if (signingSecret != null && !signingSecret.isBlank()) secrets.add(signingSecret);
+            if (signingSecretPrevious != null && !signingSecretPrevious.isBlank()) secrets.add(signingSecretPrevious);
+            boolean valid = InternalServiceAuth.verifyWithAnyKey(secrets, signingToleranceSeconds,
+                serviceId, scope, "POST", "/admin/api/v1/internal/revocations", canonicalBody,
+                timestamp, nonce, signature)
                 && InternalServiceAuth.scopeAllowed(scope, "identity:sync");
             if (!valid) {
                 throw new DcException(DcErrorCode.FORBIDDEN,
-                    "Internal service signature invalid, expired or missing identity:sync scope");
+                    "Internal service signature invalid, expired/replayed or missing identity:sync scope");
             }
         }
         String subject = text(body, "subject");

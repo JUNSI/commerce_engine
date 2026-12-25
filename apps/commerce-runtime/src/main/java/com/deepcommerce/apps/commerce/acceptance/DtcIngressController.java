@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import com.deepcommerce.apps.commerce.fulfillment.FulfillmentProcessService;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
 import com.deepcommerce.apps.commerce.quote.PriceBook;
@@ -62,6 +63,7 @@ public class DtcIngressController {
     private final CartService cartService;
     private final QuoteService quoteService;
     private final CommerceOrderAcceptanceService acceptanceService;
+    private final FulfillmentProcessService fulfillmentProcessService;
     private final PriceBookRepository priceBookRepository;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -346,6 +348,13 @@ public class DtcIngressController {
             view.put("totalAmount", order.getTotalAmount());
             view.put("currency", order.getCurrency());
             view.put("quoteNo", quoteNo);
+            if (fulfillmentProcessService.isEnabled() && "DRAFT".equals(order.getStatus())) {
+                fulfillmentProcessService.startOrchestration(TransactionScopeContext.require(), order, quoteNo)
+                    .ifPresent(process -> {
+                        view.put("fulfillmentProcessNo", process.get("processNo"));
+                        view.put("fulfillmentStatus", process.get("status"));
+                    });
+            }
             return ResponseEntity.status("REJECTED".equals(order.getStatus())
                     ? HttpStatus.UNPROCESSABLE_ENTITY
                     : ("PENDING_REVIEW".equals(order.getStatus()) || "RISK_UNAVAILABLE".equals(order.getStatus())

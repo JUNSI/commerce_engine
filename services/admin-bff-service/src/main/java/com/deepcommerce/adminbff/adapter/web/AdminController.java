@@ -802,6 +802,7 @@ public class AdminController {
                     d.readOnly(), d.channelGroup());
         }).toList();
         dtos = dataPermissionService.filterByChannel(dtos, OrderDto::channel);
+        dtos = dataPermissionService.filterByStore(dtos, OrderDto::storeCode);
         return Result.ok(new PageResult<>(dtos, totalElements, page, size, (long)(page + 1) * size < totalElements), TraceContext.getOrCreate());
     }
 

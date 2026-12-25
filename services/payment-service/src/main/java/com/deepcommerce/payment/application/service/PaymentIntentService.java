@@ -315,7 +315,7 @@ public class PaymentIntentService {
             policyVerifiedAt = snapshot.verifiedAt();
             policySource = snapshot.source();
         }
-        String resolvedMerchant = resolveMerchant(channel, paymentMethod);
+        String resolvedMerchant = resolveMerchant(scope, channel, paymentMethod);
         String requestedMerchant = trimToNull(request.getMerchantId());
         if (requestedMerchant != null && !requestedMerchant.equals(resolvedMerchant)) {
             throw new DcException(DcErrorCode.FORBIDDEN,
@@ -1088,13 +1088,47 @@ public class PaymentIntentService {
         return view;
     }
 
-    private String resolveMerchant(String channel, String paymentMethod) {
-        String key = paymentMethod == null ? channel : paymentMethod;
-        if (merchantRoutes != null && !merchantRoutes.isBlank() && key != null) {
+    private String resolveMerchant(TransactionScope scope, String channel, String paymentMethod) {
+        if (merchantRoutes != null && !merchantRoutes.isBlank()) {
+            String method = paymentMethod == null ? "" : paymentMethod.trim();
+            String ch = channel == null ? "" : channel.trim();
+            String tenant = scope == null || scope.getTenantId() == null ? "" : scope.getTenantId().trim();
+            String maison = scope == null || scope.getMaisonId() == null ? "" : scope.getMaisonId().trim();
+            String sellingEntity = scope == null || scope.getSellingEntityId() == null ? "" : scope.getSellingEntityId().trim();
+            java.util.List<String> candidates = new java.util.ArrayList<>();
+            if (!tenant.isEmpty() && !maison.isEmpty() && !sellingEntity.isEmpty() && !ch.isEmpty() && !method.isEmpty()) {
+                candidates.add(tenant + ":" + maison + ":" + sellingEntity + ":" + ch + ":" + method);
+            }
+            if (!maison.isEmpty() && !sellingEntity.isEmpty() && !ch.isEmpty() && !method.isEmpty()) {
+                candidates.add(maison + ":" + sellingEntity + ":" + ch + ":" + method);
+            }
+            if (!maison.isEmpty() && !ch.isEmpty() && !method.isEmpty()) {
+                candidates.add(maison + ":" + ch + ":" + method);
+            }
+            if (!tenant.isEmpty() && !method.isEmpty()) candidates.add(tenant + ":" + method);
+            if (!maison.isEmpty() && !method.isEmpty()) candidates.add(maison + ":" + method);
+            if (!sellingEntity.isEmpty() && !method.isEmpty()) candidates.add(sellingEntity + ":" + method);
+            if (!ch.isEmpty() && !method.isEmpty()) candidates.add(ch + ":" + method);
+            if (!method.isEmpty()) candidates.add(method);
+            if (!ch.isEmpty()) candidates.add(ch);
             for (String entry : merchantRoutes.split(",")) {
-                String[] parts = entry.split(":", 2);
-                if (parts.length == 2 && parts[0].trim().equalsIgnoreCase(key)) {
-                    return parts[1].trim();
+                String item = entry.trim();
+                if (item.isEmpty()) continue;
+                int eq = item.indexOf('=');
+                String key;
+                String value;
+                if (eq > 0) {
+                    key = item.substring(0, eq).trim();
+                    value = item.substring(eq + 1).trim();
+                } else {
+                    int colon = item.lastIndexOf(':');
+                    if (colon <= 0 || colon == item.length() - 1) continue;
+                    key = item.substring(0, colon).trim();
+                    value = item.substring(colon + 1).trim();
+                }
+                if (value.isEmpty()) continue;
+                for (String candidate : candidates) {
+                    if (candidate.equalsIgnoreCase(key)) return value;
                 }
             }
         }

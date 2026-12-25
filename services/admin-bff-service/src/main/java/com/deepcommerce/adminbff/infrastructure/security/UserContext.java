@@ -19,6 +19,9 @@ public class UserContext {
     private Set<String> storeScope;
     private Set<String> channelScope;
     private Set<String> brandScope;
+    private Set<String> sellingEntityScope;
+    private Set<String> regionScope;
+    private Set<String> fieldScope;
     private String tenantId;
     private String maisonId;
     private String workspaceId;

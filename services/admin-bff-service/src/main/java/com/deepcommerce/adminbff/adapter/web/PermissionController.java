@@ -155,6 +155,9 @@ public class PermissionController {
         body.put("storeScope", ctx.getStoreScope() == null ? List.of() : ctx.getStoreScope().stream().sorted().toList());
         body.put("channelScope", ctx.getChannelScope() == null ? List.of() : ctx.getChannelScope().stream().sorted().toList());
         body.put("brandScope", ctx.getBrandScope() == null ? List.of() : ctx.getBrandScope().stream().sorted().toList());
+        body.put("sellingEntityScope", ctx.getSellingEntityScope() == null ? List.of() : ctx.getSellingEntityScope().stream().sorted().toList());
+        body.put("regionScope", ctx.getRegionScope() == null ? List.of() : ctx.getRegionScope().stream().sorted().toList());
+        body.put("fieldScope", ctx.getFieldScope() == null ? List.of() : ctx.getFieldScope().stream().sorted().toList());
         body.put("mfaAuthenticated", ctx.isMfaAuthenticated());
         body.put("stepUpPermissions", stepUpPermissions);
         return Result.ok(body, TraceContext.getOrCreate());

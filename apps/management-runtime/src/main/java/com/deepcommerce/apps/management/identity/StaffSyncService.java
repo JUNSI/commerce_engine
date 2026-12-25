@@ -179,9 +179,10 @@ public class StaffSyncService {
             Map<String, String> headers = new LinkedHashMap<>();
             headers.put("X-CE-Internal-Token", internalServiceToken);
             if (internalSigningEnabled) {
-                Map<String, String> signature = com.deepcommerce.common.web.security.InternalServiceAuth.sign(
+                String nonce = com.deepcommerce.common.web.security.InternalServiceAuth.newNonce();
+                Map<String, String> signature = com.deepcommerce.common.web.security.InternalServiceAuth.signWithNonce(
                     internalSigningSecret, "management-runtime", "identity:sync",
-                    "POST", "/admin/api/v1/internal/revocations", json, Instant.now());
+                    "POST", "/admin/api/v1/internal/revocations", json, Instant.now(), nonce);
                 headers.putAll(signature);
             }
             InternalHttpClient.Response response = InternalHttpClient.postJson(

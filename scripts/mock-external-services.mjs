@@ -245,6 +245,58 @@ async function handle(req, res) {
       nodeCode: body.nodeCode || 'DEFAULT', syncedAt: nowIso(),
     }])
   }
+  if (path === '/oms/inventory/reserve' && method === 'POST') {
+    return sendScenarioOr(res, path, () => {
+      const reservationNo = body.reservationNo || deterministicId('RES', body.orderNo || body.sku || Date.now())
+      return [200, {
+        status: 'RESERVED', reservationNo, orderNo: body.orderNo || null,
+        sku: body.sku || null, quantity: body.quantity ?? null,
+        nodeCode: body.nodeCode || body.storeCode || 'DEFAULT', expiresAt: nowIso(),
+      }]
+    })
+  }
+  if (path === '/oms/inventory/release' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'RELEASED', reservationNo: body.reservationNo || null, orderNo: body.orderNo || null,
+      reason: body.reason || null, releasedAt: nowIso(),
+    }])
+  }
+  if (path === '/oms/inventory/convert' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'CONVERTED', reservationNo: body.reservationNo || null, orderNo: body.orderNo || null,
+      convertedAt: nowIso(),
+    }])
+  }
+  if (path === '/oms/inventory/restock' && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'RESTOCKED', orderNo: body.orderNo || null, sku: body.sku || null,
+      quantity: body.quantity ?? null, restockedAt: nowIso(),
+    }])
+  }
+  const omsReservation = path.match(/^\/oms\/inventory\/reservations\/([^/]+)$/)
+  if (omsReservation && method === 'GET') {
+    return sendScenarioOr(res, path, () => [200, {
+      reservationNo: decodeURIComponent(omsReservation[1]), status: 'RESERVED',
+      checkedAt: nowIso(),
+    }])
+  }
+  const omsReturn = path.match(/^\/oms\/orders\/([^/]+)\/return$/)
+  if (omsReturn && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'ACCEPTED', orderNo: decodeURIComponent(omsReturn[1]),
+      omsReturnNo: body.returnNo || deterministicId('ORET', decodeURIComponent(omsReturn[1])),
+      returnType: body.returnType || 'RETURN', acceptedAt: nowIso(),
+    }])
+  }
+  const omsExchange = path.match(/^\/oms\/orders\/([^/]+)\/exchange$/)
+  if (omsExchange && method === 'POST') {
+    return sendScenarioOr(res, path, () => [200, {
+      status: 'ACCEPTED', orderNo: decodeURIComponent(omsExchange[1]),
+      omsExchangeNo: body.returnNo || deterministicId('OEX', decodeURIComponent(omsExchange[1])),
+      replacementOrderNo: deterministicId('REP', decodeURIComponent(omsExchange[1])),
+      acceptedAt: nowIso(),
+    }])
+  }
   if (path === '/oms/preorder' && method === 'POST') {
     return sendScenarioOr(res, path, () => [200, {
       status: 'RESERVED', preorderNo: deterministicId('PRE', body.sku || Date.now()),

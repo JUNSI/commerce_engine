@@ -103,6 +103,16 @@ ce:
     url: ${CE_PAYMENT_URL:http://payment-runtime:8080}
   rma:
     enabled: ${CE_RMA_ENABLED:false}
+    external-closure-enabled: ${CE_RMA_EXTERNAL_CLOSURE_ENABLED:false}
+  order:
+    orchestration:
+      enabled: ${CE_ORDER_ORCHESTRATION_ENABLED:false}
+  inventory:
+    reservation:
+      enabled: ${CE_INVENTORY_RESERVATION_ENABLED:false}
+      ttl-minutes: ${CE_INVENTORY_RESERVATION_TTL_MINUTES:20}
+      expiry-sweep-enabled: ${CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED:false}
+      expiry-sweep-ms: ${CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_MS:60000}
   ownership:
     mode: ${CE_OWNERSHIP_MODE:enforce}
   quota:

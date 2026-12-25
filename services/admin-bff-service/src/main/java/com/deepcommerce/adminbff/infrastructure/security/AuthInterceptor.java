@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -51,6 +52,12 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Value("${ce.admin.auth.require-mfa:true}")
     private boolean requireMfa;
 
+    @Value("${ce.admin.auth.step-up-max-age-seconds:300}")
+    private long stepUpMaxAgeSeconds;
+
+    @Value("${ce.admin.auth.session-registry.enabled:true}")
+    private boolean sessionRegistryEnabled;
+
     @Value("${ce.admin.auth.gateway-secret:${CE_GATEWAY_HMAC_SECRET:}}")
     private String gatewaySecret;
 
@@ -62,6 +69,9 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.deepcommerce.adminbff.domain.security.RevokedIdentityRepository revokedIdentityRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminSessionRegistry sessionRegistry;
 
     private JwtVerifier jwtVerifier;
 
@@ -100,6 +110,17 @@ public class AuthInterceptor implements HandlerInterceptor {
                 log.warn("Admin authentication rejected: identity revoked for subject={}", token.subject());
                 throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required: identity revoked");
             }
+            if (sessionRegistryEnabled && sessionRegistry != null) {
+                if (token.jti() != null && sessionRegistry.isRevoked(token.jti())) {
+                    throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required: session revoked");
+                }
+                if (token.jti() != null) {
+                    sessionRegistry.register(token.jti(), token.subject(), token.username(),
+                        token.claims().get("exp") instanceof java.util.Date d ? d.toInstant()
+                            : token.claims().get("exp") instanceof Number n ? Instant.ofEpochSecond(n.longValue())
+                            : Instant.now().plusSeconds(3600));
+                }
+            }
             Set<String> roles = normalizeRoles(token.roles());
             UserContext ctx = UserContext.builder()
                 .userId(token.subject())
@@ -109,6 +130,9 @@ public class AuthInterceptor implements HandlerInterceptor {
                 .storeScope(extractStringSet(token, "store_scope"))
                 .channelScope(extractStringSet(token, "channel_scope"))
                 .brandScope(extractStringSet(token, "brand_scope"))
+                .sellingEntityScope(extractStringSet(token, "selling_entity_scope"))
+                .regionScope(extractStringSet(token, "region_scope"))
+                .fieldScope(extractStringSet(token, "field_scope"))
                 .tenantId(token.tenant())
                 .maisonId(blankToNull(token.claims().get("maison") != null ? String.valueOf(token.claims().get("maison")) : null))
                 .workspaceId(blankToNull(claimString(token, "workspaceId") != null
@@ -175,6 +199,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             .storeScope(parseSet(request.getHeader("X-Store-Scope")))
             .channelScope(parseSet(request.getHeader("X-Channel-Scope")))
             .brandScope(parseSet(request.getHeader("X-Brand-Scope")))
+            .sellingEntityScope(parseSet(request.getHeader("X-Selling-Entity-Scope")))
+            .regionScope(parseSet(request.getHeader("X-Region-Scope")))
+            .fieldScope(parseSet(request.getHeader("X-Field-Scope")))
             .tenantId(request.getHeader("X-CE-Tenant-Id"))
             .maisonId(blankToNull(request.getHeader("X-CE-Maison-Id")))
             .workspaceId(blankToNull(request.getHeader("X-CE-Workspace-Id")))
@@ -216,6 +243,12 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     private boolean isMfaToken(JwtVerifier.VerifiedToken token) {
+        if (!mfaClaimPresent(token)) return false;
+        if (!stepUpFresh(token)) return false;
+        return true;
+    }
+
+    private boolean mfaClaimPresent(JwtVerifier.VerifiedToken token) {
         Object acr = token.claims().get("acr");
         if (acr != null && String.valueOf(acr).toLowerCase(java.util.Locale.ROOT).contains("mfa")) {
             return true;
@@ -237,6 +270,40 @@ public class AuthInterceptor implements HandlerInterceptor {
             }
         }
         return false;
+    }
+
+    private boolean stepUpFresh(JwtVerifier.VerifiedToken token) {
+        Object raw = token.claims().get("auth_time");
+        if (raw == null) return true; // legacy/OIDC tokens without auth_time remain compatible; freshness applies when present
+        long authEpoch;
+        try {
+            if (raw instanceof java.util.Date d) {
+                authEpoch = d.toInstant().getEpochSecond();
+            } else if (raw instanceof Number n) {
+                authEpoch = n.longValue();
+                if (authEpoch > 10_000_000_000L) authEpoch = authEpoch / 1000L;
+            } else {
+                String text = String.valueOf(raw).trim();
+                authEpoch = Long.parseLong(text);
+                if (authEpoch > 10_000_000_000L) authEpoch = authEpoch / 1000L;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        long maxAge = Math.max(stepUpMaxAgeSeconds, 30);
+        return Instant.now().getEpochSecond() - authEpoch <= maxAge;
+    }
+
+    public JwtVerifier.VerifiedToken verifyToken(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
+        }
+        if (jwtVerifier == null) initialize();
+        try {
+            return jwtVerifier.verify(authorization);
+        } catch (JwtVerificationException e) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required: " + e.code());
+        }
     }
 
     private String claimString(JwtVerifier.VerifiedToken token, String claim) {

@@ -190,6 +190,16 @@ public class RmaController {
     }
 
     @RequirePermission("oc:care:handle")
+    @PostMapping("/{id}/retry-external")
+    public ResponseEntity<?> retryExternal(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(Result.ok(rmaService.retryExternal(id), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/close")
     public ResponseEntity<?> close(@PathVariable Long id) {
         try {

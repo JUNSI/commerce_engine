@@ -76,6 +76,8 @@ public class AdminDevTokenIssuer {
                 .claim("realm_access", Map.of("roles", roles))
                 .claim("tenant", tenant)
                 .claim("acr", "mfa")
+                .claim("amr", List.of("pwd", "mfa"))
+                .claim("auth_time", now.getEpochSecond())
                 .claim("kind", "SERVICE")
                 .claim("scope", "admin order:write policy:read")
                 .jwtID(UUID.randomUUID().toString())

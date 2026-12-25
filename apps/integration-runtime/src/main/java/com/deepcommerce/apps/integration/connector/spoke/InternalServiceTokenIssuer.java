@@ -47,6 +47,15 @@ public class InternalServiceTokenIssuer {
     private long ttlSeconds;
 
     public String issueBearer(String tenantId) {
+        return issueBearer(tenantId, audience, scope, roles, subject);
+    }
+
+    /**
+     * Issues a short-lived service JWT with explicit target audience/scope/roles/subject.
+     * Used for integration-runtime -> commerce-runtime callbacks and sync handoffs.
+     */
+    public String issueBearer(String tenantId, String targetAudience, String targetScope,
+                              String targetRoles, String targetSubject) {
         if (hmacSecret == null || hmacSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
                 "Outbound service JWT signing secret is not configured (minimum 32 bytes)");
@@ -54,20 +63,21 @@ public class InternalServiceTokenIssuer {
         if (tenantId == null || tenantId.isBlank()) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Tenant is required to issue a service token");
         }
-        List<String> roleList = Arrays.stream(roles.split(","))
+        String effectiveRoles = targetRoles == null || targetRoles.isBlank() ? roles : targetRoles;
+        List<String> roleList = Arrays.stream(effectiveRoles.split(","))
             .map(String::trim).filter(s -> !s.isEmpty()).toList();
         try {
             Instant now = Instant.now();
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                .subject(subject)
+                .subject(targetSubject == null || targetSubject.isBlank() ? subject : targetSubject)
                 .issuer(issuer == null ? "" : issuer)
-                .audience(audience == null ? "commerce-api" : audience)
-                .claim("preferred_username", subject)
+                .audience(targetAudience == null || targetAudience.isBlank() ? audience : targetAudience)
+                .claim("preferred_username", targetSubject == null || targetSubject.isBlank() ? subject : targetSubject)
                 .claim("roles", roleList)
                 .claim("realm_access", java.util.Map.of("roles", roleList))
                 .claim("tenant", tenantId)
                 .claim("kind", "SERVICE")
-                .claim("scope", scope)
+                .claim("scope", targetScope == null || targetScope.isBlank() ? scope : targetScope)
                 .claim("acr", "mfa")
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(now))

@@ -1,6 +1,8 @@
 package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.infrastructure.security.AdminDevTokenIssuer;
+import com.deepcommerce.adminbff.infrastructure.security.AdminSessionRegistry;
+import com.deepcommerce.adminbff.infrastructure.security.AuthInterceptor;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.Data;
@@ -8,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,6 +36,8 @@ import java.util.Map;
 public class AuthController {
 
     private final AdminDevTokenIssuer tokenIssuer;
+    private final AdminSessionRegistry sessionRegistry;
+    private final AuthInterceptor authInterceptor;
 
     @Value("${ce.admin.auth.dev-password:${CE_ADMIN_DEV_PASSWORD:}}")
     private String devPassword;
@@ -73,6 +79,15 @@ public class AuthController {
         List<String> roles = inferRoles(username);
         String userId = username;
         String token = tokenIssuer.issue(userId, username, roles, 86400);
+        try {
+            var parsed = com.nimbusds.jwt.SignedJWT.parse(token);
+            var claims = parsed.getJWTClaimsSet();
+            sessionRegistry.register(claims.getJWTID(), userId, username,
+                claims.getExpirationTime() == null ? java.time.Instant.now().plusSeconds(86400)
+                    : claims.getExpirationTime().toInstant());
+        } catch (Exception ignored) {
+            // token was just signed; session registration failure does not hide login result
+        }
         log.info("Dev login succeeded for user: {}", userId);
 
         return Result.ok(Map.of(
@@ -127,6 +142,33 @@ public class AuthController {
             return List.of("viewer");
         }
         return List.of("viewer");
+    }
+
+    @PostMapping("/auth/logout")
+    public Result<Map<String, Object>> logout(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            var token = authInterceptor.verifyToken(authorization);
+            String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : "logout";
+            boolean revoked = token.jti() != null && sessionRegistry.revoke(token.jti(), reason);
+            return Result.ok(Map.of("success", true, "revoked", revoked, "jti", token.jti() == null ? "" : token.jti()),
+                TraceContext.getOrCreate());
+        } catch (RuntimeException e) {
+            return Result.ok(Map.of("success", false, "message", "Invalid or expired token"), TraceContext.getOrCreate());
+        }
+    }
+
+    @GetMapping("/auth/session")
+    public Result<Map<String, Object>> session(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        var token = authInterceptor.verifyToken(authorization);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("subject", token.subject());
+        out.put("username", token.username());
+        out.put("tenant", token.tenant());
+        out.put("jti", token.jti());
+        out.put("roles", token.roles());
+        out.put("sessions", sessionRegistry.list(token.subject()));
+        return Result.ok(out, TraceContext.getOrCreate());
     }
 
     @Data

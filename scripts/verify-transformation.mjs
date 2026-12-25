@@ -111,6 +111,7 @@ async function main() {
   const mockSecret = process.env.CE_AUTH_HMAC_SECRET || 'local-dev-hmac-secret-change-me-32bytes'
   const internalToken = process.env.CE_INTERNAL_SERVICE_TOKEN || 'local-dev-internal-service-token-change-me'
   const webhookSecret = process.env.CE_MYACCESS_WEBHOOK_SECRET || 'local-dev-myaccess-webhook-secret'
+  const integrationCallbackSecret = process.env.CE_INTEGRATION_CALLBACK_SECRET || 'local-dev-integration-callback-secret-change-me'
 
   const mock = spawn(process.execPath, [path.join(ROOT, 'scripts/mock-external-services.mjs'), '--port', String(MOCK_PORT)], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
@@ -182,6 +183,68 @@ async function main() {
         assert(row && row.mode === 'live' && !row.failClosed, `spoke ${key} not live/ready: ${JSON.stringify(row)}`)
       }
       return rows.map((r) => `${r.key}:${r.mode}`).join(',')
+    })
+
+    await step('Adapter mapping version governance: draft validation, maker-checker, activation and rollback', async () => {
+      const integratorLogin = await http('POST', ADMIN, '/admin/api/v1/auth/login', {
+        body: { username: 'integrator', password: process.env.CE_ADMIN_DEV_PASSWORD || 'local-dev' },
+      })
+      const integratorToken = dataOf(integratorLogin)?.token
+      assert(integratorToken, `integrator login failed: ${integratorLogin.status}`)
+      const draft = await http('POST', INTEGRATION, '/api/v1/integrations/mappings', {
+        token: integratorToken, headers: maisonHeaders,
+        body: { provider: 'OMS', direction: 'REQUEST', mappingKey: `order.handoff.${runId}`, mapping: { orderNo: 'externalOrderNo', 'items[].sku': 'lines[].skuCode' } },
+      })
+      assertEq(draft.status, 201, `mapping draft ${draft.text.slice(0, 220)}`)
+      const v1 = dataOf(draft)
+      assertEq(v1.status, 'DRAFT', 'mapping draft status')
+      assert(v1.id && v1.versionNo === 1 && v1.checksum, `bad mapping draft: ${JSON.stringify(v1)}`)
+      const selfApprove = await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v1.id}/approve`, {
+        token: integratorToken, headers: maisonHeaders, body: {},
+      })
+      assertEq(selfApprove.status, 403, `creator self-approval must be 403, got ${selfApprove.status}`)
+      const approve1 = await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v1.id}/approve`, {
+        token: adminToken, headers: maisonHeaders, body: {},
+      })
+      assertEq(approve1.status, 200, `mapping approve ${approve1.text.slice(0, 200)}`)
+      assertEq(dataOf(approve1).status, 'APPROVED', 'mapping approved status')
+      const activate1 = await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v1.id}/activate`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(activate1.status, 200, `mapping activate ${activate1.text.slice(0, 200)}`)
+      assertEq(dataOf(activate1).status, 'ACTIVE', 'mapping v1 active')
+      const active = await http('GET', INTEGRATION, `/api/v1/integrations/mappings/active?provider=OMS&direction=REQUEST&mappingKey=${encodeURIComponent(`order.handoff.${runId}`)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(active.status, 200, `mapping active lookup ${active.text.slice(0, 200)}`)
+      assertEq(dataOf(active).versionNo, 1, 'active mapping version')
+
+      const draft2 = await http('POST', INTEGRATION, '/api/v1/integrations/mappings', {
+        token: integratorToken, headers: maisonHeaders,
+        body: { provider: 'OMS', direction: 'REQUEST', mappingKey: `order.handoff.${runId}`, mapping: { orderNo: 'externalOrderNumber' } },
+      })
+      assertEq(draft2.status, 201, `mapping draft2 ${draft2.text.slice(0, 200)}`)
+      const v2 = dataOf(draft2)
+      assertEq(v2.versionNo, 2, 'mapping version increments')
+      await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v2.id}/approve`, { token: adminToken, headers: maisonHeaders, body: {} })
+      const activate2 = await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v2.id}/activate`, { token: adminToken, headers: maisonHeaders })
+      assertEq(activate2.status, 200, `mapping activate2 ${activate2.text.slice(0, 200)}`)
+      const history = await http('GET', INTEGRATION, `/api/v1/integrations/mappings?provider=OMS&mappingKey=${encodeURIComponent(`order.handoff.${runId}`)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(history.status, 200, 'mapping history')
+      const versions = dataOf(history)
+      assert(versions.find((v) => v.versionNo === 1).status === 'RETIRED', 'v1 should be retired after v2 activation')
+      assert(versions.find((v) => v.versionNo === 2).status === 'ACTIVE', 'v2 should be active')
+      const rollback = await http('POST', INTEGRATION, `/api/v1/integrations/mappings/${v1.id}/activate`, { token: adminToken, headers: maisonHeaders })
+      assertEq(rollback.status, 200, `mapping rollback ${rollback.text.slice(0, 200)}`)
+      assertEq(dataOf(rollback).status, 'ACTIVE', 'rollback reactivates v1')
+      const invalid = await http('POST', INTEGRATION, '/api/v1/integrations/mappings', {
+        token: integratorToken, headers: maisonHeaders,
+        body: { provider: 'OMS', direction: 'REQUEST', mappingKey: `invalid.${runId}`, mapping: {} },
+      })
+      assertEq(invalid.status, 400, `empty mapping must be 400, got ${invalid.status}`)
+      return `mapping=${v1.mappingKey} v1/v2 lifecycle + rollback ok`
     })
 
     await step('OMS full chain operations call mock external API with scope/idempotency/customization', async () => {
@@ -485,6 +548,208 @@ async function main() {
       return `intent=${dtcPaymentIntent.intentNo} refund=${rf.refundNo}`
     })
 
+    await step('Fulfillment orchestration: inventory reserve/convert, OMS handoff, callbacks, modify, reconcile and cancel', async () => {
+      let proc = null
+      for (let i = 0; i < 20; i++) {
+        const res = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment`, {
+          token: adminToken, headers: maisonHeaders,
+        })
+        if (res.status === 200) {
+          proc = dataOf(res)
+          if (['OMS_HANDOFF_ACCEPTED', 'FULFILLMENT_IN_PROGRESS', 'FULFILLMENT_COMPLETED'].includes(proc.status)) break
+        }
+        await sleep(300)
+      }
+      assert(proc && proc.status === 'OMS_HANDOFF_ACCEPTED', `fulfillment process should await fulfillment after paid: ${JSON.stringify(proc)}`)
+      assert(proc.omsOrderNo && proc.reservationNo, `process missing external refs: ${JSON.stringify(proc)}`)
+
+      const reservations = await http('GET', COMMERCE, `/api/v1/inventory/reservations?orderNo=${encodeURIComponent(dtcOrderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(reservations.status, 200, `reservations ${reservations.text.slice(0, 160)}`)
+      const resRows = dataOf(reservations).data
+      assert(resRows.length >= 1 && resRows.every((r) => r.status === 'CONVERTED'), `reservations not converted: ${JSON.stringify(resRows)}`)
+
+      const actions = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment/actions`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      const actionTypes = new Set(dataOf(actions).data.filter((a) => a.status === 'SUCCESS').map((a) => a.actionType))
+      for (const expected of ['INVENTORY_RESERVE', 'INVENTORY_CONVERT', 'OMS_HANDOFF']) {
+        assert(actionTypes.has(expected), `missing successful ledger action ${expected}: ${[...actionTypes].join(',')}`)
+      }
+      const handoffs = await http('GET', MOCK, '/admin/requests?path=/oms/orders/handoff')
+      assert(handoffs.json.requests.some((r) => r.body && r.body.orderNo === dtcOrderNo), 'mock OMS did not receive DTC order handoff')
+
+      const modify = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment/modify`, {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `fulfill-modify-${runId}` },
+        body: { changes: { storeCode: 'STORE-WEB-002' } },
+      })
+      assertEq(modify.status, 200, `fulfillment modify ${modify.text.slice(0, 200)}`)
+      const omsMods = await http('GET', MOCK, '/admin/requests?path=/oms/orders/')
+      assert(omsMods.json.requests.some((r) => r.path.endsWith('/modify') && r.body && r.body.changes && r.body.changes.storeCode === 'STORE-WEB-002'),
+        'mock OMS did not receive modify request')
+
+      const callbackBodies = new Map()
+      const sendCallback = async (eventId, status, sign = true, mutateBody = false) => {
+        const ts = String(Math.floor(Date.now() / 1000))
+        const cacheKey = `${eventId}:${status}`
+        let raw = mutateBody ? null : callbackBodies.get(cacheKey)
+        if (!raw) {
+          raw = JSON.stringify({
+            eventId, tenantId: 'maison-a', maisonId: 'maison-a', orderNo: dtcOrderNo,
+            omsOrderNo: proc.omsOrderNo, status, occurredAt: new Date().toISOString(),
+          })
+          callbackBodies.set(cacheKey, raw)
+        }
+        const headers = {
+          'Content-Type': 'application/json',
+          'X-OMS-Timestamp': ts,
+          'X-OMS-Signature': sign ? `sha256=${hmacHex(integrationCallbackSecret, `${ts}\n${raw}`)}` : 'deadbeef',
+        }
+        return http('POST', INTEGRATION, '/callbacks/oms/mock', { headers, body: raw })
+      }
+
+      const allocated = await sendCallback(`evt-alloc-${runId}`, 'ALLOCATED')
+      assertEq(allocated.status, 200, `allocated callback ${allocated.text.slice(0, 220)}`)
+      assertEq(dataOf(allocated).matched, true, 'callback matched process')
+      assertEq(dataOf(allocated).mappedStatus, 'FULFILLMENT_IN_PROGRESS', 'allocated mapped status')
+      assertEq(dataOf(allocated).applied, true, 'allocated applied')
+      const duplicate = await sendCallback(`evt-alloc-${runId}`, 'ALLOCATED')
+      assertEq(duplicate.status, 200, `duplicate callback ${duplicate.text.slice(0, 220)}`)
+      assertEq(dataOf(duplicate).duplicate, true, 'duplicate callback should be reported')
+      const conflict = await sendCallback(`evt-alloc-${runId}`, 'ALLOCATED', true, true)
+      assertEq(conflict.status, 409, `reused callback eventId with different payload must be 409, got ${conflict.status}`)
+      const badSig = await sendCallback(`evt-bad-${runId}`, 'SHIPPED', false)
+      assert(badSig.status === 401 || badSig.status === 403, `bad callback signature must fail closed, got ${badSig.status}`)
+      const unknown = await sendCallback(`evt-unknown-${runId}`, 'MYSTERY_STATUS')
+      assertEq(unknown.status, 200, `unknown status callback ${unknown.text.slice(0, 200)}`)
+      assertEq(dataOf(unknown).unknownStatus, true, 'unknown callback status must be flagged')
+      const delivered = await sendCallback(`evt-delivered-${runId}`, 'DELIVERED')
+      assertEq(delivered.status, 200, `delivered callback ${delivered.text.slice(0, 200)}`)
+      assertEq(dataOf(delivered).mappedStatus, 'FULFILLMENT_COMPLETED', 'delivered mapped status')
+      const stale = await sendCallback(`evt-old-${runId}`, 'ALLOCATED')
+      assertEq(stale.status, 200, 'stale callback accepted idempotently')
+      assertEq(dataOf(stale).applied, false, 'older callback must not downgrade terminal fulfillment')
+      const finalProc = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assertEq(finalProc.status, 'FULFILLMENT_COMPLETED', 'process should complete after DELIVERED callback')
+      const finalOrder = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assertEq(finalOrder.status, 'DELIVERED', 'order status should reflect DELIVERED callback')
+
+      // inventory failure -> retry reuses failed row and records ledger failure; reconcile detects mismatch
+      const failOrder = `INV-FAIL-${runId}`
+      await http('POST', MOCK, '/admin/scenario', { body: { path: '/oms/inventory/reserve', status: 500, body: { error: 'mock reserve down' } } })
+      const failedReserve = await http('POST', COMMERCE, '/api/v1/inventory/reservations/reserve', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `inv-fail-${runId}` },
+        body: { orderNo: failOrder, sku: 'RING-001', quantity: 1, storeCode: 'STORE-WEB-001', channel: 'WEB' },
+      })
+      assertEq(failedReserve.status, 503, `reserve failure should fail closed 503, got ${failedReserve.status}`)
+      await http('POST', MOCK, '/admin/reset', { body: {} })
+      const retriedReserve = await http('POST', COMMERCE, '/api/v1/inventory/reservations/reserve', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `inv-fail-retry-${runId}` },
+        body: { orderNo: failOrder, sku: 'RING-001', quantity: 1, storeCode: 'STORE-WEB-001', channel: 'WEB' },
+      })
+      assertEq(retriedReserve.status, 201, `reserve retry ${retriedReserve.text.slice(0, 220)}`)
+      const reservedRow = dataOf(retriedReserve).data[0]
+      assertEq(reservedRow.status, 'RESERVED', 'reserve retry status')
+      await http('POST', MOCK, '/admin/scenario', {
+        body: { path: `/oms/inventory/reservations/${reservedRow.reservationNo}`, body: { status: 'RELEASED' } },
+      })
+      const recon = await http('POST', COMMERCE, '/api/v1/inventory/reservations/reconcile', {
+        token: adminToken, headers: maisonHeaders, body: { orderNo: failOrder },
+      })
+      assertEq(recon.status, 200, `reconcile ${recon.text.slice(0, 200)}`)
+      assert(dataOf(recon).discrepancyCount >= 1, `reconcile should detect mismatch: ${JSON.stringify(dataOf(recon))}`)
+      await http('POST', MOCK, '/admin/reset', { body: {} })
+      const released = await http('POST', COMMERCE, '/api/v1/inventory/reservations/release', {
+        token: adminToken, headers: maisonHeaders, body: { orderNo: failOrder, reason: 'test cleanup' },
+      })
+      assertEq(dataOf(released).data[0].status, 'RELEASED', 'reservation release status')
+
+      // cancel before payment releases inventory and cancels order without calling OMS cancel
+      const basket2 = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-basket-${runId}` },
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 1 }] },
+      })
+      const cb = dataOf(basket2)
+      const cco = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${cb.cartNo}/checkout`, {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-co-${runId}` }, body: {},
+      }))
+      const cq = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/quotes', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-quote-${runId}` },
+        body: { customerId: 'SYN-CUST-VIC-1001', currency: 'CNY', cartId: cb.cartNo, checkoutCartId: cco.cartNo, storeCode: 'STORE-WEB-001' },
+      }))
+      const cancelOrder = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-order-${runId}` },
+        body: { quoteNo: cq.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001', cartId: cb.cartNo, checkoutCartId: cco.cartNo },
+      }))
+      const cancelProc = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assertEq(cancelProc.status, 'PAYMENT_PENDING', 'new order process should wait for payment')
+      const cancelRes = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment/cancel`, {
+        token: adminToken, headers: maisonHeaders, body: { reason: 'customer cancelled' },
+      })
+      assertEq(cancelRes.status, 200, `fulfillment cancel ${cancelRes.text.slice(0, 200)}`)
+      assertEq(dataOf(cancelRes).status, 'CANCELLED', 'process cancelled')
+      const cancelReservations = dataOf(await http('GET', COMMERCE, `/api/v1/inventory/reservations?orderNo=${encodeURIComponent(cancelOrder.orderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assert(cancelReservations.data.every((r) => r.status === 'RELEASED'), `cancel should release reservation: ${JSON.stringify(cancelReservations.data)}`)
+      const cancelledOrder = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      }))
+      assertEq(cancelledOrder.status, 'CANCELLED', 'order cancelled')
+      return `process=${proc.processNo} actions=${[...actionTypes].join(',')} callbacks=ok reserveFailRetry=ok`
+    })
+
+    await step('RMA external closure: OMS return, carrier pickup, payment refund, restock, retry and close', async () => {
+      const create = await http('POST', COMMERCE, '/api/v1/returns', {
+        token: adminToken, headers: { ...maisonHeaders, 'Idempotency-Key': `rma-${runId}` },
+        body: { orderNo: dtcOrderNo, returnType: 'RETURN', reason: 'size issue', refundAmount: 500, currency: 'CNY' },
+      })
+      assertEq(create.status, 200, `rma create ${create.text.slice(0, 220)}`)
+      const rma = dataOf(create)
+      assert(rma.id && rma.returnNo && rma.status === 'PENDING', `bad rma: ${JSON.stringify(rma)}`)
+      const approve = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/approve`, { token: adminToken, headers: maisonHeaders })
+      assertEq(approve.status, 200, `rma approve ${approve.text.slice(0, 220)}`)
+      const approved = dataOf(approve)
+      assert(approved.omsReturnNo, `OMS return reference missing: ${JSON.stringify(approved)}`)
+      assertEq(approved.omsStatus, 'ACCEPTED', 'OMS return status')
+      const pickup = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/schedule-pickup`, {
+        token: adminToken, headers: maisonHeaders, body: { trackingNo: `SF-RMA-${runId}` },
+      })
+      assertEq(pickup.status, 200, `rma pickup ${pickup.text.slice(0, 220)}`)
+      assert(dataOf(pickup).carrierBookingNo, 'carrier booking reference missing')
+      const receive = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/receive`, { token: adminToken, headers: maisonHeaders })
+      assertEq(receive.status, 200, `rma receive ${receive.text.slice(0, 200)}`)
+      const inspect = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/inspect`, {
+        token: adminToken, headers: maisonHeaders, body: { result: 'PASS', note: 'ok' },
+      })
+      assertEq(inspect.status, 200, `rma inspect ${inspect.text.slice(0, 200)}`)
+      const refund = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/refund`, {
+        token: adminToken, headers: maisonHeaders, body: {},
+      })
+      assertEq(refund.status, 200, `rma refund ${refund.text.slice(0, 240)}`)
+      const refunded = dataOf(refund)
+      assertEq(refunded.status, 'REFUNDED', `rma should be REFUNDED: ${JSON.stringify(refunded)}`)
+      assert(refunded.refundNo && refunded.refundStatus === 'SUCCEEDED', `rma refund details missing: ${JSON.stringify(refunded)}`)
+      assertEq(refunded.restockStatus, 'RESTOCKED', `rma restock should complete: ${JSON.stringify(refunded)}`)
+      const close = await http('POST', COMMERCE, `/api/v1/returns/${rma.id}/close`, { token: adminToken, headers: maisonHeaders })
+      assertEq(close.status, 200, `rma close ${close.text.slice(0, 200)}`)
+      assertEq(dataOf(close).status, 'CLOSED', 'rma closed')
+      const reqs = await http('GET', MOCK, '/admin/requests')
+      const paths = reqs.json.requests.map((r) => r.path)
+      assert(paths.some((p) => p.endsWith(`/oms/orders/${dtcOrderNo}/return`)), 'OMS return not called')
+      assert(paths.some((p) => p === '/carrier/pickups'), 'carrier pickup not called')
+      assert(paths.some((p) => p === '/oms/inventory/restock'), 'OMS restock not called')
+      assert(paths.some((p) => p === '/psp/refunds'), 'PSP refund not called')
+      return `rma=${rma.returnNo} oms=${refunded.omsReturnNo} booking=${refunded.carrierBookingNo}`
+    })
+
     await step('Notification provider transport: consent, template render, SENT, failure retry', async () => {
       const pref = await http('PUT', MANAGEMENT, '/api/v1/notifications/preferences', {
         token: adminToken, headers: maisonHeaders,
@@ -523,6 +788,61 @@ async function main() {
       return `sent=${n.notificationNo} retried=${dataOf(failed).notificationNo}`
     })
 
+    await step('Consent ledger withdrawal blocks notification and grant restores delivery', async () => {
+      const recipient = `consent-${runId.toLowerCase()}@example.invalid`
+      const withdraw = await http('POST', MANAGEMENT, '/api/v1/consent/withdraw', {
+        token: adminToken, headers: maisonHeaders,
+        body: { subject: `CUST-${runId}`, channel: 'email', recipient, purpose: 'NOTIFICATION', policyVersion: 'v1', evidence: 'mock withdraw' },
+      })
+      assertEq(withdraw.status, 200, `consent withdraw ${withdraw.text.slice(0, 200)}`)
+      assertEq(dataOf(withdraw).status, 'WITHDRAWN', 'consent withdraw status')
+      const check = await http('GET', MANAGEMENT, `/api/v1/consent/check?channel=email&recipient=${encodeURIComponent(recipient)}&purpose=NOTIFICATION`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(check.status, 200, `consent check ${check.text.slice(0, 160)}`)
+      assertEq(dataOf(check).allowed, false, 'withdrawn consent must report not allowed')
+      const blocked = await http('POST', MANAGEMENT, '/api/v1/notifications/send', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'email', recipient, subject: 'Consent test', content: 'Should be blocked' },
+      })
+      assertEq(blocked.status, 403, `withdrawn consent send must be 403, got ${blocked.status}`)
+      const grant = await http('POST', MANAGEMENT, '/api/v1/consent/records', {
+        token: adminToken, headers: maisonHeaders,
+        body: { subject: `CUST-${runId}`, channel: 'email', recipient, purpose: 'NOTIFICATION', status: 'GRANTED', policyVersion: 'v1' },
+      })
+      assertEq(grant.status, 200, `consent grant ${grant.text.slice(0, 160)}`)
+      assertEq(dataOf(grant).status, 'GRANTED', 'consent grant status')
+      const sent = await http('POST', MANAGEMENT, '/api/v1/notifications/send', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'email', recipient, subject: 'Consent restored', content: 'Hello' },
+      })
+      assertEq(sent.status, 200, `consent restored send ${sent.text.slice(0, 160)}`)
+      assertEq(dataOf(sent).status, 'SENT', 'consent restored notification should be SENT')
+      return `recipient=${recipient}`
+    })
+
+    await step('Admin session endpoint and logout revoke token immediately', async () => {
+      const sessionUser = `session_${runId.toLowerCase()}`
+      const login = await http('POST', ADMIN, '/admin/api/v1/auth/login', {
+        body: { username: sessionUser, password: process.env.CE_ADMIN_DEV_PASSWORD || 'local-dev' },
+      })
+      const token = dataOf(login).token
+      assert(token, `session login failed: ${login.status}`)
+      const session = await http('GET', ADMIN, '/admin/api/v1/auth/session', { token, headers: maisonHeaders })
+      assertEq(session.status, 200, `session ${session.text.slice(0, 160)}`)
+      assert(dataOf(session).sessions && dataOf(session).jti, 'session payload missing jti/sessions')
+      const logout = await http('POST', ADMIN, '/admin/api/v1/auth/logout', {
+        token, headers: maisonHeaders, body: { reason: 'verify logout' },
+      })
+      assertEq(logout.status, 200, `logout ${logout.text.slice(0, 160)}`)
+      assertEq(dataOf(logout).revoked, true, 'logout should revoke session')
+      const after = await http('GET', ADMIN, '/admin/api/v1/platform/module-availability', {
+        token, headers: authHeaders,
+      })
+      assertEq(after.status, 401, `logged-out token should be 401, got ${after.status}`)
+      return `subject=${dataOf(session).subject} after=${after.status}`
+    })
+
     await step('MyAccess SCIM, signed webhook, offboarding revocation and immediate auth rejection', async () => {
       const victimName = `revoke_${runId.toLowerCase()}`
       const victimLogin = await http('POST', ADMIN, '/admin/api/v1/auth/login', {
@@ -546,7 +866,7 @@ async function main() {
       assert(dataOf(scimList).Resources.some((u) => u.id === `MA-REVOKE-${runId}` && u.active === true), 'scim user missing')
 
       const webhookTs = String(Math.floor(Date.now() / 1000))
-      const webhookBody = JSON.stringify({ event: 'staff.updated', staff: { externalId: 'MA-WEBHOOK-1', username: 'webhook_user', active: true, roles: ['ops'] } })
+      const webhookBody = JSON.stringify({ event: 'staff.updated', staff: { externalId: `MA-WEBHOOK-${runId}`, username: 'webhook_user', active: true, roles: ['ops'] } })
       const signature = hmacHex(webhookSecret, `${webhookTs}\n${webhookBody}`)
       const webhook = await http('POST', MANAGEMENT, '/api/v1/identity/myaccess/webhook', {
         token: adminToken, headers: { ...maisonHeaders, 'X-MyAccess-Signature': `sha256=${signature}`, 'X-MyAccess-Timestamp': webhookTs },

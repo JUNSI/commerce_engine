@@ -447,6 +447,10 @@ services:
       CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       CE_PAYMENT_URL: "http://payment-runtime-api:8080"
       CE_RMA_ENABLED: "false"
+      CE_RMA_EXTERNAL_CLOSURE_ENABLED: "false"
+      CE_ORDER_ORCHESTRATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED: "false"
       CE_CHANNELS_EXTENDED_ENABLED: "false"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-api
@@ -492,6 +496,10 @@ services:
       CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       CE_PAYMENT_URL: "http://payment-runtime-api:8080"
       CE_RMA_ENABLED: "false"
+      CE_RMA_EXTERNAL_CLOSURE_ENABLED: "false"
+      CE_ORDER_ORCHESTRATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED: "false"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-worker
       SPRING_PROFILES_ACTIVE: commerce-worker

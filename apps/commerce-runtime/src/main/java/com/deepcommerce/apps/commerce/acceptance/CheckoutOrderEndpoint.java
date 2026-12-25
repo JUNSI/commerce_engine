@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import com.deepcommerce.apps.commerce.fulfillment.FulfillmentProcessService;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
 import com.deepcommerce.common.web.dto.Result;
@@ -26,6 +27,7 @@ public class CheckoutOrderEndpoint {
 
     private final CommerceIdentityVerifier identities;
     private final CommerceOrderAcceptanceService acceptanceService;
+    private final FulfillmentProcessService fulfillmentProcessService;
 
     @RequirePermission("oc:order:handle")
     @PostMapping
@@ -104,7 +106,13 @@ public class CheckoutOrderEndpoint {
             }
             String paymentNo = body == null || body.get("paymentNo") == null ? null : String.valueOf(body.get("paymentNo"));
             String intentNo = body == null || body.get("intentNo") == null ? null : String.valueOf(body.get("intentNo"));
-            Map<String, Object> result = acceptanceService.markOrderPaid(scope, orderNo, paymentNo, intentNo);
+            Map<String, Object> result = new LinkedHashMap<>(acceptanceService.markOrderPaid(scope, orderNo, paymentNo, intentNo));
+            fulfillmentProcessService.onOrderPaid(scope, orderNo, paymentNo, intentNo)
+                .ifPresent(process -> {
+                    result.put("fulfillmentProcessNo", process.get("processNo"));
+                    result.put("fulfillmentStatus", process.get("status"));
+                    result.put("omsOrderNo", process.get("omsOrderNo"));
+                });
             return ResponseEntity.ok(Result.ok(result, TraceContext.getOrCreate()));
         } catch (DcException e) {
             HttpStatus status = switch (e.getErrorCode()) {

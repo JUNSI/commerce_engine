@@ -92,6 +92,60 @@ public class SpokeOperationsService {
         return invoke("oms", "inventory-sync", "POST", "/inventory/sync", payload, idempotencyKey, true);
     }
 
+    public Map<String, Object> omsInventoryReserve(Map<String, Object> body, String idempotencyKey) {
+        requireInventoryFields(body);
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "inventory-reserve", "POST", "/inventory/reserve", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsInventoryRelease(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || (body.get("reservationNo") == null && body.get("orderNo") == null)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "reservationNo or orderNo is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "inventory-release", "POST", "/inventory/release", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsInventoryConvert(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || (body.get("reservationNo") == null && body.get("orderNo") == null)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "reservationNo or orderNo is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "inventory-convert", "POST", "/inventory/convert", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsInventoryReservationStatus(String reservationNo) {
+        String no = requirePath(reservationNo, "reservationNo");
+        return invoke("oms", "inventory-reservation-status", "GET",
+            "/inventory/reservations/" + encode(no), null, null, true);
+    }
+
+    public Map<String, Object> omsInventoryRestock(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.get("orderNo") == null || String.valueOf(body.get("orderNo")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "orderNo is required for restock");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "inventory-restock", "POST", "/inventory/restock", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsReturn(String orderNo, Map<String, Object> body, String idempotencyKey) {
+        String no = requirePath(orderNo, "orderNo");
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "return", "POST", "/orders/" + encode(no) + "/return", payload, idempotencyKey, true);
+    }
+
+    public Map<String, Object> omsExchange(String orderNo, Map<String, Object> body, String idempotencyKey) {
+        String no = requirePath(orderNo, "orderNo");
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("oms", "exchange", "POST", "/orders/" + encode(no) + "/exchange", payload, idempotencyKey, true);
+    }
+
     public Map<String, Object> omsPreorder(Map<String, Object> body, String idempotencyKey) {
         if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
@@ -257,6 +311,16 @@ public class SpokeOperationsService {
                 .orElse("oms-unbound");
         }
         return spokeKey + "-spoke";
+    }
+
+    private static void requireInventoryFields(Map<String, Object> body) {
+        if (body == null || body.get("sku") == null || String.valueOf(body.get("sku")).isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
+        }
+        Object qty = body.get("quantity");
+        if (!(qty instanceof Number n) || n.intValue() <= 0) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "quantity must be a positive number");
+        }
     }
 
     private static void requireOrderNo(Map<String, Object> body, String key) {
