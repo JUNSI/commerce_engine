@@ -20,7 +20,8 @@ public class CanonicalMigrationManifest {
                     "V40__checkout_cart_lineage.sql",
                     "V41__checkout_quote_snapshot.sql",
                     "V42__order_checkout_quote.sql",
-                    "V43__scoped_command_receipt.sql"
+                    "V43__scoped_command_receipt.sql",
+                    "V44__checkout_invoice_request.sql"
             ),
             "integration", List.of(
                     "V1__application_platform.sql",

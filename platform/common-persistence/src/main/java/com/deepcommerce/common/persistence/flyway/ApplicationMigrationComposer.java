@@ -129,6 +129,7 @@ public class ApplicationMigrationComposer {
             case "V41__checkout_quote_snapshot.sql" -> List.of("checkout_quote_snapshot");
             case "V42__order_checkout_quote.sql" -> List.of("order_checkout_quote");
             case "V43__scoped_command_receipt.sql" -> List.of("scoped_command_receipt");
+            case "V44__checkout_invoice_request.sql" -> List.of("checkout_invoice_request");
             default -> List.of();
         };
     }

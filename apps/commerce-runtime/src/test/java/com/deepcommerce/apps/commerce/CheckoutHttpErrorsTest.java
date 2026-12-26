@@ -77,12 +77,13 @@ class CheckoutHttpErrorsTest {
 
     @Test
     void incompleteScopesCannotReadReceipts() throws Exception {
-        for (var scope : java.util.List.of(
-                TransactionScope.builder().tenantId("Tenant").marketId("CN").sellingEntityId("retail").build(),
-                TransactionScope.builder().tenantId("Tenant").maisonId("A").sellingEntityId("retail").build(),
-                TransactionScope.builder().tenantId("Tenant").maisonId("A").marketId("CN").build(),
-                TransactionScope.builder().tenantId("default").maisonId("A").marketId("CN").sellingEntityId("retail").build())) {
-            TransactionScopeContext.set(scope);
+        for (var builder : java.util.List.of(
+                TransactionScope.builder().tenantId("Tenant").marketId("CN").sellingEntityId("retail"),
+                TransactionScope.builder().tenantId("Tenant").maisonId("A").sellingEntityId("retail"),
+                TransactionScope.builder().tenantId("Tenant").maisonId("A").marketId("CN"),
+                TransactionScope.builder().tenantId("default").maisonId("A").marketId("CN").sellingEntityId("retail"))) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, builder::build);
+            TransactionScopeContext.clear();
             mvc.perform(post("/checkout").header("Idempotency-Key", "k").principal(() -> "buyer"))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("403"));
         }

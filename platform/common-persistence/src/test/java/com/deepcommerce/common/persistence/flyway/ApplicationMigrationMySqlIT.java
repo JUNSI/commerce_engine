@@ -506,7 +506,7 @@ class ApplicationMigrationMySqlIT {
                 + " WHERE installed_rank <= 4 ORDER BY installed_rank";
         var original = jdbc.queryForList(history);
         assertEquals(4, original.size());
-        assertEquals(7, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(8, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(original, jdbc.queryForList(history));
         assertEquals(before, jdbc.queryForList(query));
@@ -543,7 +543,7 @@ class ApplicationMigrationMySqlIT {
         jdbc.update("INSERT INTO order_ownership(order_id,order_no,tenant_id) VALUES (7,'o7','Tenant')");
         jdbc.update("INSERT INTO cart_ownership(cart_id,tenant_id,customer_id,session_id)"
                 + " VALUES (9,'Tenant',2,'opaque-session')");
-        assertEquals(5, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(6, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(7L, jdbc.queryForObject("SELECT order_id FROM order_ownership"
                 + " WHERE principal_key IS NULL AND order_no='o7'", Long.class));
         assertEquals(9L, jdbc.queryForObject("SELECT cart_id FROM cart_ownership WHERE principal_key IS NULL"
@@ -578,7 +578,7 @@ class ApplicationMigrationMySqlIT {
         Flyway.configure().dataSource(db).locations("classpath:db/ce-mysql/commerce")
                 .target("39").load().migrate();
         var jdbc = new JdbcTemplate(db);
-        assertEquals(4, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(5, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
         jdbc.queryForList("SELECT master_line_id, checkout_line_id FROM checkout_cart_lineage");
         jdbc.queryForList("SELECT cart_version, principal_key FROM checkout_quote_snapshot");
@@ -601,11 +601,24 @@ class ApplicationMigrationMySqlIT {
     }
 
     @Test
+    void v43UpgradeDoesNotInferInvoiceRequests() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-mysql/commerce")
+                .target("43").load().migrate();
+        assertEquals(1, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM checkout_invoice_request", Integer.class));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO checkout_invoice_request(order_id,request_body) VALUES (42,JSON_OBJECT())"));
+    }
+
+    @Test
     void commerceEmptyAndRestart() throws SQLException {
         var db = freshDatabase();
-        assertEquals(11, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(12, composer.prepare("commerce", db).migrate().migrationsExecuted);
         var jdbc = new JdbcTemplate(db);
-        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38", "39", "40", "41", "42", "43"),
+        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38", "39", "40", "41", "42", "43", "44"),
                 jdbc.queryForList("SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
         jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES (1,'line-A','sku',2,'CNY')");
         assertEquals("line-A", jdbc.queryForObject("SELECT line_id FROM order_items WHERE order_id=1", String.class));
