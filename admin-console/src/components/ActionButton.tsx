@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Loader2, AlertCircle } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Loader2, AlertCircle, RefreshCw } from 'lucide-react'
 
 interface ActionButtonProps {
   label: string
@@ -11,14 +11,11 @@ interface ActionButtonProps {
   loading?: boolean
   variant?: 'primary' | 'danger' | 'ghost'
   size?: 'sm' | 'md'
+  type?: 'button' | 'submit'
 }
 
 /**
- * ActionButton with four states (RP-C4):
- * - Normal: clickable
- * - Disabled: gray with tooltip reason
- * - Conflict: red with refresh hint
- * - Loading: spinner
+ * ActionButton with explicit normal/disabled/conflict/loading states.
  */
 export default function ActionButton({
   label,
@@ -30,44 +27,54 @@ export default function ActionButton({
   loading = false,
   variant = 'primary',
   size = 'md',
+  type = 'button',
 }: ActionButtonProps) {
   const [showTooltip, setShowTooltip] = useState(false)
-
-  const base =
-    size === 'sm'
-      ? 'px-2.5 py-1 text-xs rounded-md'
-      : 'px-4 py-1.5 text-sm rounded-lg'
-
+  const tooltipId = useId()
+  const base = size === 'sm'
+    ? 'min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs rounded-md'
+    : 'min-h-[40px] px-4 py-1.5 text-sm rounded-md'
   const variantClass = conflict
-    ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+    ? 'bg-status-error-bg text-status-error border border-status-error-border hover:opacity-90'
     : disabled
-    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+    ? 'bg-surface-subtle text-surface-disabled cursor-not-allowed border border-surface-border'
     : variant === 'primary'
-    ? 'bg-primary-600 text-white hover:bg-primary-700'
+    ? 'bg-primary-700 text-white hover:bg-primary-800'
     : variant === 'danger'
-    ? 'bg-rose-600 text-white hover:bg-rose-700'
-    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-
+    ? 'bg-status-error-solid text-white hover:opacity-90'
+    : 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle'
   const isClickable = !disabled && !loading && !conflict
+  const tooltip = conflict ? (conflictReason || disabledReason) : disabledReason
 
   return (
-    <div className="relative inline-block">
+    <div
+      className="relative inline-block"
+      onMouseEnter={() => setShowTooltip(true)}
+      onMouseLeave={() => setShowTooltip(false)}
+      onFocus={() => setShowTooltip(true)}
+      onBlur={() => setShowTooltip(false)}
+    >
       <button
+        type={type}
         onClick={isClickable ? onClick : undefined}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-        className={`inline-flex items-center gap-1.5 font-medium transition-colors ${base} ${variantClass}`}
+        disabled={disabled || loading}
+        aria-disabled={!isClickable || undefined}
+        aria-busy={loading || undefined}
+        aria-describedby={tooltip ? tooltipId : undefined}
+        title={tooltip || undefined}
+        className={`inline-flex items-center gap-1.5 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${base} ${variantClass}`}
       >
-        {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-        {conflict && <AlertCircle className="w-3.5 h-3.5" />}
+        {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+        {conflict && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}
         <span>{label}</span>
       </button>
-
-      {showTooltip && (disabledReason || conflictReason) && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-slate-800 text-white text-[11px] rounded-md whitespace-nowrap z-50 shadow-lg">
-          {conflict ? conflictReason : disabledReason}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
+      {showTooltip && tooltip && (
+        <div id={tooltipId} role="tooltip" className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-primary-900 text-white text-xs rounded-md whitespace-nowrap z-50 shadow-md">
+          {tooltip}
         </div>
+      )}
+      {conflict && (
+        <RefreshCw className="w-3 h-3 text-status-error inline ml-1" aria-hidden="true" />
       )}
     </div>
   )

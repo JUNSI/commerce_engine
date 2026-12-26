@@ -1,89 +1,95 @@
 /**
  * Design Tokens - Colors
- * 语义化颜色定义，供全站组件使用。
+ * Navy governance palette from the platform UX specification.
  */
 
 export const colors = {
-  // 品牌色
+  // 品牌色 / 导航色
   brand: {
-    primary: '#1677ff',
-    primaryHover: '#4096ff',
-    primaryActive: '#0958d9',
+    primary: '#142536',
+    primaryHover: '#234560',
+    primaryActive: '#19364D',
+    accent: '#B29868',
   },
 
   // 状态色
   status: {
-    success: '#52c41a',
-    warning: '#faad14',
-    error: '#f5222d',
-    info: '#1677ff',
-    processing: '#1677ff',
+    success: '#167653',
+    warning: '#98600A',
+    error: '#B93838',
+    info: '#285FA5',
+    processing: '#285FA5',
   },
 
   // 集成健康状态（FE-04）
   health: {
-    healthy: '#52c41a',
-    degraded: '#faad14',
-    unhealthy: '#f5222d',
-    disabled: '#d9d9d9',
+    healthy: '#167653',
+    degraded: '#98600A',
+    unhealthy: '#B93838',
+    disabled: '#8C98A4',
   },
 
   // 渠道矩阵状态（FE-03）
   capability: {
-    enabled: '#52c41a',
-    disabled: '#d9d9d9',
-    inherited: '#1677ff',
-    restricted: '#faad14',
-    unavailable: '#f5222d',
-    notApplicable: '#8c8c8c',
+    enabled: '#167653',
+    disabled: '#8C98A4',
+    inherited: '#285FA5',
+    restricted: '#98600A',
+    unavailable: '#B93838',
+    notApplicable: '#8C98A4',
   },
 
   // 审批链状态（FE-01B）
   approval: {
-    approved: '#52c41a',
-    rejected: '#f5222d',
-    pending: '#faad14',
-    escalated: '#722ed1',
+    approved: '#167653',
+    rejected: '#B93838',
+    pending: '#98600A',
+    escalated: '#285FA5',
   },
 
   // 交易追踪状态（FE-06）
   trace: {
-    success: '#52c41a',
-    failure: '#f5222d',
-    pending: '#faad14',
-    timeout: '#fa8c16',
-    unknown: '#d9d9d9',
+    success: '#167653',
+    failure: '#B93838',
+    pending: '#98600A',
+    timeout: '#98600A',
+    unknown: '#566574',
   },
 
   // 中性色
   neutral: {
     white: '#ffffff',
-    gray100: '#f5f5f5',
-    gray200: '#eeeeee',
-    gray300: '#e0e0e0',
-    gray400: '#bdbdbd',
-    gray500: '#9e9e9e',
-    gray600: '#757575',
-    gray700: '#616161',
-    gray800: '#424242',
-    gray900: '#212121',
+    gray100: '#F5F6F8',
+    gray200: '#E2E6EB',
+    gray300: '#D5DBE1',
+    gray400: '#AAB4BF',
+    gray500: '#8C98A4',
+    gray600: '#6B7785',
+    gray700: '#566574',
+    gray800: '#2A3A4B',
+    gray900: '#182330',
     black: '#000000',
   },
 
   // 文本色
   text: {
-    primary: 'rgba(0, 0, 0, 0.88)',
-    secondary: 'rgba(0, 0, 0, 0.65)',
-    disabled: 'rgba(0, 0, 0, 0.25)',
+    primary: '#182330',
+    secondary: '#566574',
+    disabled: '#8C98A4',
     inverse: '#ffffff',
   },
 
   // 背景色
   bg: {
-    page: '#f0f2f5',
+    page: '#F5F6F8',
     card: '#ffffff',
     elevated: '#ffffff',
-    overlay: 'rgba(0, 0, 0, 0.45)',
+    overlay: 'rgba(20, 37, 54, 0.45)',
+  },
+
+  border: {
+    default: '#E2E6EB',
+    strong: '#CBD3DC',
   },
 } as const
 

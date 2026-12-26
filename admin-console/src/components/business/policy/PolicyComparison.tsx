@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { ArrowRightLeft } from 'lucide-react'
 import type { PolicyResult } from './ResultCard'
+import { formatMoney, formatPercent } from '@/utils/format'
+import Badge from '@/components/ui/Badge'
 
 interface PolicyComparisonProps {
   baseline: PolicyResult | null
@@ -12,78 +14,70 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
 
   if (!baseline || !current) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center">
-        <p className="text-sm text-slate-400">{t('common.noData')}</p>
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5 text-center">
+        <p className="text-sm text-surface-muted">{t('common.noData')}</p>
       </div>
     )
   }
 
+  const currency = baseline.currency || current.currency || 'CNY'
   const differences: { label: string; baseline: string; current: string; changed: boolean }[] = [
     {
-      label: 'Eligibility',
+      label: t('policy.eligibility'),
       baseline: baseline.eligible ? t('policy.eligible') : t('policy.ineligible'),
       current: current.eligible ? t('policy.eligible') : t('policy.ineligible'),
       changed: baseline.eligible !== current.eligible,
     },
     {
-      label: 'Policy',
-      baseline: baseline.policyName || '-',
-      current: current.policyName || '-',
+      label: t('policy.policyName'),
+      baseline: baseline.policyName || '—',
+      current: current.policyName || '—',
       changed: baseline.policyName !== current.policyName,
     },
     {
-      label: 'Discount',
-      baseline: baseline.discountRate !== undefined ? `${(baseline.discountRate * 100).toFixed(0)}%` : '-',
-      current: current.discountRate !== undefined ? `${(current.discountRate * 100).toFixed(0)}%` : '-',
+      label: t('policy.discount'),
+      baseline: formatPercent(baseline.discountRate),
+      current: formatPercent(current.discountRate),
       changed: baseline.discountRate !== current.discountRate,
     },
     {
-      label: 'Final Price',
-      baseline: baseline.finalPrice !== undefined ? `¥${baseline.finalPrice.toFixed(2)}` : '-',
-      current: current.finalPrice !== undefined ? `¥${current.finalPrice.toFixed(2)}` : '-',
+      label: t('policy.finalPrice'),
+      baseline: formatMoney(baseline.finalPrice, baseline.currency || currency),
+      current: formatMoney(current.finalPrice, current.currency || currency),
       changed: baseline.finalPrice !== current.finalPrice,
+    },
+    {
+      label: t('policy.policyRelease'),
+      baseline: baseline.policyReleaseId || '—',
+      current: current.policyReleaseId || '—',
+      changed: baseline.policyReleaseId !== current.policyReleaseId,
     },
   ]
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
-        <ArrowRightLeft className="w-4 h-4 text-slate-500" />
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Policy Comparison
-        </h3>
+    <div className="bg-surface-card border border-surface-border rounded-md overflow-hidden">
+      <div className="px-4 py-3 border-b border-surface-border flex items-center gap-2">
+        <ArrowRightLeft className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+        <h3 className="text-sm font-semibold text-surface-ink">{t('policy.comparisonTitle')}</h3>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 dark:bg-slate-800">
+        <table className="w-full text-sm min-w-[560px]">
+          <thead className="bg-surface-subtle">
             <tr>
-              <th className="px-4 py-2.5 text-left font-medium text-slate-500">Attribute</th>
-              <th className="px-4 py-2.5 text-left font-medium text-slate-500">Baseline</th>
-              <th className="px-4 py-2.5 text-left font-medium text-slate-500">Current</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.attribute')}</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.baseline')}</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.draft')}</th>
             </tr>
           </thead>
           <tbody>
             {differences.map((diff) => (
-              <tr
-                key={diff.label}
-                className={`border-b border-slate-100 dark:border-slate-800 ${
-                  diff.changed ? 'bg-amber-50/50 dark:bg-amber-900/10' : ''
-                }`}
-              >
-                <td className="px-4 py-3 font-medium text-slate-600 dark:text-slate-300">
-                  {diff.label}
-                </td>
-                <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{diff.baseline}</td>
+              <tr key={diff.label} className={`border-b border-surface-border/60 ${diff.changed ? 'bg-status-warning-bg/50' : ''}`}>
+                <td className="px-4 py-3 font-medium text-surface-muted">{diff.label}</td>
+                <td className="px-4 py-3 text-surface-ink">{diff.baseline}</td>
                 <td className="px-4 py-3">
-                  <span className={diff.changed ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-slate-700 dark:text-slate-200'}>
-                    {diff.current}
-                  </span>
-                  {diff.changed && (
-                    <span className="ml-2 text-[10px] px-1.5 py-0.5 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-full">
-                      Changed
-                    </span>
-                  )}
+                  <span className={diff.changed ? 'text-status-warning font-medium' : 'text-surface-ink'}>{diff.current}</span>
+                  {diff.changed && <Badge tone="warning" size="sm" className="ml-2">{t('policy.changed')}</Badge>}
                 </td>
               </tr>
             ))}

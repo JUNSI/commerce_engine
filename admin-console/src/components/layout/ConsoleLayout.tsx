@@ -1,78 +1,100 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import TopBar from './TopBar'
-import AppMenu from '../AppMenu'
+import SideNav from './SideNav'
+import { PageTitleProvider } from '@/contexts/PageTitleContext'
 import { useConsole } from '@/contexts/ConsoleContext'
 
 interface ConsoleLayoutProps {
   children: React.ReactNode
 }
 
+const SIDEBAR_STORAGE_KEY = 'ce:ui.sidebar.collapsed'
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY)
+    if (stored !== null) return stored === 'true'
+  } catch {
+    // ignore storage access failures
+  }
+  return typeof window !== 'undefined' && window.innerWidth < 1280
+}
+
 export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
-  const { state, toggleSideNav } = useConsole()
+  const { t } = useTranslation()
+  const { state } = useConsole()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(readInitialSidebarCollapsed)
+  const previousWorkspaceIdRef = useRef<string | null>(state.workspaceId ?? null)
+
+  // Workspace-scoped record detail URLs (e.g. /oc/orders/:id) belong to the previous
+  // workspace; return to the list instead of requesting another workspace's record.
+  useEffect(() => {
+    const previous = previousWorkspaceIdRef.current
+    const next = state.workspaceId ?? null
+    previousWorkspaceIdRef.current = next
+    if (previous && next && previous !== next && /^\/oc\/orders\/[^/]+\/?$/.test(location.pathname)) {
+      navigate('/commerce?tab=orders', { replace: true })
+    }
+  }, [state.workspaceId, location.pathname, navigate])
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === null) {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed))
+      }
+    } catch {
+      // ignore storage access failures
+    }
+  }, [collapsed])
 
   const toggleMobile = useCallback(() => {
-    setMobileOpen(prev => !prev)
+    setMobileOpen((prev) => !prev)
+  }, [])
+  const closeMobile = useCallback(() => {
+    setMobileOpen(false)
+  }, [])
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next))
+      } catch {
+        // ignore storage access failures
+      }
+      return next
+    })
   }, [])
 
-  const sideNavWidth = state.sideNavCollapsed ? 64 : 256
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
-      {/* Top Bar */}
-      <TopBar
-        onMenuToggle={toggleMobile}
+    <PageTitleProvider>
+    <div className="min-h-screen bg-surface-page text-surface-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:rounded-md focus:border focus:border-surface-border focus:bg-surface-card focus:px-3 focus:py-2 focus:text-surface-ink"
+      >
+        {t('common.skipToContent', { defaultValue: 'Skip to main content' })}
+      </a>
+      <SideNav
+        collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        onMobileClose={closeMobile}
       />
-
-      {/* Side Navigation */}
       <div
-        className="fixed left-0 top-14 bottom-0 z-30 hidden lg:block transition-all duration-200 ease-in-out"
-        style={{ width: sideNavWidth }}
+        className={`min-h-screen min-w-0 transition-[padding] duration-200 ease-in-out ${
+          collapsed ? 'lg:pl-[var(--sidenav-rail)]' : 'lg:pl-[var(--sidenav-w)]'
+        }`}
       >
-        <AppMenu
-          collapsed={state.sideNavCollapsed}
-        />
+        <TopBar onMenuToggle={toggleMobile} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+        <main id="main-content">
+          <div className="mx-auto min-w-0 max-w-[1440px] p-4 sm:p-6 lg:p-8">{children}</div>
+        </main>
       </div>
-
-      {/* Mobile Side Navigation */}
-      <div className="lg:hidden">
-        <AppMenu
-          mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
-        />
-      </div>
-
-      {/* Collapse Toggle (desktop, floating) */}
-      <button
-        onClick={toggleSideNav}
-        className="hidden lg:flex fixed z-30 items-center justify-center w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow transition-shadow"
-        style={{
-          left: sideNavWidth - 12,
-          top: 72,
-        }}
-        aria-label={state.sideNavCollapsed ? 'Expand navigation' : 'Collapse navigation'}
-      >
-        <svg
-          className={`w-3 h-3 text-slate-500 transition-transform duration-200 ${state.sideNavCollapsed ? 'rotate-180' : ''}`}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-
-      {/* Main Content */}
-      <main
-        className="pt-14 transition-all duration-200 ease-in-out"
-        style={{
-          marginLeft: typeof window !== 'undefined' && window.innerWidth >= 1024 ? sideNavWidth : 0,
-        }}
-      >
-        <div className="p-6">
-          {children}
-        </div>
-      </main>
     </div>
+    </PageTitleProvider>
   )
 }

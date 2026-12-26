@@ -1,0 +1,13 @@
+# Playwright
+test-results/
+e2e-report/
+playwright/.cache/
+
+# Vitest coverage
+coverage/
+
+# Local env
+.env.local
+
+# Playwright storage state (generated local dev tokens)
+e2e/.auth/

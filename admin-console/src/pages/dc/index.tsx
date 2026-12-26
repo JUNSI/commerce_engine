@@ -1,682 +1,321 @@
-import { useEffect, useState } from 'react'
-import { useLocation, Link } from 'react-router-dom'
+import NativeSelect from '@/components/ui/NativeSelect'
+import { useMemo, useState } from 'react'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import {
-  Server, Database,
-  RefreshCw, ShoppingCart, ChevronDown, ChevronUp,
-  Users, CreditCard, PackageCheck, Clock, AlertCircle,
-  CheckCircle2, XCircle, Loader2, Layers, Box, Truck
-} from 'lucide-react'
+import { Activity, ChevronDown, ChevronUp, Clock, Database, Layers, Search, Server, Truck } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import PageState from '@/components/PageState'
+import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
-import { dcApi, dashboardApi, orderApi, paymentApi } from '@/services/api'
+import StatusBadge from '@/components/ui/StatusBadge'
+import type { RuntimeMetricsTarget } from '@/services/api'
+import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime } from '@/utils/format'
+import { formatInteger, formatPercent, isNum } from '@/components/business/monitoring/monitoringFormat'
+import ServiceMonitorDetail from './ServiceMonitorDetail'
+import {
+  categorizeService,
+  formatServiceName,
+  getStatusType,
+  healthLabelKey,
+  healthTone,
+  humanizeDetail,
+  normalizeResponse,
+  useInfrastructureHealth,
+  useRuntimeMetrics,
+} from './dcUtils'
 
-/* ─── Constants & Helpers ─── */
-
-const INFRA_KEYWORDS = ['mysql', 'redis', 'rabbitmq', 'elasticsearch', 'mongodb', 'minio', 'vault', 'keycloak', 'prometheus', 'grafana', 'es']
-
-const CATEGORY_LABELS: Record<string, string> = {
-  infra: '基础设施',
-  core: '核心业务',
-  adapter: '接入',
-  bff: 'BFF',
-}
-
-const CATEGORY_ICONS: Record<string, React.ElementType> = {
-  infra: Database,
-  core: Server,
-  adapter: Truck,
-  bff: Layers,
-}
-
-function categorizeService(name: string): 'infra' | 'core' | 'adapter' | 'bff' {
-  const n = name.toLowerCase()
-  if (INFRA_KEYWORDS.some(k => n.includes(k))) return 'infra'
-  if (n.startsWith('bff-') || n === 'admin-bff-service' || n === 'auth-forwarder-service') return 'bff'
-  if (n.includes('-adapter') || n.startsWith('oms-') || n.startsWith('pay-') || n.startsWith('logi-') || n.startsWith('fapiao-') || n.startsWith('addr-') || n.startsWith('map-') || n.startsWith('sap-') || n.startsWith('rwf-') || n.startsWith('swse-') || n.startsWith('tmall-') || n.startsWith('crm-')) return 'adapter'
-  return 'core'
-}
-
-function getStatusType(status: string, detail: string): 'up' | 'down' | 'undeployed' | 'unknown' {
-  if (status === 'UP' || status.startsWith('UP')) return 'up'
-  if (status.startsWith('DOWN')) {
-    if (detail.includes('Failed to resolve')) return 'undeployed'
-    return 'down'
-  }
-  return 'unknown'
-}
-
-function parseHealthJson(detail: string): Record<string, any> | null {
-  try {
-    return JSON.parse(detail)
-  } catch {
-    return null
-  }
-}
-
-function extractHealthSummary(health: Record<string, any> | null): string[] {
-  if (!health) return []
-  const components = health.components || {}
-  const summary: string[] = []
-  const keyMap: Record<string, string> = {
-    db: 'DB',
-    redis: 'Redis',
-    rabbit: 'RabbitMQ',
-    mongo: 'MongoDB',
-    diskSpace: 'Disk',
-    ping: 'Ping',
-    grpcChannel: 'gRPC',
-    elasticsearch: 'ES',
-  }
-  for (const [key, label] of Object.entries(keyMap)) {
-    if (components[key]) {
-      summary.push(`${label}: ${components[key].status}`)
-    }
-  }
-  return summary
-}
-
-function formatServiceName(key: string): string {
-  return key
-    .replace(/-service$/, '')
-    .replace(/-adapter$/, '')
-    .split('-')
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ')
-}
-
-/* ─── Status Badge ─── */
-
-function StatusBadge({ type }: { type: 'up' | 'down' | 'undeployed' | 'unknown' }) {
-  if (type === 'up') {
-    return <Badge tone="success"><CheckCircle2 className="w-3 h-3 mr-1" />UP</Badge>
-  }
-  if (type === 'undeployed') {
-    return <Badge tone="info"><Box className="w-3 h-3 mr-1" />未部署</Badge>
-  }
-  if (type === 'down') {
-    return <Badge tone="danger"><XCircle className="w-3 h-3 mr-1" />DOWN</Badge>
-  }
-  return <Badge tone="warning"><AlertCircle className="w-3 h-3 mr-1" />UNKNOWN</Badge>
-}
-
-/* ─── Health Card ─── */
-
-function HealthCard({ name, status, detail, responseTimeMs }: {
+function HealthCard({
+  name,
+  entry,
+  target,
+  monitorHref,
+}: {
   name: string
-  status: string
-  detail: string
-  responseTimeMs: number
+  entry: import('./dcUtils').HealthEntry
+  target?: RuntimeMetricsTarget
+  monitorHref: string
 }) {
+  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
-  const statusType = getStatusType(status, detail)
-  const isUp = statusType === 'up'
-  const health = isUp ? parseHealthJson(detail) : null
-  const summary = extractHealthSummary(health)
-  const displayName = formatServiceName(name)
-
-  const borderColor = isUp ? 'border-l-emerald-400' : statusType === 'undeployed' ? 'border-l-slate-300' : 'border-l-rose-400'
-  const iconBg = isUp ? 'bg-emerald-50 text-emerald-600' : statusType === 'undeployed' ? 'bg-slate-50 text-slate-400' : 'bg-rose-50 text-rose-600'
-
-  const detailText = isUp
-    ? (summary.length > 0 ? summary.join(' | ') : detail)
-    : detail
-
-  const isJsonDetail = isUp && health !== null
-  const needsTruncate = detailText.length > 80
+  const type = getStatusType(entry.status, entry.detail)
+  const iconColor = type === 'up' ? 'text-status-success bg-status-success-bg' : type === 'down' ? 'text-status-error bg-status-error-bg' : 'text-status-warning bg-status-warning-bg'
+  const detail = humanizeDetail(entry.detail)
+  const hasDetail = detail !== '—' || entry.checkedAt || entry.source || entry.reasonCode
+  const metricsAvailable = target?.available === true
+  const res = target?.resources
+  const traf = target?.traffic
+  const msg = target?.messaging
+  const logs = target?.logs
+  const serverErrors = traf?.serverErrorCount
+  const dlq = msg?.dlqUnresolved
+  const logErrors = logs?.errorCount
+  const pendingBacklog = (isNum(msg?.inboxPending) ? msg.inboxPending : 0) + (isNum(msg?.outboxPending) ? msg.outboxPending : 0)
 
   return (
-    <Card className={`border-l-4 ${borderColor}`}>
-      <div className="flex items-start justify-between">
+    <div className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-4">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
-            <Server className="w-4 h-4" />
+          <div className={`p-2 rounded-md shrink-0 ${iconColor}`}>
+            <Server className="w-4 h-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-800 truncate" title={name}>{displayName}</div>
+            <div className="text-sm font-semibold text-surface-ink truncate" title={name}>{formatServiceName(name)}</div>
+            <div className="text-xs text-surface-muted font-mono truncate" title={name}>{name}</div>
           </div>
         </div>
-        <div className="shrink-0 ml-2">
-          <StatusBadge type={statusType} />
-        </div>
+        <StatusBadge tone={healthTone(type)} label={t(healthLabelKey(type))} size="sm" />
       </div>
-
-      <div className="mt-2">
-        {isJsonDetail ? (
-          <div className="space-y-1">
-            {summary.slice(0, expanded ? undefined : 3).map((s, i) => (
-              <div key={i} className="flex items-center gap-1.5 text-xs">
-                <span className={`w-1.5 h-1.5 rounded-full ${s.includes('UP') ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                <span className="text-slate-600">{s}</span>
-              </div>
-            ))}
-            {summary.length > 3 && !expanded && (
-              <span className="text-[10px] text-slate-400">+{summary.length - 3} more</span>
-            )}
-          </div>
-        ) : (
-          <p className={`text-xs text-slate-500 ${expanded ? '' : 'line-clamp-2'}`}>
-            {detailText}
-          </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-surface-muted">
+        {entry.responseTimeMs !== undefined && (
+          <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" aria-hidden="true" />{entry.responseTimeMs}ms</span>
         )}
+        {entry.checkedAt && <span>{formatDateTime(entry.checkedAt)}</span>}
+        {entry.source && <span>{entry.source}</span>}
       </div>
-
-      <div className="mt-3 flex items-center justify-between">
-        <span className="flex items-center gap-1 text-[10px] text-slate-400">
-          <Clock className="w-3 h-3" />
-          {responseTimeMs}ms
-        </span>
-        {(needsTruncate || (isJsonDetail && summary.length > 3)) && (
+      {metricsAvailable && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {isNum(res?.cpuUsage) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.cpuUsage', { defaultValue: 'CPU usage' })} {formatPercent(res.cpuUsage)}
+            </Badge>
+          )}
+          {isNum(res?.heapUsageRatio) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.heapUsage', { defaultValue: 'Heap usage' })} {formatPercent(res.heapUsageRatio)}
+            </Badge>
+          )}
+          {isNum(traf?.totalRequests) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.totalRequests', { defaultValue: 'Total requests' })} {formatInteger(traf.totalRequests)}
+            </Badge>
+          )}
+          {isNum(serverErrors) && (
+            <Badge tone={serverErrors > 0 ? 'danger' : 'default'} size="sm">
+              {t('monitoring.serverErrors', { defaultValue: '5xx responses' })} {formatInteger(serverErrors)}
+            </Badge>
+          )}
+          {pendingBacklog > 0 && (
+            <Badge tone="warning" size="sm">
+              {t('monitoring.domainPendingEvents', { defaultValue: 'Pending events' })} {formatInteger(pendingBacklog)}
+            </Badge>
+          )}
+          {isNum(dlq) && dlq > 0 && (
+            <Badge tone="danger" size="sm">
+              {t('monitoring.dlqUnresolved', { defaultValue: 'Unresolved DLQ' })} {formatInteger(dlq)}
+            </Badge>
+          )}
+          {isNum(logErrors) && logErrors > 0 && (
+            <Badge tone="warning" size="sm">
+              {t('monitoring.logErrors', { defaultValue: 'Error logs' })} {formatInteger(logErrors)}
+            </Badge>
+          )}
+        </div>
+      )}
+      {hasDetail && (
+        <div className="mt-2">
           <button
-            onClick={() => setExpanded(!expanded)}
-            className="flex items-center gap-0.5 text-[10px] text-primary-600 hover:text-primary-700"
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            aria-controls={`health-detail-${name}`}
+            className="inline-flex min-h-[32px] items-center gap-1 text-xs text-status-info"
           >
-            {expanded ? <><ChevronUp className="w-3 h-3" />收起</> : <><ChevronDown className="w-3 h-3" />展开</>}
+            {expanded ? <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />}
+            {t(expanded ? 'common.collapse' : 'common.expand', { defaultValue: expanded ? 'Collapse' : 'Expand' })}
           </button>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-/* ─── Service Grid by Category ─── */
-
-function ServiceGrid({ entries }: { entries: [string, { status: string; detail: string; responseTimeMs: number }][] }) {
-  const [filter, setFilter] = useState<'all' | 'infra' | 'core' | 'adapter' | 'bff'>('all')
-
-  const byCategory: Record<string, typeof entries> = { infra: [], core: [], adapter: [], bff: [] }
-  for (const [name, data] of entries) {
-    const cat = categorizeService(name)
-    byCategory[cat].push([name, data])
-  }
-
-  const categories = (['infra', 'core', 'adapter', 'bff'] as const).filter(c => byCategory[c].length > 0)
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setFilter('all')}
-          className={`px-3 py-1 text-xs font-medium rounded-full transition ${filter === 'all' ? 'bg-primary-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+          {expanded && (
+            <div id={`health-detail-${name}`} className="mt-1 rounded-md bg-surface-subtle p-2 text-xs text-surface-secondary break-words space-y-1">
+              <div>{detail}</div>
+              {entry.reasonCode && <div className="font-mono">{entry.reasonCode}</div>}
+              {entry.healthSource && <div>{t('dc.healthSource', { defaultValue: 'Health source' })}: {entry.healthSource}</div>}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="mt-auto pt-3">
+        <Link
+          to={monitorHref}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
-          全部 ({entries.length})
-        </button>
-        {categories.map(cat => (
-          <button
-            key={cat}
-            onClick={() => setFilter(cat)}
-            className={`px-3 py-1 text-xs font-medium rounded-full transition ${filter === cat ? 'bg-primary-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-          >
-            {CATEGORY_LABELS[cat]} ({byCategory[cat].length})
-          </button>
-        ))}
+          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+          {t('monitoring.viewMonitor', { defaultValue: 'View monitor' })}
+        </Link>
       </div>
-
-      {(filter === 'all' ? categories : [filter]).map(cat => {
-        const items = byCategory[cat]
-        if (items.length === 0) return null
-        const Icon = CATEGORY_ICONS[cat] || Server
-        const upCount = items.filter(([, v]) => getStatusType(v.status, v.detail) === 'up').length
-        return (
-          <div key={cat}>
-            <div className="flex items-center gap-2 mb-3">
-              <Icon className="w-4 h-4 text-slate-500" />
-              <h3 className="text-sm font-semibold text-slate-700">{CATEGORY_LABELS[cat]}</h3>
-              <span className="text-xs text-slate-400">
-                {upCount}/{items.length} 正常
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {items.map(([key, value]) => (
-                <HealthCard key={key} name={key} {...value} />
-              ))}
-            </div>
-          </div>
-        )
-      })}
     </div>
   )
 }
 
-/* ─── Infra Tab ─── */
-
-function InfraTab() {
+function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
   const { t } = useTranslation()
-  const [data, setData] = useState<Record<string, { status: string; detail: string; responseTimeMs: number }> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useInfrastructureHealth()
+  const metricsQuery = useRuntimeMetrics()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
 
-  const fetch = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await dcApi.infrastructure()
-      setData(res)
-      setLastUpdate(new Date())
-    } catch (e: any) {
-      setError(e.message || 'Failed to fetch infrastructure health')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const normalized = useMemo(() => normalizeResponse(data), [data])
+  const allEntries = useMemo(() => Object.entries(normalized.entries), [normalized])
+  const targetByService = useMemo(() => {
+    const map = new Map<string, RuntimeMetricsTarget>()
+    for (const target of metricsQuery.data?.targets || []) map.set(target.service, target)
+    return map
+  }, [metricsQuery.data])
+  const entries = useMemo(() => allEntries.filter(([name, entry]) => {
+    const cat = categorizeService(name, entry)
+    return mode === 'infra' ? cat === 'infra' : cat !== 'infra'
+  }), [allEntries, mode])
 
-  useEffect(() => {
-    fetch()
-    const id = setInterval(fetch, 30000)
-    return () => clearInterval(id)
-  }, [])
+  const visible = useMemo(() => entries.filter(([name, entry]) => {
+    const query = search.trim().toLowerCase()
+    if (query && !name.toLowerCase().includes(query) && !formatServiceName(name).toLowerCase().includes(query)) return false
+    if (statusFilter !== 'all' && getStatusType(entry.status, entry.detail) !== statusFilter) return false
+    if (mode === 'services' && categoryFilter !== 'all' && categorizeService(name, entry) !== categoryFilter) return false
+    return true
+  }), [entries, search, statusFilter, categoryFilter, mode])
 
-  if (loading && !data) {
-    return (
-      <Card title={t('dc.infraHealthTitle')}>
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-primary-500" />
-          <span className="ml-2 text-sm text-slate-500">{t('common.loading')}</span>
-        </div>
-      </Card>
-    )
-  }
-
-  if (error && !data) {
-    return (
-      <Card title={t('dc.infraHealthTitle')}>
-        <div className="flex flex-col items-center justify-center py-12 text-rose-500">
-          <AlertCircle className="w-8 h-8 mb-2" />
-          <p className="text-sm">{error}</p>
-          <button onClick={fetch} className="mt-4 px-4 py-2 bg-primary-500 text-white text-sm rounded-lg hover:bg-primary-600 transition">
-            {t('common.retry')}
-          </button>
-        </div>
-      </Card>
-    )
-  }
-
-  const entries = data ? Object.entries(data).filter(([k]) => categorizeService(k) === 'infra') : []
   const upCount = entries.filter(([, v]) => getStatusType(v.status, v.detail) === 'up').length
+  const title = mode === 'infra' ? t('dc.infraHealthTitle') : t('dc.servicesHealthTitle')
+
+  if (isLoading && !data) {
+    return <Card title={title}><PageState state="loading" /></Card>
+  }
+  if (isError && !data) {
+    return (
+      <Card title={title}>
+        <EmptyState variant="error" description={apiErrorMessage(error, t, 'dc.loadFailed')} onRetry={() => void refetch()} />
+      </Card>
+    )
+  }
+
+  const categories = Array.from(new Set(entries.map(([name, entry]) => categorizeService(name, entry))))
+  const categoryLabel: Record<string, string> = {
+    infra: t('dc.categoryInfra', { defaultValue: 'Infrastructure' }),
+    core: t('dc.categoryCore', { defaultValue: 'Core services' }),
+    adapter: t('dc.categoryAdapter', { defaultValue: 'Adapters' }),
+    bff: t('dc.categoryBff', { defaultValue: 'BFF' }),
+  }
+  const categoryIcon: Record<string, React.ElementType> = { infra: Database, core: Server, adapter: Truck, bff: Layers }
+  const grouped = mode === 'services'
+    ? categories.map((cat) => ({ cat, items: visible.filter(([name, entry]) => categorizeService(name, entry) === cat) })).filter((g) => g.items.length > 0)
+    : [{ cat: 'infra', items: visible }]
+
+  const statusOptions = [
+    { value: 'all', label: t('common.all') },
+    { value: 'up', label: t('dc.healthUp') },
+    { value: 'down', label: t('dc.healthDown') },
+    { value: 'unknown', label: t('dc.healthUnknown') },
+    { value: 'disabled', label: t('dc.healthDisabled') },
+  ]
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500">
-            {t('dc.healthSummary', { up: upCount, total: entries.length })}
-          </span>
-          {lastUpdate && (
-            <span className="text-xs text-slate-400 flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              {lastUpdate.toLocaleTimeString()}
-            </span>
-          )}
+      {isError && data && (
+        <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
+          <span>{apiErrorMessage(error, t, 'dc.loadFailed')} · {t('dc.showingStale', { defaultValue: 'Showing last known data' })}</span>
+          <button type="button" onClick={() => void refetch()} className="underline">{t('common.retry')}</button>
         </div>
-        <button
-          onClick={fetch}
-          disabled={loading}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-primary-600 bg-primary-50 rounded-lg hover:bg-primary-100 transition disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {entries.map(([key, value]) => (
-          <HealthCard key={key} name={key} {...value} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/* ─── Services Tab ─── */
-
-function ServicesTab() {
-  const { t } = useTranslation()
-  const [data, setData] = useState<Record<string, { status: string; detail: string; responseTimeMs: number }> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
-
-  const fetch = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await dcApi.infrastructure()
-      setData(res)
-      setLastUpdate(new Date())
-    } catch (e: any) {
-      setError(e.message || 'Failed to fetch services health')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetch()
-    const id = setInterval(fetch, 30000)
-    return () => clearInterval(id)
-  }, [])
-
-  if (loading && !data) {
-    return (
-      <Card title={t('dc.servicesHealthTitle') || '业务服务健康'}>
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-primary-500" />
-          <span className="ml-2 text-sm text-slate-500">{t('common.loading')}</span>
-        </div>
-      </Card>
-    )
-  }
-
-  if (error && !data) {
-    return (
-      <Card title={t('dc.servicesHealthTitle') || '业务服务健康'}>
-        <div className="flex flex-col items-center justify-center py-12 text-rose-500">
-          <AlertCircle className="w-8 h-8 mb-2" />
-          <p className="text-sm">{error}</p>
-          <button onClick={fetch} className="mt-4 px-4 py-2 bg-primary-500 text-white text-sm rounded-lg hover:bg-primary-600 transition">
-            {t('common.retry')}
-          </button>
-        </div>
-      </Card>
-    )
-  }
-
-  const entries = data ? Object.entries(data).filter(([k]) => categorizeService(k) !== 'infra') : []
-  const upCount = entries.filter(([, v]) => getStatusType(v.status, v.detail) === 'up').length
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500">
-            {upCount}/{entries.length} 服务正常
-          </span>
-          {lastUpdate && (
-            <span className="text-xs text-slate-400 flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              {lastUpdate.toLocaleTimeString()}
-            </span>
-          )}
-        </div>
-        <button
-          onClick={fetch}
-          disabled={loading}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-primary-600 bg-primary-50 rounded-lg hover:bg-primary-100 transition disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
-      <ServiceGrid entries={entries} />
-    </div>
-  )
-}
-
-/* ─── Overview Tab ─── */
-
-function OverviewTab() {
-  const { t } = useTranslation()
-  const [kpi, setKpi] = useState<any>(null)
-  const [orders, setOrders] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const [kpiData, orderData] = await Promise.all([
-          dashboardApi.kpi(),
-          orderApi.list({ page: 0, size: 100 }),
-        ])
-        setKpi(kpiData)
-        setOrders(orderData.data || [])
-      } catch (e) {
-        console.error(e)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetch()
-  }, [])
-
-  const stats = kpi ? [
-    { labelKey: 'dc.totalOrders', value: String(kpi.totalOrders || 0), icon: ShoppingCart, tone: 'success' as const },
-    { labelKey: 'dc.pendingPayment', value: String(kpi.pendingPaymentOrders || 0), icon: CreditCard, tone: 'warning' as const },
-    { labelKey: 'dc.openTickets', value: String(kpi.openCareTickets || 0), icon: Users, tone: 'warning' as const },
-    { labelKey: 'dc.pendingApprovals', value: String(kpi.pendingApprovals || 0), icon: PackageCheck, tone: 'success' as const },
-  ] : []
-
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() - (6 - i))
-    return d.toISOString().slice(5, 10)
-  })
-
-  const trend = last7Days.map((date) => {
-    const count = orders.filter((o) => o.createdAt && o.createdAt.includes(date)).length
-    return { date, orders: count }
-  })
-  const maxOrders = Math.max(...trend.map((t) => t.orders), 1)
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}><div className="h-16 bg-slate-100 animate-pulse rounded" /></Card>
-          ))}
-        </div>
-        <Card><div className="h-48 bg-slate-100 animate-pulse rounded" /></Card>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {stats.map((s) => (
-          <Card key={s.labelKey}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-2xl font-bold text-slate-800">{s.value}</div>
-                <div className="text-xs text-slate-500 mt-1">{t(s.labelKey)}</div>
-              </div>
-              <div className={`p-2 rounded-lg ${s.tone === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}`}>
-                <s.icon className="w-5 h-5" />
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
-      <Card title={t('dc.sevenDayTrendTitle')}>
-        <div className="space-y-4">
-          {trend.map((item) => (
-            <div key={item.date} className="flex items-center gap-4">
-              <span className="w-12 text-xs text-slate-500">{item.date}</span>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs text-slate-600">{t('dc.ordersLabel')}: {item.orders}</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-2">
-                  <div className="h-full bg-primary-500 rounded-full transition-all" style={{ width: `${(item.orders / maxOrders) * 100}%` }} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-    </div>
-  )
-}
-
-/* ─── Realtime Tab ─── */
-
-function RealtimeTab() {
-  const { t } = useTranslation()
-  const [orders, setOrders] = useState<any[]>([])
-  const [payments, setPayments] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const [o, p] = await Promise.all([
-          orderApi.list({ page: 0, size: 20 }),
-          paymentApi.list({ page: 0, size: 20 }),
-        ])
-        setOrders(o.data || [])
-        setPayments(p.data || [])
-      } catch (e) {
-        console.error(e)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetch()
-  }, [])
-
-  const events = [
-    ...orders.map((o) => ({
-      time: o.createdAt ? new Date(o.createdAt).toLocaleTimeString() : '--:--:--',
-      type: 'ORDER',
-      content: `Order ${o.orderNo} ${o.status}`,
-      severity: o.status === 'CANCELLED' ? 'WARN' : 'INFO',
-    })),
-    ...payments.map((p) => ({
-      time: p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : '--:--:--',
-      type: 'PAYMENT',
-      content: `Payment ${p.paymentNo} ${p.status}`,
-      severity: p.status === 'FAILED' ? 'WARN' : 'INFO',
-    })),
-  ].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 20)
-
-  const channelStats: Record<string, number> = {}
-  orders.forEach((o) => {
-    const ch = o.channel || 'Web'
-    channelStats[ch] = (channelStats[ch] || 0) + 1
-  })
-  const totalChannelOrders = Object.values(channelStats).reduce((a, b) => a + b, 0) || 1
-  const channels = Object.entries(channelStats).map(([channel, count]) => ({
-    channel,
-    orders: count,
-    pct: Math.round((count / totalChannelOrders) * 100),
-  })).sort((a, b) => b.orders - a.orders)
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}><div className="h-12 bg-slate-100 animate-pulse rounded" /></Card>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-6">
-          <Card><div className="h-48 bg-slate-100 animate-pulse rounded" /></Card>
-          <Card><div className="h-48 bg-slate-100 animate-pulse rounded" /></Card>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <div className="text-3xl font-bold text-primary-600">{orders.length}</div>
-          <div className="text-xs text-slate-500 mt-1">{t('dc.todayOrders')}</div>
-        </Card>
-        <Card>
-          <div className="text-3xl font-bold text-emerald-600">
-            ¥{(payments.filter((p) => p.status === 'SUCCESS').reduce((sum, p) => sum + (p.amount || 0), 0) / 10000).toFixed(1)}w
+      )}
+      <div className="rounded-md border border-surface-border bg-surface-card p-4 flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="relative min-w-[180px]">
+            <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t('common.search')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('dc.searchService', { defaultValue: 'Search service...' })}
+              className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+            />
           </div>
-          <div className="text-xs text-slate-500 mt-1">{t('dc.todayGMV')}</div>
-        </Card>
-        <Card>
-          <div className="text-3xl font-bold text-amber-600">
-            {orders.length > 0 ? Math.round((orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PAID').length / orders.length) * 100) : 0}%
+          <div>
+            <label htmlFor={`dc-status-${mode}`} className="block text-xs text-surface-muted mb-1">{t('dc.status')}</label>
+            <NativeSelect id={`dc-status-${mode}`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+              {statusOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            </NativeSelect>
           </div>
-          <div className="text-xs text-slate-500 mt-1">{t('dc.fulfillmentRate')}</div>
-        </Card>
-        <Card>
-          <div className="text-3xl font-bold text-rose-600">
-            {orders.filter((o) => o.status === 'CANCELLED').length}
-          </div>
-          <div className="text-xs text-slate-500 mt-1">{t('dc.anomalyAlerts')}</div>
-        </Card>
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card title={t('dc.channelDistribution')}>
-          {channels.length === 0 ? (
-            <div className="text-sm text-slate-400 py-8 text-center">{t('common.noData')}</div>
-          ) : (
-            <div className="space-y-4">
-              {channels.map((c) => (
-                <div key={c.channel} className="flex items-center gap-4">
-                  <span className="w-16 text-sm text-slate-600">{c.channel}</span>
-                  <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-primary-500 rounded-full transition-all" style={{ width: `${c.pct}%` }} />
-                  </div>
-                  <span className="w-10 text-xs text-slate-500">{c.pct}%</span>
-                  <span className="w-20 text-xs text-slate-600 text-right">{c.orders} {t('dc.ordersLabel')}</span>
-                </div>
-              ))}
+          {mode === 'services' && (
+            <div>
+              <label htmlFor="dc-category" className="block text-xs text-surface-muted mb-1">{t('dc.category', { defaultValue: 'Category' })}</label>
+              <NativeSelect id="dc-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <option value="all">{t('common.all')}</option>
+                {categories.map((cat) => <option key={cat} value={cat}>{categoryLabel[cat]}</option>)}
+              </NativeSelect>
             </div>
           )}
-        </Card>
-        <Card title={t('dc.realtimeEvents')}>
-          {events.length === 0 ? (
-            <div className="text-sm text-slate-400 py-8 text-center">{t('common.noData')}</div>
-          ) : (
-            <div className="space-y-2 max-h-[320px] overflow-auto">
-              {events.map((e, i) => (
-                <div key={i} className="flex items-start gap-3 p-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 transition">
-                  <span className="text-[10px] text-slate-400 font-mono w-14 shrink-0">{e.time}</span>
-                  <Badge tone={e.severity === 'WARN' ? 'warning' : 'info'}>{e.type}</Badge>
-                  <span className="text-xs text-slate-600 truncate">{e.content}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-sm text-surface-muted">{t('dc.healthSummary', { up: upCount, total: entries.length })}</span>
+          {dataUpdatedAt > 0 && <span className="text-xs text-surface-muted">{t('dc.asOf', { defaultValue: 'As of' })} {formatDateTime(new Date(dataUpdatedAt).toISOString())}</span>}
+        </div>
       </div>
+
+      {normalized.partial && (
+        <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          {t('dc.partialResult', { defaultValue: 'Some health probes did not complete before the timeout; results are partial.' })}
+        </div>
+      )}
+
+      {entries.length === 0 ? (
+        <div className="rounded-md border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" /></div>
+      ) : visible.length === 0 ? (
+        <div className="rounded-md border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" description={t('dc.noMatchingServices', { defaultValue: 'No services match the current filters.' })} /></div>
+      ) : (
+        <div className="space-y-6">
+          {grouped.map((group) => {
+            const Icon = categoryIcon[group.cat] || Server
+            return (
+              <section key={group.cat}>
+                <div className="flex items-center gap-2 mb-3">
+                  <Icon className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-surface-ink">{categoryLabel[group.cat]}</h2>
+                  <span className="text-xs text-surface-muted">{group.items.length}</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+                  {group.items.map(([name, entry]) => (
+                    <HealthCard
+                      key={name}
+                      name={name}
+                      entry={entry}
+                      target={targetByService.get(name)}
+                      monitorHref={`/dc/${mode}/${encodeURIComponent(name)}`}
+                    />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
-
-/* ─── Page ─── */
 
 export default function DCPage() {
   const { t } = useTranslation()
   const location = useLocation()
-  const activeTab = location.pathname.split('/').pop() || 'infra'
+  const params = useParams<{ serviceName?: string }>()
+  const segments = location.pathname.split('/').filter(Boolean)
+  const modeSegment = segments[1] || 'infra'
 
-  const tabs = [
-    { key: 'infra', label: t('dc.infraTab') },
-    { key: 'services', label: '业务服务' },
-    { key: 'overview', label: t('dc.overviewTab') },
-    { key: 'realtime', label: t('dc.realtimeTab') },
-  ]
+  if (modeSegment === 'overview' || modeSegment === 'realtime' || !['infra', 'services'].includes(modeSegment)) {
+    return <Navigate to="/dc/infra" replace />
+  }
+  const mode = modeSegment as 'infra' | 'services'
+
+  if (params.serviceName) {
+    return <ServiceMonitorDetail mode={mode} serviceName={decodeURIComponent(params.serviceName)} />
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.key}
-            to={`/dc/${tab.key}`}
-            className={`px-4 py-2 text-sm font-medium rounded-lg transition ${
-              activeTab === tab.key
-                ? 'bg-white text-slate-800 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
-      {activeTab === 'infra' && <InfraTab />}
-      {activeTab === 'services' && <ServicesTab />}
-      {activeTab === 'overview' && <OverviewTab />}
-      {activeTab === 'realtime' && <RealtimeTab />}
+      <PageHeader
+        eyebrow={t('menu.platformOperations')}
+        title={mode === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
+      />
+      <HealthPanel mode={mode} />
     </div>
   )
 }

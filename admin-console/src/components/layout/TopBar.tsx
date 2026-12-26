@@ -1,100 +1,310 @@
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router-dom'
-import { Menu, ShoppingBag } from 'lucide-react'
-import { colors } from '@/tokens'
+import { Link, useLocation } from 'react-router-dom'
+import {
+  Menu,
+  LogOut,
+  ChevronDown,
+  ChevronRight,
+  Languages,
+  Sun,
+  Moon,
+  Monitor,
+  HelpCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { getToken, parseToken } from '@/services/auth'
+import { useTheme } from '@/hooks/useTheme'
+import { useRoles } from '@/hooks/useRoles'
+import { matchRouteMeta } from '@/config/routes'
+import GlobalSearch from '@/components/GlobalSearch'
+import { hasPermission } from '@/services/permissions'
+import { usePageTitle } from '@/contexts/PageTitleContext'
 
 interface TopBarProps {
   onMenuToggle?: () => void
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }
 
-const PAGE_HEADERS: Record<string, { title: string; subtitle?: string }> = {
-  '/dashboard': { title: '概览', subtitle: '平台核心指标与运营数据总览' },
-  '/oc': { title: '交易管理', subtitle: '管理订单全生命周期、支付状态及风控复核' },
-  '/ic': { title: '集成中心', subtitle: '适配器治理、接口监控与流量管理' },
-  '/sc': { title: '系统管理', subtitle: '服务注册、配置中心与合规规则' },
-  '/dc': { title: '数据中心', subtitle: '基础设施监控与实时报表' },
-  '/av': { title: '可观测中心', subtitle: '全链路追踪、依赖图谱与审计回放' },
-  '/devportal': { title: '开发者门户', subtitle: 'API 参考、事件契约与交互式调试' },
+function getInitials(name: string): string {
+  if (!name) return '?'
+  const parts = name.trim().split(/[\s._-]+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  return name.slice(0, 2).toUpperCase()
 }
 
-function getPageHeader(pathname: string) {
-  for (const [path, header] of Object.entries(PAGE_HEADERS)) {
-    if (pathname === path || pathname.startsWith(path + '/')) {
-      return header
-    }
-  }
-  return { title: '' }
-}
-
-function EnvBadge({ env }: { env: string }) {
-  if (env === 'prod') return null
-
-  const styles: Record<string, { bg: string; text: string; label: string }> = {
-    dev: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', label: 'DEV' },
-    sit: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: 'SIT' },
-    pre: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400', label: 'PRE' },
-  }
-
-  const style = styles[env] || styles.dev
-
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${style.bg} ${style.text}`}>
-      {style.label}
-    </span>
-  )
-}
-
-export default function TopBar({ onMenuToggle }: TopBarProps) {
+export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollapsed }: TopBarProps) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
-  const { state } = useConsole()
-  const header = getPageHeader(location.pathname)
+  const { state, logout, setLanguage } = useConsole()
+  const { theme, isDark, cycleTheme } = useTheme()
+  const roles = useRoles()
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+  const userButtonRef = useRef<HTMLButtonElement>(null)
+  const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  const token = getToken()
+  const payload = parseToken(token)
+  const effectiveRoles = roles.length ? roles : payload?.roles || []
+  const username = payload?.sub || localStorage.getItem('user_id') || ''
+  const primaryRole = effectiveRoles[0] || ''
+  const roleKey = `roles.${primaryRole}`
+  const translatedRole = primaryRole ? t(roleKey) : ''
+  const roleLabel = translatedRole === roleKey ? primaryRole : translatedRole
+  const currentLang = (i18n.resolvedLanguage || i18n.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  const workspace = state.currentWorkspace
+  const isGroup = workspace?.type === 'group'
+  const routeMeta = matchRouteMeta(location.pathname)
+  const pageLabel = routeMeta ? t(routeMeta.breadcrumbKey || routeMeta.titleKey) : ''
+  const pageTitle = usePageTitle()
+
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const onMouseDown = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false)
+        userButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [userMenuOpen])
+
+  useEffect(() => {
+    setUserMenuOpen(false)
+  }, [location.pathname])
+
+  const openUserMenu = () => {
+    setUserMenuOpen(true)
+    window.setTimeout(() => menuItemRefs.current[0]?.focus(), 0)
+  }
+
+  const onUserButtonKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      openUserMenu()
+    }
+  }
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = menuItemRefs.current.filter(Boolean) as HTMLButtonElement[]
+    if (items.length === 0) return
+    const index = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      items[(index + 1) % items.length]?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(index - 1 + items.length) % items.length]?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1]?.focus()
+    }
+  }
+
+  const switchLanguage = () => {
+    const next = currentLang === 'zh' ? 'en' : 'zh'
+    if (setLanguage) setLanguage(next)
+    else void i18n.changeLanguage(next)
+  }
+
+  const themeLabel = theme === 'system'
+    ? t('menu.themeSystem', { defaultValue: 'Follow system' })
+    : isDark
+      ? t('menu.lightMode')
+      : t('menu.darkMode')
 
   return (
     <header
-      className="fixed top-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 z-40 flex items-center px-4 gap-4"
-      style={{ backgroundColor: colors.neutral.white }}
+      className="sticky top-0 z-30 flex h-[var(--topbar-h)] w-full items-center gap-2 border-b border-surface-border bg-surface-card px-3 text-surface-ink sm:gap-3 sm:px-5"
+      style={{ height: 'var(--topbar-h)' }}
     >
-      {/* Hamburger (mobile) */}
       <button
+        type="button"
         onClick={onMenuToggle}
-        className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        data-testid="mobile-menu-button"
+        className="lg:hidden inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
         aria-label={t('menu.toggleMenu')}
       >
-        <Menu className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+        <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
-      {/* Logo */}
-      <div className="flex items-center gap-2.5 flex-shrink-0">
-        <div className="w-7 h-7 rounded-md bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
-          <ShoppingBag className="w-3.5 h-3.5 text-white" />
-        </div>
-        <div className="hidden sm:block">
-          <h1 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight">
-            Commerce Engine
-          </h1>
-        </div>
-        <EnvBadge env={state.environment} />
-      </div>
-
-      {/* Page Title */}
-      <div className="flex-1 min-w-0 text-center">
-        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">
-          {header.title}
-        </h2>
-      </div>
-
-      {/* Right Actions */}
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {/* Language Switcher */}
+      {onToggleCollapsed && (
         <button
-          onClick={() => i18n.changeLanguage(i18n.language === 'zh' ? 'en' : 'zh')}
-          className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          aria-label={t('language.switch')}
+          type="button"
+          onClick={onToggleCollapsed}
+          data-testid="sidebar-toggle-button"
+          aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          className="hidden lg:inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
         >
-          {i18n.language === 'zh' ? 'EN' : '中文'}
+          {collapsed
+            ? <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+            : <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />}
         </button>
+      )}
+
+      {pageTitle?.title ? (
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 truncate text-xs leading-tight text-surface-muted">
+              {workspace?.name && <span className="hidden max-w-[150px] truncate sm:inline">{workspace.name}</span>}
+              {workspace?.name && pageTitle.eyebrow && (
+                <ChevronRight className="hidden h-3 w-3 shrink-0 text-surface-muted sm:block" aria-hidden="true" />
+              )}
+              {pageTitle.eyebrow && <span className="truncate">{pageTitle.eyebrow}</span>}
+            </div>
+            <h1 className="truncate font-display text-[17px] font-semibold leading-tight text-surface-ink sm:text-[20px]">
+              {pageTitle.title}
+            </h1>
+          </div>
+        </div>
+      ) : (
+        <nav
+          aria-label={t('topbar.breadcrumb', { defaultValue: 'Breadcrumb' })}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-sm"
+        >
+          {workspace?.name && (
+            <>
+              <span className="hidden max-w-[190px] truncate text-surface-muted sm:inline">{workspace.name}</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-surface-muted sm:block" aria-hidden="true" />
+            </>
+          )}
+          <span className="truncate font-medium text-surface-ink">{pageLabel}</span>
+        </nav>
+      )}
+
+      <div className="hidden items-center md:flex">
+        <GlobalSearch variant="nav" workspaceScope={isGroup ? 'group' : 'maison'} />
+      </div>
+
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+        <span className="hidden h-5 w-px bg-surface-border sm:block" aria-hidden="true" />
+
+        {hasPermission(effectiveRoles, 'dp:api:view') && (
+          <Link
+            to="/devportal/apis"
+            aria-label={t('portal.getSupport')}
+            title={t('portal.getSupport')}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+          >
+            <HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+          </Link>
+        )}
+
+        <button
+          type="button"
+          onClick={switchLanguage}
+          className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+          aria-label={t('language.switch')}
+          title={currentLang === 'zh' ? t('language.switchToEnglish') : t('language.switchToChinese')}
+        >
+          <Languages className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden lg:inline">{t(`language.${currentLang}`)}</span>
+        </button>
+
+        <div className="relative" ref={userMenuRef}>
+          <button
+            ref={userButtonRef}
+            type="button"
+            data-testid="user-menu-button"
+            onClick={() => (userMenuOpen ? setUserMenuOpen(false) : openUserMenu())}
+            onKeyDown={onUserButtonKeyDown}
+            className="flex min-h-[44px] items-center gap-2 rounded-md px-1 text-surface-ink transition-colors hover:bg-surface-subtle sm:px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
+            aria-label={`${t('topbar.accountMenu')}: ${username} ${roleLabel}`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-700 text-xs font-semibold text-white">
+              {getInitials(username)}
+            </span>
+            <span className="hidden max-w-[140px] flex-col items-start leading-tight md:flex">
+              <span className="max-w-[130px] truncate text-xs font-semibold text-surface-ink">{username}</span>
+              <span className="max-w-[130px] truncate text-xs text-surface-muted">{roleLabel}</span>
+            </span>
+            <ChevronDown className={`hidden h-3.5 w-3.5 text-surface-muted transition-transform sm:block ${userMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+
+          {userMenuOpen && (
+            <div
+              role="menu"
+              aria-label={t('topbar.accountMenu')}
+              onKeyDown={onMenuKeyDown}
+              className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-16px)] overflow-hidden rounded-md border border-surface-border bg-surface-card text-surface-ink shadow-lg"
+            >
+              <div className="border-b border-surface-border px-4 py-3">
+                <div className="truncate text-sm font-semibold text-surface-ink">{username || t('menu.guest')}</div>
+                <div className="mt-0.5 text-xs text-surface-muted">{roleLabel}</div>
+                <div className="mt-1 flex items-center gap-1.5 truncate text-xs text-surface-muted">
+                  <span className="truncate">{workspace?.name || '-'}</span>
+                  {state.environment && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-xs uppercase tracking-wide">{state.environment}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-0.5 p-1.5">
+                <button
+                  ref={(el) => { menuItemRefs.current[0] = el }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    switchLanguage()
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-surface-ink hover:bg-surface-subtle sm:hidden"
+                >
+                  <Languages className="h-4 w-4" aria-hidden="true" />
+                  {currentLang === 'zh' ? t('language.en') : t('language.zh')}
+                </button>
+                <button
+                  ref={(el) => { menuItemRefs.current[1] = el }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    cycleTheme()
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-surface-ink hover:bg-surface-subtle"
+                >
+                  {theme === 'system' ? <Monitor className="h-4 w-4" aria-hidden="true" /> : isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+                  {themeLabel}
+                </button>
+                <button
+                  ref={(el) => { menuItemRefs.current[2] = el }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    void logout()
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-surface-ink transition-colors hover:bg-status-error-bg hover:text-status-error"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  {t('menu.logout')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   )
