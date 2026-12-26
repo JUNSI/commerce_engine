@@ -400,19 +400,7 @@ export default function IntegrationLandscapePage() {
     setLifecycleSubmitting(true)
     setActionError(null)
     try {
-      if (lifecyclePrompt.connectorIds && lifecyclePrompt.connectorIds.length > 0) {
-        const result = await integrationApi.bulkConnectorLifecycle({
-          connectorIds: lifecyclePrompt.connectorIds,
-          action: lifecyclePrompt.action as 'enable' | 'disable',
-          reason,
-          acknowledgeUnhealthy,
-        }, requestScope)
-        setActionMessage(t('integration.lifecycleBulkResult', {
-          succeeded: result?.succeeded ?? 0,
-          failed: result?.failed ?? 0,
-          defaultValue: 'Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed',
-        }))
-      } else if (lifecyclePrompt.connector) {
+      if (lifecyclePrompt.connector) {
         const id = lifecyclePrompt.connector.id
         if (lifecyclePrompt.action === 'retire') {
           await integrationApi.retireConnector(id, reason, requestScope)
@@ -888,7 +876,6 @@ export default function IntegrationLandscapePage() {
                   lifecycleEnabled={capabilities?.lifecycleEnabled === true}
                   onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                   onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
-                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
                   canSwitch={!isGroup && canSwitchPermission}
                   onSwitchOver={openSwitch}
                   highlightedIds={highlightedConnectorIds}
@@ -946,7 +933,6 @@ export default function IntegrationLandscapePage() {
                   lifecycleEnabled={capabilities?.lifecycleEnabled === true}
                   onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                   onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
-                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
                   canSwitch={activeType === 'oms' && !isGroup && canSwitchPermission}
                   onSwitchOver={activeType === 'oms' ? openSwitch : undefined}
                   highlightedIds={highlightedConnectorIds}

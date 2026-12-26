@@ -66,3 +66,24 @@
   - **Governance**：`/api/v1/workspaces` 服务端工作空间提取需进入 main，合并 #51 后真实登录才持续可用。
   - P0-3 失败/403/503/权限拒绝和双语交互由既有及新增组件用例覆盖；生产构建真实栈本轮验证正常路径、刷新、双语与视口，未把组件结果当作实联。
   - 独立 Java 购物篮 PR 仍受 #36 Governance 鉴权/归属接口未闭合及 Platform 迁移版本登记约束；独立合成数据 PR 需与 Admin BFF 表结构及 Governance 身份样例对齐，未混入本 UI PR。
+
+## S-AC10 前端真实可用性调用与按钮收敛（2026-12-26 第三轮）
+
+- **销售工作台真实可用性面板**
+  - `SalesWorkspacePage` 在购物篮行步骤嵌入 `InventoryAvailabilityEvidence`，按当前 SKU、数量、渠道、门店节点（store code）和销售主体调用真实 `POST /api/v1/inventory/availability`（不发送 `simulateResult` 覆盖），并在返回可缓存/有投影时调用真实 `GET /api/v1/inventory/sellable` 读取缓存。
+  - 页面直接展示 Integration Runtime 返回的状态、来源、适配器/连接器、版本、映射来源、实例、范围、观测/过期时间、`inventoryPromise=false`、`allocationImplemented=false`、明确拒绝/可重试/可缓存事实；模拟/真实来源用 badge 明示，不把模拟来源显示为真实。
+  - 缓存投影与最新查询的来源/版本/连接器不一致时显示显式 warning，不将旧缓存当作当前结果；OUT_OF_STOCK 等非可售结果不读取/不显示缓存成功，也不承诺库存。
+  - 权限门禁 `ic:adapter:availability`：无权限角色按钮禁用并提示，无请求发出；对象变更（SKU/数量/渠道/门店）重置旧结果，避免迟到结果混用。
+  - 新增 `sales-availability-evidence.component.spec.ts` 3 用例（真实 OMS 调用无 simulate 覆盖 + OMS 切换来源/版本与缓存一致性、OUT_OF_STOCK 不缓存、无权限不请求），覆盖 1024/1280/1440 无横向溢出。
+
+- **移除不必要按钮**
+  - 按用户要求移除 Adapter Directory 顶部“批量上线 / 批量下线”（`Enable filtered` / `Disable filtered`）两个按钮及页面批量弹窗入口；保留单适配器 enable/disable/retire/restore 生命周期与后端 API 不变。
+  - `adapter-lifecycle.component.spec.ts` 改为断言批量按钮不渲染，并保留单条生命周期回归。
+
+- **本轮验证**：`npm run verify` PASS（i18n parity 5030、hygiene、proxy gate、tsc、Vitest 33、`build:prod`）；全量 Playwright **352 passed**（含新增 3 个可用性证据用例与批量按钮移除断言）；JDK17 `./mvnw clean compile -Dmaven.test.skip=true` PASS；`make harness-check` PASS；`git diff --check` clean。
+- **真实生产构建联调（本机真实四 Runtime/Admin BFF，空缓存）**
+  - 在 `/commerce` 创建购物篮后点击“查询可售库存”，真实调用 `POST /api/v1/inventory/availability` 200、`GET /api/v1/inventory/sellable` 200：
+    - 初始绑定 `OMS-Baison v2.1.0`，`source=OMS_SIMULATOR:oms-baison`，`mappedFrom=BAISON_V1`，缓存投影来源/版本一致。
+    - 通过 Integration OMS UI 真实切换到 `OMS-Baison Canary v2.2.0` 后再次查询，页面显示 `OMS-Baison Canary` / `OMS_SIMULATOR:oms-baison-canary` / `v2.2.0`，`mappedFrom=BAISON_V1`，缓存读取与最新结果一致；随后切回 `OMS-Baison` 主绑定。
+    - 0 console error；证据 `/tmp/ce-sac10-prod-report.json`、`/tmp/ce-sac10-shots/availability-baison.png`、`availability-canary.png`。
+  - 说明：本机两端均为受控模拟 OMS（同 provider 两个实例），不代表真实外部 OMS 或完整双 OMS 验收；Platform 仍需处理绑定切换瞬间旧库存/缓存一致性问题（若缓存返回旧 source/version，前端已显式展示差异 warning）。

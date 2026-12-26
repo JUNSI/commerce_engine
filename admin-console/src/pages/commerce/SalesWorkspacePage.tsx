@@ -40,6 +40,7 @@ import { currentPrincipal, readSalesRecord, removeSalesRecord, writeSalesRecord 
 import { useRoles } from '@/hooks/useRoles'
 import { hasPermission } from '@/services/permissions'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import InventoryAvailabilityEvidence from '@/components/business/integration/InventoryAvailabilityEvidence'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -2124,6 +2125,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                 {t('commerce.basketLineHint', { defaultValue: 'Added lines appear below; select lines and quantities for partial checkout.' })}
               </span>
             </div>
+            <InventoryAvailabilityEvidence
+              sku={sku}
+              quantity={quantity}
+              channel={selection.channel}
+              nodeCode={selectedStore?.code || selectedStore?.boutiqueCode || selectedStore?.id || 'DEFAULT'}
+              sellingEntityId={selectedStore?.sellingEntityId}
+              resetKey={`${workspaceKey}|${sku}|${quantity}|${selection.channel}|${selectedStore?.code || ''}|${selectedStore?.sellingEntityId || ''}`}
+            />
           </div>
         )}
         {master && (

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
-test.describe('Adapter lifecycle management (enable/disable/retire/restore/bulk)', () => {
+test.describe('Adapter lifecycle management (enable/disable/retire/restore)', () => {
   test('disable then enable updates state, requires reason and unhealthy ack', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
@@ -57,16 +57,14 @@ test.describe('Adapter lifecycle management (enable/disable/retire/restore/bulk)
     await expect(card.getByRole('button', { name: 'Configure', exact: true })).toBeVisible()
   })
 
-  test('bulk disable applies to the filtered set and reports per-connector results', async ({ page }) => {
+  test('bulk lifecycle buttons are not rendered', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/ic/landscape?tab=adapters&type=oms')
-    await page.getByRole('button', { name: 'Disable filtered' }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText(/Applies to 2 adapters/)).toBeVisible()
-    await dialog.getByLabel('Reason (required)').fill('batch maintenance')
-    await dialog.getByRole('button', { name: 'Disable', exact: true }).click()
-    await expect(page.getByText('Bulk lifecycle: 2 succeeded, 0 failed')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Enable filtered' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Disable filtered' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '批量上线' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '批量下线' })).toHaveCount(0)
   })
 
   test('lifecycle actions are hidden when flag is off and absent for payment', async ({ page }) => {

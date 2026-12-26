@@ -56,7 +56,6 @@ interface AdapterDirectoryPanelProps {
   lifecycleEnabled?: boolean
   onLifecycle?: (connector: IntegrationConnector, action: 'enable' | 'disable') => void
   onRetire?: (connector: IntegrationConnector, retired: boolean) => void
-  onBulk?: (action: 'enable' | 'disable', connectorIds: string[]) => void
   /** OMS binding switch permission; switchable connectors render the switch action on their card. */
   canSwitch?: boolean
   onSwitchOver?: (connector: IntegrationConnector) => void
@@ -80,7 +79,6 @@ export default function AdapterDirectoryPanel({
   lifecycleEnabled = false,
   onLifecycle,
   onRetire,
-  onBulk,
   canSwitch = false,
   onSwitchOver,
   highlightedIds,
@@ -204,18 +202,6 @@ export default function AdapterDirectoryPanel({
           </HintPopover>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canLifecycle && lifecycleEnabled && !isGroup && onBulk && (
-            <>
-              <Button type="button" variant="secondary" onClick={() => onBulk('enable', filtered.map((item) => item.id))}>
-                <Power className="h-4 w-4" aria-hidden="true" />
-                {t('integration.lifecycleBulkEnable', { defaultValue: 'Enable filtered' })}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => onBulk('disable', filtered.map((item) => item.id))}>
-                <PowerOff className="h-4 w-4" aria-hidden="true" />
-                {t('integration.lifecycleBulkDisable', { defaultValue: 'Disable filtered' })}
-              </Button>
-            </>
-          )}
           {canCreate && onCreate && (
             <Button type="button" variant="primary" onClick={() => onCreate(fixedType)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
