@@ -62,20 +62,25 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
                         StreamObserver<OrderResponse> responseObserver) {
         try {
             java.util.Optional<Order> orderOpt = orderRepository.findByOrderNo(request.getOrderId());
-            if (orderOpt.isPresent()) {
+            if (orderOpt.isPresent() && request.getOrderId().equals(orderOpt.get().getOrderNo())) {
                 Order saved = orderService.confirmOrder(orderOpt.get().getId());
                 responseObserver.onNext(toResponse(saved));
             } else {
-                log.warn("Order not found for confirm, returning stub success: {}", request.getOrderId());
-                responseObserver.onNext(OrderResponse.newBuilder()
-                        .setOrderId(request.getOrderId())
-                        .setStatus("CONFIRMED")
-                        .build());
+                responseObserver.onError(io.grpc.Status.NOT_FOUND.asRuntimeException());
+                return;
             }
             responseObserver.onCompleted();
+        } catch (com.deepcommerce.platform.error.DcException failure) {
+            var status = switch (failure.getErrorCode()) {
+                case DETECTION_RISK_REJECT, DETECTION_RISK_REVIEW, INVALID_STATE_TRANSITION ->
+                        io.grpc.Status.FAILED_PRECONDITION;
+                case ORDER_NOT_FOUND -> io.grpc.Status.NOT_FOUND;
+                case CONCURRENT_UPDATE -> io.grpc.Status.ABORTED;
+                default -> failure.isRetryable() ? io.grpc.Status.UNAVAILABLE : io.grpc.Status.INTERNAL;
+            };
+            responseObserver.onError(status.withDescription(failure.getErrorCode().getCode()).asRuntimeException());
         } catch (Exception e) {
-            log.error("Failed to confirm order {}", request.getOrderId(), e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+            responseObserver.onError(io.grpc.Status.INTERNAL.asRuntimeException());
         }
     }
 

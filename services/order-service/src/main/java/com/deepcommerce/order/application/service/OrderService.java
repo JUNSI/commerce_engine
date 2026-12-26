@@ -118,24 +118,47 @@ public class OrderService {
         return orderRepository.findAll(pageable);
     }
 
+    /** Only a deliberate business refusal may commit through the legacy exception contract. */
+    private static final class RiskRefusal extends DcException {
+        private RiskRefusal(DcErrorCode code) {
+            super(code, code == DcErrorCode.DETECTION_RISK_REJECT
+                    ? "Order rejected by risk check" : "Order requires risk review");
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class, noRollbackFor = RiskRefusal.class)
     public Order confirmOrder(Long id) {
         Order order = getOrder(id);
-        // Risk check before confirmation
-        com.deepcommerce.detection.v1.Detection.RiskCheckResponse riskResp =
-                riskCheckClient.checkRisk(order.getOrderNo(), order.getCustomerId(), order.getChannel());
-        order.setRiskDecision(riskResp.getDecision());
-        if ("REJECT".equalsIgnoreCase(riskResp.getDecision())) {
+        if ("CANCELLED".equals(order.getStatus()) && "REJECT".equals(order.getRiskDecision())) {
+            throw new RiskRefusal(DcErrorCode.DETECTION_RISK_REJECT);
+        }
+        if (!"DRAFT".equals(order.getStatus())) throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION);
+        if ("REVIEW".equals(order.getRiskDecision())) throw new RiskRefusal(DcErrorCode.DETECTION_RISK_REVIEW);
+        var response = riskCheckClient.checkRisk(order.getOrderNo(), order.getCustomerId(), order.getChannel());
+        if (response == null) throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, true);
+        var decision = response.getDecision();
+        if ("REJECT".equals(decision)) {
+            order.setRiskDecision(decision);
             stateMachine.transition(order, OrderStatusEnum.CANCELLED);
             Order saved = orderRepository.save(order);
-            searchEventListener.syncToElasticsearch(saved);
-            eventPublisher.publishOrderCancelled(saved.getOrderNo(), "Risk rejected: " + riskResp.getReasonsList());
-            throw new DcException(DcErrorCode.DETECTION_RISK_REJECT, "Order rejected by risk check: " + riskResp.getReasonsList());
+            eventPublisher.publishOrderCancelled(saved.getOrderNo(), "Risk rejected");
+            searchEventListener.afterCommit(saved);
+            throw new RiskRefusal(DcErrorCode.DETECTION_RISK_REJECT);
         }
+        if ("REVIEW".equals(decision)) {
+            order.setRiskDecision(decision);
+            Order saved = orderRepository.save(order);
+            eventPublisher.publishOrderRiskReview(saved.getOrderNo());
+            searchEventListener.afterCommit(saved);
+            throw new RiskRefusal(DcErrorCode.DETECTION_RISK_REVIEW);
+        }
+        if (!"PASS".equals(decision)) throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, true);
+        order.setRiskDecision(decision);
         stateMachine.transition(order, OrderStatusEnum.CONFIRMED);
         order.setDraftOrder(false);
         Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
         eventPublisher.publishOrderConfirmed(saved.getOrderNo());
+        searchEventListener.afterCommit(saved);
         return saved;
     }
 
