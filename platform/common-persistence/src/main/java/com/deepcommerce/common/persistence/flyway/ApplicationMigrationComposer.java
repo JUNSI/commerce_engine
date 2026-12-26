@@ -125,6 +125,10 @@ public class ApplicationMigrationComposer {
                     "customer_consents", "customer_pii_records", "customers", "social_bindings", "campaigns",
                     "stock", "reservations", "back_in_stock_registrations", "campaign_ownership",
                     "inventory_ownership", "scoped_command_receipts", "dead_letter_events", "idempotency_records");
+            case "V40__checkout_cart_lineage.sql" -> List.of("checkout_cart_lineage");
+            case "V41__checkout_quote_snapshot.sql" -> List.of("checkout_quote_snapshot");
+            case "V42__order_checkout_quote.sql" -> List.of("order_checkout_quote");
+            case "V43__scoped_command_receipt.sql" -> List.of("scoped_command_receipt");
             default -> List.of();
         };
     }

@@ -26,10 +26,14 @@ The current engineering chain follows CanonicalMigrationManifest. Check the succ
 
 | Database | Resource directory | Expected versions |
 | --- | --- | --- |
-| Commerce | db/ce-mysql/commerce | 1,22,23,27,37,38,39 |
+| Commerce | db/ce-mysql/commerce | 1,22,23,27,37,38,39,40,41,42,43 |
 | Payment | db/ce-application/payment | 1,4,8 |
 | Integration | db/ce-application/integration | 1,2,3,4,5,6 |
 | Management | db/ce-application/management | 1,2,3,4,5,6,7 |
+
+Commerce accepts the V39 engineering prefix with matching Flyway checksums. V40 through V43 come from #39 c6699febe055d515e77d215ed27134e9aeba3b39 and cover physical line links, quote snapshots, order bindings and scoped command receipts. The singular scoped_command_receipt stores new command results. The plural scoped_command_receipts retains its existing entity mapping. Do not copy historical keys or fabricate line links.
+
+The #32 f8c859c6715bf06a967bc44c11fac1fdadd742cf application directory uses those same versions for customization, fulfillment, returns and preorder. That history is incompatible. Do not expose that directory to Commerce Flyway. Roll back only with the matching pre-upgrade snapshot and application revision, never by deleting history rows.
 
 Service-local SQL from product branches is outside these chains. Do not combine migration directories or infer tenant ownership. Stop on unknown history, missing ownership or checksum drift. Preserve the database for review. Test upgrades on a snapshot of an approved predecessor only.
 
