@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PaymentRefundStateTest {
 
+    @Mock private PlatformTransactionManager transactions;
     @Mock private PaymentRepository paymentRepository;
     @Mock private RefundRepository refundRepository;
     @Mock private PaymentChannelRegistry channelRegistry;
@@ -51,7 +53,6 @@ class PaymentRefundStateTest {
         var history = new java.util.ArrayList<Refund>();
         if (!prior.equals("0")) history.add(previous(prior, "SUCCESS"));
         history.add(previous("1.00", "FAILED"));
-        history.add(previous("2.00", "PENDING"));
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(refundRepository.findByPaymentId(1L)).thenReturn(history);
         var channel = mock(PaymentChannel.class);
@@ -83,7 +84,7 @@ class PaymentRefundStateTest {
 
     @Test
     void invalidAmountNeverMutatesPaymentOrCallsProvider() {
-        for (BigDecimal amount : java.util.Arrays.asList(null, BigDecimal.ZERO, new BigDecimal("-0.01"))) {
+        for (BigDecimal amount : java.util.Arrays.asList(null, BigDecimal.ZERO, new BigDecimal("-0.01"), new BigDecimal("0.001"))) {
             assertThatThrownBy(() -> paymentService.refund(1L, amount, "return")).isInstanceOf(DcException.class);
         }
         verifyNoInteractions(paymentRepository, refundRepository, channelRegistry, eventPublisher);
