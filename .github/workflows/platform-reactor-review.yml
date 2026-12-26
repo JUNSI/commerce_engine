@@ -1,0 +1,100 @@
+name: Platform reactor review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  combined:
+    if: github.event.pull_request.number == 11
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: current
+          persist-credentials: false
+      # Keep byte-for-byte checks against the original five #11 reactor descriptors.
+      - uses: actions/checkout@v4
+        with:
+          ref: d8a935fe21dc201c18b10eb500000b1da709f8a9
+          path: reference
+          persist-credentials: false
+          sparse-checkout: apps
+      # #31 includes additional runtime dependencies, migration preflight and #27/#43/#45/#46/#48/#49.
+      - uses: actions/checkout@v4
+        with:
+          ref: 64b7f370b5dc9f1c0d1cb768ebea59e35c2eefde
+          path: preview
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify reactor inputs and overlay the current persistence tests
+        run: |
+          for pom in pom.xml apps/{commerce,integration,management,payment}-runtime/pom.xml; do
+            cmp "current/$pom" "reference/$pom"
+          done
+          cmp current/pom.xml preview/pom.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for role in ('commerce', 'integration', 'management', 'payment'):
+              path = Path('apps', role + '-runtime', 'pom.xml')
+              def parent(tree):
+                  node = ET.parse(tree / path).getroot().find('{*}parent')
+                  return ET.tostring(node)
+              if parent(Path('current')) != parent(Path('preview')):
+                  raise SystemExit(f'Different parent for {role}')
+          PY
+          file=platform/common-persistence/src/test/java/com/deepcommerce/common/persistence/PersistenceBootstrapTest.java
+          cp "current/$file" "preview/$file"
+          git -C preview status --short
+      - name: Bootstrap wrapper
+        working-directory: preview
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then exit 0; fi
+          done
+          exit 1
+      - name: Clean root verify using an isolated repository
+        working-directory: preview
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
+      - name: Check actual coverage and test counts
+        if: always()
+        working-directory: preview
+        run: |
+          python3 - <<'PY'
+          import csv
+          import pathlib
+          import xml.etree.ElementTree as ET
+          target = pathlib.Path('platform/common-persistence/target')
+          with (target / 'site/jacoco/jacoco.csv').open() as f:
+              rows = list(csv.DictReader(f))
+          covered = sum(int(r['LINE_COVERED']) for r in rows)
+          total = covered + sum(int(r['LINE_MISSED']) for r in rows)
+          print(f"common-persistence lines {covered}/{total}")
+          if not total or 10 * covered < 3 * total:
+              raise SystemExit('Coverage below original line threshold')
+          suites = [ET.parse(f).getroot() for f in (target / 'surefire-reports').glob('TEST-*.xml')]
+          count = sum(int(s.attrib['tests']) for s in suites)
+          print(f"common-persistence tests {count}")
+          if count < 31 or any(int(s.attrib[k]) for s in suites for k in ('errors','failures','skipped')):
+              raise SystemExit('Incomplete persistence verification')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: platform-combined-coverage
+          path: |
+            preview/**/target/site/jacoco/jacoco.csv
+            preview/**/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
