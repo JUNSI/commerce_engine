@@ -173,7 +173,7 @@ class PaymentServiceTest {
         pending.setStatus("PENDING");
         pending.setThirdPartyRefundId("provider-request");
         when(channelRegistry.get("alipay")).thenReturn(channel);
-        when(channel.refund(payment, amount, reason)).thenReturn(pending);
+        when(channel.refund(eq(payment), eq(amount), eq(reason), anyString())).thenReturn(pending);
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
@@ -188,7 +188,7 @@ class PaymentServiceTest {
         assertThat(refund.getCurrency()).isEqualTo(payment.getCurrency());
         assertThat(refund.getThirdPartyRefundId()).isEqualTo("provider-request");
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDING.name());
-        verify(channel).refund(payment, amount, reason);
+        verify(channel).refund(payment, amount, reason, refund.getRefundNo());
         verify(paymentRepository).save(payment);
         verify(refundRepository).save(refund);
         verify(eventPublisher).publishRefundRequested(payment.getPaymentNo(), refund.getRefundNo(), amount, "alipay");
@@ -214,7 +214,7 @@ class PaymentServiceTest {
         confirmed.setStatus("SUCCESS");
         confirmed.setThirdPartyRefundId("external-ref");
         when(channelRegistry.get("alipay")).thenReturn(channel);
-        when(channel.refund(payment, amount, "return")).thenReturn(confirmed);
+        when(channel.refund(eq(payment), eq(amount), eq("return"), anyString())).thenReturn(confirmed);
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());

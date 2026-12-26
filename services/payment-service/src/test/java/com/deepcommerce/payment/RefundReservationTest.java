@@ -98,14 +98,14 @@ class RefundReservationTest {
             assertThat(row.getRefundNo()).isNotBlank();
         });
         assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
-        verify(channel, only()).refund(any(), eq(amount), eq("return"));
+        verify(channel, only()).refund(any(), eq(amount), eq("return"), anyString());
     }
 
     @Test
     void secondRequestCannotReachChannelWhileFirstIsInFlight() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(channel.refund(any(), any(), any())).thenAnswer(inv -> {
+        when(channel.refund(any(), any(), any(), anyString())).thenAnswer(inv -> {
             entered.countDown();
             assertThat(release.await(20, TimeUnit.SECONDS)).isTrue();
             return confirmed();
@@ -124,7 +124,7 @@ class RefundReservationTest {
                 assertThat(row.getThirdPartyRefundId()).isEqualTo("psp-1");
             });
             assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
-            verify(channel, only()).refund(any(), eq(amount), eq("return"));
+            verify(channel, only()).refund(any(), eq(amount), eq("return"), anyString());
         } finally {
             release.countDown();
             executor.shutdownNow();
@@ -133,7 +133,7 @@ class RefundReservationTest {
 
     @Test
     void localRollbackAfterProviderSuccessDoesNotAuthorizeRetry() {
-        when(channel.refund(any(), any(), any())).thenReturn(confirmed());
+        when(channel.refund(any(), any(), any(), anyString())).thenReturn(confirmed());
         doThrow(new IllegalStateException("outbox unavailable"))
                 .when(events).publishPaymentRefunded(any(), any(), any());
         assertThatThrownBy(this::submit).isInstanceOf(IllegalStateException.class)
@@ -143,14 +143,14 @@ class RefundReservationTest {
 
     @Test
     void timeoutAndLatePaymentStatusResetCannotReleasePendingRefund() {
-        when(channel.refund(any(), any(), any())).thenThrow(new IllegalStateException("timeout"));
+        when(channel.refund(any(), any(), any(), anyString())).thenThrow(new IllegalStateException("timeout"));
         assertThatThrownBy(this::submit).hasMessage("timeout");
         assertReserved();
         Payment stale = payments.findById(id).orElseThrow();
         stale.setStatus("SUCCESS");
         payments.saveAndFlush(stale);
         assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
-        verify(channel, only()).refund(any(), eq(amount), eq("return"));
+        verify(channel, only()).refund(any(), eq(amount), eq("return"), anyString());
         verifyNoInteractions(events);
     }
 
@@ -158,9 +158,87 @@ class RefundReservationTest {
     void mismatchedSuccessRemainsUnresolved() {
         Refund response = confirmed();
         response.setAmount(BigDecimal.ONE);
-        when(channel.refund(any(), any(), any())).thenReturn(response);
+        when(channel.refund(any(), any(), any(), anyString())).thenReturn(response);
         assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
         assertReserved();
         verifyNoInteractions(events);
+    }
+
+    private Refund keyed(String key, String value) {
+        return service.refund(id, new BigDecimal(value), "return", key);
+    }
+
+    private void respond(String status) {
+        doAnswer(inv -> {
+            var response = confirmed();
+            response.setStatus(status);
+            response.setAmount(inv.getArgument(1));
+            response.setRefundNo(inv.getArgument(3));
+            return response;
+        }).when(channel).refund(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void replayReturnsOriginalReceiptAndDifferentKeySpendsOnlyRemainingBalance() {
+        respond("SUCCESS");
+        var first = keyed("a", "30.00");
+        assertThat(keyed("a", "30").getId()).isEqualTo(first.getId());
+        assertThatThrownBy(() -> keyed("a", "31")).isInstanceOf(DcException.class);
+        assertThatThrownBy(() -> service.refund(id, new BigDecimal("30"), "different", "a"))
+                .isInstanceOf(DcException.class);
+        var second = keyed("b", "30.00");
+        assertThat(second.getRefundNo()).isNotEqualTo(first.getRefundNo());
+        assertThatThrownBy(() -> keyed("c", "40.01")).isInstanceOf(DcException.class);
+        assertThat(refunds.findByPaymentId(id)).hasSize(2);
+        verify(channel).refund(any(), eq(new BigDecimal("30.00")), eq("return"), eq(first.getRefundNo()));
+        verify(channel).refund(any(), eq(new BigDecimal("30.00")), eq("return"), eq(second.getRefundNo()));
+        verifyNoMoreInteractions(channel);
+        verify(events, times(2)).publishPaymentRefunded(any(), any(), any());
+        keyed("c", "40");
+        assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo("REFUNDED");
+        assertThat(keyed("a", "30").getRefundNo()).isEqualTo(first.getRefundNo());
+        verify(channel, times(3)).refund(any(), any(), any(), anyString());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void correlatedRejectionRestoresPriorBalanceAndAllowsNewCommand(boolean partial) {
+        if (partial) {
+            respond("SUCCESS");
+            keyed("prior", "40");
+        }
+        respond("FAILED");
+        var rejected = keyed("denied", "60");
+        assertThat(rejected.getStatus()).isEqualTo("FAILED");
+        assertThat(payments.findById(id).orElseThrow().getStatus())
+                .isEqualTo(partial ? "PARTIAL_REFUNDED" : "SUCCESS");
+        assertThat(keyed("denied", "60").getId()).isEqualTo(rejected.getId());
+        verify(events, never()).publishPaymentRefunded(any(), eq(rejected.getRefundNo()), any());
+        respond("SUCCESS");
+        keyed("new", partial ? "60" : "100");
+        assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo("REFUNDED");
+        verify(channel, times(partial ? 3 : 2)).refund(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void timeoutRetainsOriginalNumberAndOnlyAllowsReadingPendingReceipt() {
+        when(channel.refund(any(), any(), any(), anyString())).thenThrow(new IllegalStateException("timeout"));
+        assertThatThrownBy(() -> keyed("a", "30")).hasMessage("timeout");
+        var retained = keyed("a", "30");
+        assertThat(retained.getStatus()).isEqualTo("PENDING");
+        assertThatThrownBy(() -> keyed("b", "30")).isInstanceOf(DcException.class);
+        verify(channel, only()).refund(any(), any(), eq("return"), eq(retained.getRefundNo()));
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void rejectionWithoutReservationNumberCannotReleaseFunds() {
+        Refund unknown = confirmed();
+        unknown.setStatus("FAILED");
+        when(channel.refund(any(), any(), any(), anyString())).thenReturn(unknown);
+        assertThat(submit().getStatus()).isEqualTo("PENDING");
+        assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo("REFUNDING");
+        assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
+        verify(channel, only()).refund(any(), any(), any(), anyString());
     }
 }

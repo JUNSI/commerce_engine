@@ -138,15 +138,15 @@ public class WechatPayChannel implements PaymentChannel {
     }
 
     @Override
-    public Refund refund(Payment payment, BigDecimal amount, String reason) {
+    public Refund refund(Payment payment, BigDecimal amount, String reason, String refundNo) {
         log.info("[WechatPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
         try {
             String url = mockUrl + "/v3/refund/domestic/refunds";
-            int refundAmount = amount.multiply(new BigDecimal("100")).intValue();
-            int totalAmount = payment.getAmount().multiply(new BigDecimal("100")).intValue();
+            int refundAmount = amount.multiply(new BigDecimal("100")).intValueExact();
+            int totalAmount = payment.getAmount().multiply(new BigDecimal("100")).intValueExact();
             Map<String, Object> body = Map.of(
                 "out_trade_no", payment.getPaymentNo(),
-                "out_refund_no", "REF" + System.currentTimeMillis(),
+                "out_refund_no", refundNo,
                 "amount", Map.of("refund", refundAmount, "total", totalAmount, "currency", "CNY")
             );
             HttpHeaders headers = new HttpHeaders();
@@ -154,12 +154,13 @@ public class WechatPayChannel implements PaymentChannel {
             ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Map<String, Object> respBody = response.getBody();
+                if (!refundNo.equals(respBody.get("out_refund_no"))) return null;
                 String refundId = (String) respBody.get("refund_id");
                 String status = (String) respBody.get("status");
                 log.info("[WechatPay] Mock refund success for {}, refund_id={}", payment.getPaymentNo(), refundId);
                 Refund refund = new Refund();
                 refund.setPaymentId(payment.getId());
-                refund.setRefundNo("REF" + System.currentTimeMillis());
+                refund.setRefundNo(refundNo);
                 refund.setAmount(amount);
                 refund.setCurrency(payment.getCurrency());
                 refund.setStatus("SUCCESS".equals(status) ? "SUCCESS" : "PENDING");

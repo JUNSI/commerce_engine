@@ -114,13 +114,13 @@ public class UnionPayChannel implements PaymentChannel {
     }
 
     @Override
-    public Refund refund(Payment payment, BigDecimal amount, String reason) {
+    public Refund refund(Payment payment, BigDecimal amount, String reason, String refundNo) {
         log.info("[UnionPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
         try {
             String url = mockUrl + "/gateway/api/refund.do";
-            int txnAmt = amount.multiply(new BigDecimal("100")).intValue();
+            int txnAmt = amount.multiply(new BigDecimal("100")).intValueExact();
             Map<String, Object> body = Map.of(
-                "orderId", payment.getPaymentNo(),
+                "orderId", refundNo,
                 "origQryId", payment.getThirdPartyTxId() != null ? payment.getThirdPartyTxId() : payment.getPaymentNo(),
                 "txnAmt", String.valueOf(txnAmt),
                 "currencyCode", "156"
@@ -129,16 +129,19 @@ public class UnionPayChannel implements PaymentChannel {
             headers.setContentType(MediaType.APPLICATION_JSON);
             ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                log.info("[UnionPay] Mock refund success for {}", payment.getPaymentNo());
+                var result = response.getBody();
+                if (!"00".equals(result.get("respCode")) || !refundNo.equals(result.get("orderId"))) {
+                    return null;
+                }
                 Refund refund = new Refund();
                 refund.setPaymentId(payment.getId());
-                refund.setRefundNo("REF" + System.currentTimeMillis());
+                refund.setRefundNo(refundNo);
                 refund.setAmount(amount);
                 refund.setCurrency(payment.getCurrency());
                 refund.setStatus("SUCCESS");
                 refund.setReason(reason);
                 refund.setChannel(payment.getChannel());
-                refund.setThirdPartyRefundId(payment.getThirdPartyTxId());
+                refund.setThirdPartyRefundId((String) result.get("queryId"));
                 return refund;
             }
         } catch (Exception e) {

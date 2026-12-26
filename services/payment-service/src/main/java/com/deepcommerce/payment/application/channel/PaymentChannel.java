@@ -13,7 +13,7 @@ public interface PaymentChannel {
 
     Payment callback(String payload, Map<String, String> headers);
 
-    Refund refund(Payment payment, BigDecimal amount, String reason);
+    Refund refund(Payment payment, BigDecimal amount, String reason, String refundNo);
 
     Map<String, Object> queryInstallmentPlans(Payment payment);
 

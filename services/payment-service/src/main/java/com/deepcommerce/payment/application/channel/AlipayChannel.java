@@ -129,12 +129,13 @@ public class AlipayChannel implements PaymentChannel {
     }
 
     @Override
-    public Refund refund(Payment payment, BigDecimal amount, String reason) {
+    public Refund refund(Payment payment, BigDecimal amount, String reason, String refundNo) {
         log.info("[Alipay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
         try {
             String url = mockUrl + "/gateway.do?method=alipay.trade.refund";
             Map<String, Object> bizContent = Map.of(
                 "out_trade_no", payment.getPaymentNo(),
+                "out_request_no", refundNo,
                 "refund_amount", amount.toString()
             );
             Map<String, Object> body = Map.of(
@@ -151,7 +152,7 @@ public class AlipayChannel implements PaymentChannel {
                     log.info("[Alipay] Mock refund success for {}", payment.getPaymentNo());
                     Refund refund = new Refund();
                     refund.setPaymentId(payment.getId());
-                    refund.setRefundNo("REF" + System.currentTimeMillis());
+                    refund.setRefundNo(refundNo);
                     refund.setAmount(amount);
                     refund.setCurrency(payment.getCurrency());
                     refund.setStatus("SUCCESS");

@@ -57,7 +57,7 @@ class PaymentRefundStateTest {
         when(refundRepository.findByPaymentId(1L)).thenReturn(history);
         var channel = mock(PaymentChannel.class);
         when(channelRegistry.get("alipay")).thenReturn(channel);
-        when(channel.refund(payment, amount, "return")).thenReturn(previous(requested, "SUCCESS"));
+        when(channel.refund(eq(payment), eq(amount), eq("return"), anyString())).thenReturn(previous(requested, "SUCCESS"));
         when(refundRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Refund receipt = paymentService.refund(1L, amount, "return");
