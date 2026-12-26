@@ -29,19 +29,21 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (reqPerm == null) {
             reqPerm = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), RequirePermission.class);
         }
-        if (reqPerm == null) {
-            return true;
+        if (reqPerm == null || reqPerm.value().isBlank()) {
+            log.warn("Permission not declared for protected admin handler {}.{}",
+                    hm.getBeanType().getSimpleName(), hm.getMethod().getName());
+            throw new DcException(DcErrorCode.FORBIDDEN, "Permission denied");
         }
 
         UserContext ctx = UserContext.get();
-        if (ctx == null || ctx.getUserId() == null) {
+        if (ctx == null || ctx.getUserId() == null || ctx.getUserId().isBlank()) {
             log.warn("Permission denied: anonymous access to {} {} (required={})",
                     request.getMethod(), request.getRequestURI(), reqPerm.value());
             throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
         }
 
         // Review mode grants read-only sc:rol/usr/aud permissions temporarily
-        if (ctx.isReviewMode() && isReviewModePermission(reqPerm.value())) {
+        if (ctx.isReviewMode() && ReviewModeService.REVIEW_PERMISSIONS.contains(reqPerm.value())) {
             return true;
         }
 
@@ -52,9 +54,5 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         return true;
-    }
-
-    private boolean isReviewModePermission(String perm) {
-        return perm.startsWith("sc:rol:") || perm.startsWith("sc:usr:") || perm.startsWith("sc:aud:");
     }
 }
