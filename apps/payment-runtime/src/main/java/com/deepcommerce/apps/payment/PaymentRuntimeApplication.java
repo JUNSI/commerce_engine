@@ -2,6 +2,7 @@ package com.deepcommerce.apps.payment;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.ApplicationRuntimeSettings;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
@@ -72,6 +73,7 @@ public class PaymentRuntimeApplication {
     @Bean
     static BeanFactoryPostProcessor guardPaymentRuntimeSettings(Environment environment) {
         return factory -> {
+            ApplicationRuntimeSettings.validateSchema(environment, LABEL);
             var activeProfiles = List.of(environment.getActiveProfiles());
             boolean api = activeProfiles.contains(API_PROFILE);
             boolean worker = activeProfiles.contains(WORKER_PROFILE);

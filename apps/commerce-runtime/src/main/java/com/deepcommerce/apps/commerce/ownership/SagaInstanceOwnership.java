@@ -18,14 +18,23 @@ public class SagaInstanceOwnership {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "saga_id", nullable = false, length = 64)
-    private String sagaId;
+    @Column(name = "saga_instance_id", nullable = false, unique = true)
+    private Long sagaInstanceId;
+
+    @Column(name = "saga_key", nullable = false, length = 128)
+    private String sagaKey;
 
     @Column(name = "tenant_id", nullable = false, length = 64)
     private String tenantId;
 
-    @Column(name = "order_no", length = 64)
-    private String orderNo;
+    @Column(name = "maison_id", length = 64)
+    private String maisonId;
+
+    @Column(name = "market_id", length = 64)
+    private String marketId;
+
+    @Column(name = "selling_entity_id", length = 64)
+    private String sellingEntityId;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

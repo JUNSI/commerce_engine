@@ -1,34 +1,25 @@
 package com.deepcommerce.apps.commerce;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(classes = CommerceRuntimeApplication.class)
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(classes = CommerceRuntimeApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = {"spring.config.name=commerce-runtime", "CE_COMMERCE_ROLE=commerce-worker",
+                "spring.main.web-application-type=none"})
 @ActiveProfiles("commerce-worker")
-@TestPropertySource(properties = {
-    "spring.main.web-application-type=none",
-    "spring.datasource.url=jdbc:h2:mem:testdb",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.hibernate.ddl-auto=none",
-    "spring.rabbitmq.listener.auto-startup=false"
-})
-class CommerceRuntimeWorkerStartupTest {
-
-    @MockBean
-    private FlywayMigrationInitializer commerceMigration;
-
-    @MockBean(name = "commerceTopology")
-    private RabbitAdmin commerceTopology;
-
+class CommerceRuntimeWorkerStartupTest extends CommerceRuntimeFixture {
     @Test
     void contextLoads() {
-        // Verifies Worker profile starts correctly with none web application type
+        verifyBoundaries();
+        assertThat(context).isNotInstanceOf(WebApplicationContext.class);
+        assertThat(context.containsBean("dispatcherServlet")).isFalse();
+        assertThat(context.containsBean("checkoutOrderEndpoint")).isFalse();
+        assertThat(context.containsBean("commerceOrderExportWorker")).isTrue();
+        assertThat(context.containsBean("orderSearchReplayCommand")).isTrue();
     }
 }
