@@ -899,7 +899,7 @@ class IntegrationGovernanceControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value("200"))
             .andExpect(jsonPath("$.traceId").exists())
-            .andExpect(jsonPath("$.data.spokes.length()").value(6))
+            .andExpect(jsonPath("$.data.spokes.length()").value(7))
             .andExpect(jsonPath("$.data.spokes[0].key").value("oms"))
             .andExpect(jsonPath("$.data.spokes[0].mode").value("simulated"))
             .andExpect(jsonPath("$.data.spokes[0].enabled").value(true))
@@ -917,6 +917,8 @@ class IntegrationGovernanceControllerIntegrationTest {
             .andExpect(jsonPath("$.data.spokes[4].mode").value("disabled"))
             .andExpect(jsonPath("$.data.spokes[5].key").value("marketplace2"))
             .andExpect(jsonPath("$.data.spokes[5].mode").value("disabled"))
+            .andExpect(jsonPath("$.data.spokes[6].key").value("antifraud"))
+            .andExpect(jsonPath("$.data.spokes[6].mode").value("simulated"))
             .andExpect(jsonPath("$.data.spokes[?(@.failClosed==true)]").isEmpty());
     }
 }

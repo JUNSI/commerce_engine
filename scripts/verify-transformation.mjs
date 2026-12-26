@@ -136,6 +136,17 @@ async function main() {
       'X-CE-Workspace-Id': 'group-richemont', 'X-CE-Workspace-Type': 'group',
     })
     const maisonHeaders = scopeHeaders()
+    const defaultWebClient = dataOf(await http('POST', MANAGEMENT, '/api/v1/identity/access/clients', {
+      token: adminToken, headers: maisonHeaders,
+      body: { channel: 'WEB', scopes: 'order:read,order:write' },
+    }))
+    assert(defaultWebClient.clientId && defaultWebClient.clientSecret,
+      `default DTC web client create failed: ${JSON.stringify(defaultWebClient)}`)
+    const dtcHeaders = (extra = {}) => scopeHeaders({
+      'X-CE-Channel-Client-Id': defaultWebClient.clientId,
+      'X-CE-Channel-Client-Secret': defaultWebClient.clientSecret,
+      ...extra,
+    })
 
     await step('permission effective view exposes roles, MFA and step-up permissions', async () => {
       const eff = await http('GET', ADMIN, '/admin/api/v1/permissions/effective', { token: adminToken, headers: authHeaders })
@@ -178,7 +189,7 @@ async function main() {
       const spokes = await http('GET', INTEGRATION, '/api/v1/integrations/spokes', { token: adminToken, headers: maisonHeaders })
       assertEq(spokes.status, 200, 'spokes status')
       const rows = dataOf(spokes).spokes
-      for (const key of ['oms', 'crm', 'ocp', 'carrier', 'marketplace2']) {
+      for (const key of ['oms', 'crm', 'ocp', 'carrier', 'marketplace2', 'antifraud']) {
         const row = rows.find((r) => r.key === key)
         assert(row && row.mode === 'live' && !row.failClosed, `spoke ${key} not live/ready: ${JSON.stringify(row)}`)
       }
@@ -415,6 +426,13 @@ async function main() {
       const items1 = dataOf(domain1).items.filter((i) => i.sourceSystem === 'OCP_BTQ')
       assert(items1.length === 3, `expected 3 OCP products, got ${items1.length}`)
       assert(items1.some((i) => i.sourceId === 'OCP-SKU-1001' && i.version === 'v3'), 'OCP product version/upsert missing')
+      const stockDomain = await http('GET', INTEGRATION, '/api/v1/integrations/master-data/stock?size=100', {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(stockDomain.status, 200, `OCP stock projection read ${stockDomain.text.slice(0, 200)}`)
+      const stockItems = dataOf(stockDomain).items.filter((i) => i.sourceSystem === 'OCP_BTQ')
+      assert(stockItems.length >= 1 && stockItems.every((i) => i.sourceId && i.version),
+        `OCP stock projection should be readable: ${JSON.stringify(stockItems)}`)
       const customOptions = await http('GET', COMMERCE, '/api/v1/customization/options?sku=RING-001', {
         token: adminToken, headers: maisonHeaders,
       })
@@ -470,7 +488,7 @@ async function main() {
       })
       assertEq(backfill.status, 200, `backfill run ${backfill.text.slice(0, 200)}`)
       assertEq(dataOf(backfill).mode, 'backfill', 'backfill mode echoed')
-      return `items=${r1.itemsSynced} cursor=${r1.cursor} conflicts=${dataOf(conflictRun).conflicts} backfill=ok`
+      return `items=${r1.itemsSynced} stock=${stockItems.length} cursor=${r1.cursor} conflicts=${dataOf(conflictRun).conflicts} backfill=ok`
     })
 
     await step('Marketplace read-only order sync + idempotency + failure checkpoint', async () => {
@@ -544,7 +562,20 @@ async function main() {
     let dtcPaymentIntent = null
     let failOrderRef = null
     await step('DTC unified ingress basket->checkout->quote->order->payment intent + failure gates', async () => {
-      const custHeaders = scopeHeaders()
+      const webClient = dataOf(await http('POST', MANAGEMENT, '/api/v1/identity/access/clients', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'WEB', scopes: 'order:read,order:write', storeScope: 'STORE-WEB-001' },
+      }))
+      assert(webClient.clientId && webClient.clientSecret, `web channel client create failed: ${JSON.stringify(webClient)}`)
+      const miniClient = dataOf(await http('POST', MANAGEMENT, '/api/v1/identity/access/clients', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'MINI_PROGRAM', scopes: 'order:read,order:write' },
+      }))
+      assert(miniClient.clientId && miniClient.clientSecret, `mini channel client create failed: ${JSON.stringify(miniClient)}`)
+      const custHeaders = scopeHeaders({
+        'X-CE-Channel-Client-Id': webClient.clientId,
+        'X-CE-Channel-Client-Secret': webClient.clientSecret,
+      })
       const basket = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
         token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-basket-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'RING-001', quantity: 1 }] },
@@ -560,7 +591,12 @@ async function main() {
 
       // extended channel enabled in this verification stack
       const mini = await http('POST', COMMERCE, '/api/v1/dtc/mini_program/baskets', {
-        token: adminToken, headers: { 'X-CE-Tenant-Id': 'maison-a', 'X-CE-Maison-Id': 'maison-a', 'X-CE-Market-Id': 'cn', 'X-CE-Selling-Entity-Id': 'SE-CARTIER-CN', 'X-CE-Session-Id': 'mini-session-1', 'Idempotency-Key': `dtc-mini-${runId}` },
+        token: adminToken, headers: {
+          'X-CE-Tenant-Id': 'maison-a', 'X-CE-Maison-Id': 'maison-a', 'X-CE-Market-Id': 'cn',
+          'X-CE-Selling-Entity-Id': 'SE-CARTIER-CN', 'X-CE-Session-Id': 'mini-session-1',
+          'X-CE-Channel-Client-Id': miniClient.clientId, 'X-CE-Channel-Client-Secret': miniClient.clientSecret,
+          'Idempotency-Key': `dtc-mini-${runId}`,
+        },
         body: { currency: 'CNY', items: [] },
       })
       assertEq(mini.status, 201, `mini_program basket ${mini.text.slice(0, 160)}`)
@@ -611,12 +647,50 @@ async function main() {
       }))
       const order = await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
         token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-order2-${runId}` },
-        body: { quoteNo: q2.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001', cartId: b2.cartNo, checkoutCartId: co2.cartNo },
+        body: {
+          quoteNo: q2.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001',
+          cartId: b2.cartNo, checkoutCartId: co2.cartNo,
+          shippingAddress: { line1: '1 Nanjing Road', city: 'Shanghai', country: 'CN', postalCode: '200000' },
+          notificationChannel: 'EMAIL', notificationRecipient: 'dtc.customer@example.invalid', notificationLocale: 'zh-CN',
+        },
       })
       assertEq(order.status, 201, `dtc order ${order.text.slice(0, 240)}`)
       const o = dataOf(order)
       dtcOrderNo = o.orderNo
       assert(o.orderNo && o.quoteNo === q2.quoteNo && o.status === 'DRAFT', `bad DTC order: ${JSON.stringify(o)}`)
+      assertEq(o.crmIdentityVerified, true, `CRM identity verification should be wired on order acceptance: ${JSON.stringify(o)}`)
+
+      // CRM identity rejection must fail closed before order creation (UNVERIFIED* returns verified=false from mock CRM)
+      const b3 = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-basket3-${runId}` },
+        body: { customerId: 'UNVERIFIED-CUST-1', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 1 }] },
+      }))
+      const co3 = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${b3.cartNo}/checkout`, {
+        token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-co3-${runId}` }, body: {},
+      }))
+      const q3 = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/quotes', {
+        token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-quote3-${runId}` },
+        body: { customerId: 'UNVERIFIED-CUST-1', currency: 'CNY', cartId: b3.cartNo, checkoutCartId: co3.cartNo, storeCode: 'STORE-WEB-001' },
+      }))
+      const rejectedIdentity = await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
+        token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-order3-${runId}` },
+        body: { quoteNo: q3.quoteNo, currency: 'CNY', customerId: 'UNVERIFIED-CUST-1', cartId: b3.cartNo, checkoutCartId: co3.cartNo },
+      })
+      assertEq(rejectedIdentity.status, 422, `CRM unverified customer must fail closed 422, got ${rejectedIdentity.status} ${rejectedIdentity.text.slice(0, 200)}`)
+      assert(rejectedIdentity.text.includes('DETECTION_RISK_REJECT'), `CRM rejection must surface DETECTION_RISK_REJECT: ${rejectedIdentity.text.slice(0, 200)}`)
+
+      // automatic post-commit notification from order event (recipient supplied by checkout request)
+      let autoNotification = null
+      for (let i = 0; i < 15; i++) {
+        const notifications = await http('GET', MANAGEMENT, '/api/v1/notifications?page=0&size=100', { token: adminToken, headers: maisonHeaders })
+        const rows = dataOf(notifications)?.data || []
+        autoNotification = rows.find((row) => row.referenceNo === dtcOrderNo && row.templateCode === 'ORDER_ACCEPTED')
+        if (autoNotification) break
+        await sleep(200)
+      }
+      assert(autoNotification && autoNotification.channel === 'EMAIL' && autoNotification.recipient === 'dtc.customer@example.invalid',
+        `automatic order notification not found: ${JSON.stringify(autoNotification)}`)
+      assert(autoNotification.status === 'SENT' && autoNotification.providerReference, `automatic notification should be SENT via provider: ${JSON.stringify(autoNotification)}`)
 
       const intent = await http('POST', COMMERCE, '/api/v1/dtc/web/payment-intents', {
         token: adminToken, headers: { ...custHeaders, 'Idempotency-Key': `dtc-pay-${runId}` },
@@ -627,6 +701,99 @@ async function main() {
       assert(pi.intentNo && pi.paymentNo, `bad payment intent: ${JSON.stringify(pi)}`)
       dtcPaymentIntent = pi
       return `order=${dtcOrderNo} intent=${pi.intentNo}`
+    })
+
+    await step('DTC ingress channel/device identity enforcement: scope, tamper, revocation and quota', async () => {
+      const retailClient = dataOf(await http('POST', MANAGEMENT, '/api/v1/identity/access/clients', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'RETAIL', scopes: 'order:read,order:write', storeScope: 'STORE-R-1' },
+      }))
+      assert(retailClient.clientId && retailClient.clientSecret, `retail client create failed: ${JSON.stringify(retailClient)}`)
+      const deviceId = `DTC-RETAIL-${runId}`
+      const bind = await http('POST', MANAGEMENT, '/api/v1/identity/access/devices', {
+        token: adminToken, headers: maisonHeaders,
+        body: { deviceId, storeCode: 'STORE-R-1', channel: 'RETAIL', certificateFingerprint: 'FP-RETAIL-1' },
+      })
+      assertEq(bind.status, 200, `retail device bind ${bind.text.slice(0, 200)}`)
+
+      const retailHeaders = (idempotency, fingerprint = 'FP-RETAIL-1') => scopeHeaders({
+        'X-CE-Channel-Client-Id': retailClient.clientId,
+        'X-CE-Channel-Client-Secret': retailClient.clientSecret,
+        'X-CE-Device-Id': deviceId,
+        'X-CE-Device-Fingerprint': fingerprint,
+        'Idempotency-Key': idempotency,
+      })
+      const valid = await http('POST', COMMERCE, '/api/v1/dtc/retail/baskets', {
+        token: adminToken, headers: retailHeaders(`dtc-retail-ok-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-R-1', currency: 'CNY', items: [{ sku: 'RING-001', quantity: 1 }] },
+      })
+      assertEq(valid.status, 201, `retail ingress with valid client+device ${valid.text.slice(0, 220)}`)
+
+      const noClient = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `dtc-noclient-${runId}` },
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [] },
+      })
+      assertEq(noClient.status, 403, `DTC ingress without channel client headers must be 403, got ${noClient.status}`)
+
+      const crossStore = await http('POST', COMMERCE, '/api/v1/dtc/retail/baskets', {
+        token: adminToken, headers: retailHeaders(`dtc-retail-cross-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-R-2', currency: 'CNY', items: [] },
+      })
+      assertEq(crossStore.status, 403, `cross-store DTC channel client must be 403, got ${crossStore.status}`)
+
+      const noDevice = await http('POST', COMMERCE, '/api/v1/dtc/retail/baskets', {
+        token: adminToken,
+        headers: scopeHeaders({
+          'X-CE-Channel-Client-Id': retailClient.clientId,
+          'X-CE-Channel-Client-Secret': retailClient.clientSecret,
+          'Idempotency-Key': `dtc-retail-nodevice-${runId}`,
+        }),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-R-1', currency: 'CNY', items: [] },
+      })
+      assertEq(noDevice.status, 403, `DTC retail ingress without device headers must be 403, got ${noDevice.status}`)
+
+      const tampered = await http('POST', COMMERCE, '/api/v1/dtc/retail/baskets', {
+        token: adminToken, headers: retailHeaders(`dtc-retail-tampered-${runId}`, 'FP-TAMPERED'),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-R-1', currency: 'CNY', items: [] },
+      })
+      assertEq(tampered.status, 403, `tampered device fingerprint at DTC ingress must be 403, got ${tampered.status}`)
+
+      const revoke = await http('POST', MANAGEMENT, `/api/v1/identity/access/clients/${encodeURIComponent(retailClient.clientId)}/revoke`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(revoke.status, 200, `revoke retail channel client ${revoke.text.slice(0, 200)}`)
+      const revoked = await http('POST', COMMERCE, '/api/v1/dtc/retail/baskets', {
+        token: adminToken, headers: retailHeaders(`dtc-retail-revoked-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-R-1', currency: 'CNY', items: [] },
+      })
+      assertEq(revoked.status, 403, `revoked channel client at DTC ingress must be 403, got ${revoked.status}`)
+
+      const quotaClient = dataOf(await http('POST', MANAGEMENT, '/api/v1/identity/access/clients', {
+        token: adminToken, headers: maisonHeaders,
+        body: { channel: 'WEB', scopes: 'order:read,order:write', quotaPerMinute: 1 },
+      }))
+      const quotaHeaders = (idempotency) => scopeHeaders({
+        'X-CE-Channel-Client-Id': quotaClient.clientId,
+        'X-CE-Channel-Client-Secret': quotaClient.clientSecret,
+        'Idempotency-Key': idempotency,
+      })
+      const quotaFirst = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: quotaHeaders(`dtc-quota1-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [] },
+      })
+      assertEq(quotaFirst.status, 201, `quota first request ${quotaFirst.text.slice(0, 180)}`)
+      const quotaSecond = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
+        token: adminToken, headers: quotaHeaders(`dtc-quota2-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [] },
+      })
+      assertEq(quotaSecond.status, 429, `channel client quota at DTC ingress must be 429, got ${quotaSecond.status}`)
+
+      const marketClient = await http('POST', COMMERCE, '/api/v1/dtc/tmall/baskets', {
+        token: adminToken, headers: quotaHeaders(`dtc-market-${runId}`),
+        body: { customerId: 'SYN-CUST-VIC-1001', currency: 'CNY', items: [] },
+      })
+      assertEq(marketClient.status, 403, `marketplace DTC write must remain 403, got ${marketClient.status}`)
+      return `retailClient=${retailClient.clientId} device=${deviceId} noClient=403 crossStore=403 tamper=403 revoked=403 quota=429`
     })
 
     await step('PSP live HTTP transport: attempt unknown->query success, order PAID, refund, reconciliation', async () => {
@@ -719,6 +886,25 @@ async function main() {
       }
       assert(proc && proc.status === 'OMS_HANDOFF_ACCEPTED', `fulfillment process should await fulfillment after paid: ${JSON.stringify(proc)}`)
       assert(proc.omsOrderNo && proc.reservationNo, `process missing external refs: ${JSON.stringify(proc)}`)
+      assertEq(proc.carrierStatus, 'BOOKED', `carrier fulfillment should be booked after OMS handoff: ${JSON.stringify(proc)}`)
+      assert(proc.carrierBookingNo && proc.carrierLabelNo && proc.carrierTrackingNo,
+        `carrier booking/label/tracking missing: ${JSON.stringify(proc)}`)
+      const carrierStatus = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment/carrier-status`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(carrierStatus.status, 200, `carrier status ${carrierStatus.text.slice(0, 200)}`)
+      assertEq(dataOf(carrierStatus).liveTracking?.status, 'IN_TRANSIT', `carrier live tracking mismatch: ${carrierStatus.text.slice(0, 200)}`)
+      const carrierCalls = await http('GET', MOCK, '/admin/requests?path=/carrier/')
+      const carrierPaths = new Set(carrierCalls.json.requests.map((r) => r.path))
+      for (const expectedPath of ['/carrier/address/validate', '/carrier/rates/quote', '/carrier/labels', '/carrier/pickups']) {
+        assert(carrierPaths.has(expectedPath), `carrier fulfillment did not call ${expectedPath}: ${[...carrierPaths].join(',')}`)
+      }
+      const omsStatus = await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(dtcOrderNo)}/fulfillment/oms-status`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(omsStatus.status, 200, `oms status ${omsStatus.text.slice(0, 200)}`)
+      assertEq(dataOf(omsStatus).omsStatus, 'ALLOCATED', `OMS status query mismatch: ${omsStatus.text.slice(0, 200)}`)
+      assertEq(dataOf(omsStatus).mappedStatus, 'FULFILLMENT_IN_PROGRESS', 'OMS status mapped mismatch')
 
       const reservations = await http('GET', COMMERCE, `/api/v1/inventory/reservations?orderNo=${encodeURIComponent(dtcOrderNo)}`, {
         token: adminToken, headers: maisonHeaders,
@@ -829,19 +1015,19 @@ async function main() {
 
       // cancel before payment releases inventory and cancels order without calling OMS cancel
       const basket2 = await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-basket-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `cancel-basket-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 2 }] },
       })
       const cb = dataOf(basket2)
       const cco = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${cb.cartNo}/checkout`, {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-co-${runId}` }, body: {},
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `cancel-co-${runId}` }, body: {},
       }))
       const cq = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/quotes', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-quote-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `cancel-quote-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', currency: 'CNY', cartId: cb.cartNo, checkoutCartId: cco.cartNo, storeCode: 'STORE-WEB-001' },
       }))
       const cancelOrder = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `cancel-order-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `cancel-order-${runId}` },
         body: { quoteNo: cq.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001', cartId: cb.cartNo, checkoutCartId: cco.cartNo },
       }))
       const cancelProc = dataOf(await http('GET', COMMERCE, `/api/v1/orders/${encodeURIComponent(cancelOrder.orderNo)}/fulfillment`, {
@@ -882,18 +1068,18 @@ async function main() {
 
       // preorder expiry path on a separate order
       const eb = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-basket-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `exp-basket-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'NECK-001', quantity: 1 }] },
       }))
       const eco = dataOf(await http('POST', COMMERCE, `/api/v1/dtc/web/baskets/${eb.cartNo}/checkout`, {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-co-${runId}` }, body: {},
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `exp-co-${runId}` }, body: {},
       }))
       const eq = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/quotes', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-quote-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `exp-quote-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', currency: 'CNY', cartId: eb.cartNo, checkoutCartId: eco.cartNo, storeCode: 'STORE-WEB-001' },
       }))
       const expOrder = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/orders', {
-        token: adminToken, headers: { ...scopeHeaders(), 'Idempotency-Key': `exp-order-${runId}` },
+        token: adminToken, headers: { ...dtcHeaders(), 'Idempotency-Key': `exp-order-${runId}` },
         body: { quoteNo: eq.quoteNo, currency: 'CNY', customerId: 'SYN-CUST-VIC-1001', cartId: eb.cartNo, checkoutCartId: eco.cartNo },
       }))
       const expPre = await http('POST', COMMERCE, `/api/v1/orders/${encodeURIComponent(expOrder.orderNo)}/fulfillment/preorder`, {
@@ -1309,7 +1495,7 @@ async function main() {
 
     await step('A-02 inventory ATP fail-closed and scheduled reservation expiry sweep', async () => {
       await http('POST', MOCK, '/admin/scenario', { body: { path: '/oms/inventory/availability', body: { available: false, availableQty: 0 } } })
-      const cust = scopeHeaders()
+      const cust = dtcHeaders()
       const basket = dataOf(await http('POST', COMMERCE, '/api/v1/dtc/web/baskets', {
         token: adminToken, headers: { ...cust, 'Idempotency-Key': `atp-basket-${runId}` },
         body: { customerId: 'SYN-CUST-VIC-1001', storeCode: 'STORE-WEB-001', currency: 'CNY', items: [{ sku: 'RING-001', quantity: 1 }] },
@@ -1598,6 +1784,20 @@ async function main() {
       assertEq(download.status, 200, `fapiao download ${download.text.slice(0, 200)}`)
       assert(dataOf(download).watermark && dataOf(download).downloadCount >= 1 && dataOf(download).pdfUrl, 'fapiao download metadata missing')
 
+      // Active-runtime admin query (no legacy fapiao-service dependency)
+      const adminFapiao = await http('GET', ADMIN, `/admin/api/v1/fapiao?orderNo=${encodeURIComponent(orderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(adminFapiao.status, 200, `admin fapiao query ${adminFapiao.text.slice(0, 220)}`)
+      const adminRows = dataOf(adminFapiao)
+      assert(Array.isArray(adminRows) && adminRows.some((r) => r.fapiaoNo === issued.providerFapiaoNo && r.status === 'ISSUED'),
+        `admin fapiao query should read active integration-runtime store: ${JSON.stringify(adminRows)}`)
+      const adminByNo = await http('GET', ADMIN, `/admin/api/v1/fapiao?fapiaoNo=${encodeURIComponent(issued.providerFapiaoNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(adminByNo.status, 200, `admin fapiao query by fapiaoNo ${adminByNo.text.slice(0, 200)}`)
+      assert(dataOf(adminByNo).some((r) => r.fapiaoNo === issued.providerFapiaoNo), 'admin fapiao query by number failed')
+
       // callback path: provider returns PENDING -> request stays failed until signed callback confirms ISSUED
       await http('POST', MOCK, '/admin/scenario', { body: { path: '/fapiao/issue', body: { status: 'PENDING' } } })
       const orderCb = `FP-CB-${runId}`
@@ -1665,6 +1865,66 @@ async function main() {
       assertEq(dataOf(reissue).originalFapiaoNo, issued.providerFapiaoNo, 'reissue should reference original fapiao')
       assert(dataOf(reissue).providerFapiaoNo !== issued.providerFapiaoNo, 'reissue should produce a new fapiao number')
       return `request=${failedReq.requestNo} callback=${cbReq.requestNo} redFlush=ok reissue=ok`
+    })
+
+    await step('Documents & certificates: issue, list, verify, audited download, void and invalid type rejection', async () => {
+      const orderNo = `DOC-ORDER-${runId}`
+      const issuedRes = await http('POST', INTEGRATION, '/api/v1/integrations/documents', {
+        token: adminToken, headers: maisonHeaders,
+        body: { orderNo, documentType: 'AUTHENTICITY_CERTIFICATE', customerId: 'CUST-DOC-1', storeCode: 'SH001', title: 'Authenticity Certificate', content: { sku: 'RING-001', serial: 'SN-1' } },
+      })
+      assertEq(issuedRes.status, 201, `issue document ${issuedRes.text.slice(0, 220)}`)
+      const doc = dataOf(issuedRes)
+      assert(doc.documentNo && doc.verifyCode && doc.contentHash && doc.status === 'ISSUED', `bad issued document: ${JSON.stringify(doc)}`)
+      const listed = await http('GET', INTEGRATION, `/api/v1/integrations/documents?orderNo=${encodeURIComponent(orderNo)}`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(listed.status, 200, `list documents ${listed.text.slice(0, 200)}`)
+      assert(dataOf(listed).some((d) => d.documentNo === doc.documentNo), 'issued document not listed')
+      const verified = await http('GET', INTEGRATION, `/api/v1/integrations/documents/${doc.documentNo}/verify`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(verified.status, 200, `verify document ${verified.text.slice(0, 200)}`)
+      assertEq(dataOf(verified).valid, true, 'issued document should verify valid')
+      const downloaded = await http('POST', INTEGRATION, `/api/v1/integrations/documents/${doc.documentNo}/download`, {
+        token: adminToken, headers: maisonHeaders, body: {},
+      })
+      assertEq(downloaded.status, 200, `download document ${downloaded.text.slice(0, 200)}`)
+      assert(dataOf(downloaded).downloadAvailable && dataOf(downloaded).watermark, 'document download metadata missing')
+      const voided = await http('POST', INTEGRATION, `/api/v1/integrations/documents/${doc.documentNo}/void`, {
+        token: adminToken, headers: maisonHeaders, body: { reason: 'damaged certificate' },
+      })
+      assertEq(voided.status, 200, `void document ${voided.text.slice(0, 200)}`)
+      assertEq(dataOf(voided).status, 'VOIDED', 'document should be voided')
+      const verifyVoided = await http('GET', INTEGRATION, `/api/v1/integrations/documents/${doc.documentNo}/verify`, {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(dataOf(verifyVoided).valid, false, 'voided document must verify valid=false')
+      const invalidType = await http('POST', INTEGRATION, '/api/v1/integrations/documents', {
+        token: adminToken, headers: maisonHeaders, body: { orderNo, documentType: 'NOT_A_TYPE' },
+      })
+      assertEq(invalidType.status, 400, `invalid document type must be 400, got ${invalidType.status}`)
+      return `document=${doc.documentNo} hash=${doc.contentHash.slice(0, 12)} verify=ok void=ok`
+    })
+
+    await step('OMS inventory feed sync projects sellable snapshots into active inventory projection', async () => {
+      const run = await http('POST', INTEGRATION, '/api/v1/integrations/sync/oms-inventory/run', {
+        token: adminToken, headers: maisonHeaders, body: {},
+      })
+      assertEq(run.status, 200, `oms inventory sync ${run.text.slice(0, 240)}`)
+      assertEq(dataOf(run).syncKey, 'oms-inventory', 'oms inventory sync key')
+      assert(dataOf(run).itemsSynced >= 2, `oms inventory sync items: ${JSON.stringify(dataOf(run))}`)
+      const cached = await http('GET', INTEGRATION, '/api/v1/inventory/sellable?sku=RING-001&nodeCode=SH001&channel=web', {
+        token: adminToken, headers: maisonHeaders,
+      })
+      assertEq(cached.status, 200, `sellable projection ${cached.text.slice(0, 220)}`)
+      assertEq(dataOf(cached).source, 'OMS_FEED', 'sellable projection source should be OMS_FEED')
+      assertEq(dataOf(cached).available, true, 'sellable projection should be available')
+      assertEq(dataOf(cached).quantity, 12, 'sellable projection quantity mismatch')
+      const status = await http('GET', INTEGRATION, '/api/v1/integrations/sync/status', { token: adminToken, headers: maisonHeaders })
+      assertEq(status.status, 200, `sync status ${status.text.slice(0, 200)}`)
+      assertEq(dataOf(status).omsInventoryEnabled, true, 'sync status should expose omsInventoryEnabled')
+      return `items=${dataOf(run).itemsSynced} cursor=${dataOf(run).cursor}`
     })
 
     await step('Carrier tracking callback: signature, replay/conflict, monotonic status and anomaly queue', async () => {
@@ -2402,7 +2662,7 @@ async function main() {
       assertEq(readiness.status, 200, `readiness ${readiness.text.slice(0, 240)}`)
       const r = dataOf(readiness)
       assert(r.spokes && r.spokes.available === true, 'readiness spokes unavailable')
-      assert(Array.isArray(r.spokes.readiness.data.spokes) && r.spokes.readiness.data.spokes.length === 6, 'readiness spoke rows missing')
+      assert(Array.isArray(r.spokes.readiness.data.spokes) && r.spokes.readiness.data.spokes.length === 7, 'readiness spoke rows missing')
       assert(r.sync && r.sync.available === true && r.sync.data.checkpoints.length >= 1, 'readiness sync checkpoints missing')
       const cpOcp = r.sync.data.checkpoints.find((c) => c.syncKey === 'ocp')
       assert(cpOcp && cpOcp.status === 'SUCCESS', 'readiness OCP checkpoint not success')
@@ -2417,7 +2677,7 @@ async function main() {
       assertEq(pending.status, 200, 'pending-events summary')
       const metrics = await http('GET', ADMIN, '/admin/api/v1/monitoring/runtime-metrics', { token: adminToken, headers: authHeaders })
       assertEq(metrics.status, 200, 'runtime metrics status')
-      return `spokes=6 checkpoints=${r.sync.data.checkpoints.length} runtimes=${r.events.runtimes.length}`
+      return `spokes=7 checkpoints=${r.sync.data.checkpoints.length} runtimes=${r.events.runtimes.length}`
     })
   } finally {
     try { mock.kill('SIGTERM') } catch { /* ignore */ }

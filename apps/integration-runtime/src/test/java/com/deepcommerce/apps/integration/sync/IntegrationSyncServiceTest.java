@@ -42,6 +42,7 @@ class IntegrationSyncServiceTest {
     @Mock IntegrationSyncCheckpointRepository checkpointRepository;
     @Mock com.deepcommerce.apps.integration.connector.lifecycle.SyncConflictRepository conflictRepository;
     @Mock InternalServiceTokenIssuer tokenIssuer;
+    @Mock com.deepcommerce.apps.integration.connector.InventorySellableProjectionRepository inventoryProjectionRepository;
 
     IntegrationSyncService service;
     TransactionScope scope = TransactionScope.builder()
@@ -130,6 +131,36 @@ class IntegrationSyncServiceTest {
         assertEquals("SUCCESS", savedCp.getLastStatus());
         assertEquals(2L, savedCp.getItemsSynced());
         assertNotNull(savedCp.getLastSyncedAt());
+    }
+
+    @Test
+    void omsInventoryFeedSyncProjectsSellableSnapshots() {
+        ReflectionTestUtils.setField(service, "omsInventoryEnabled", true);
+        ReflectionTestUtils.setField(service, "inventoryProjectionRepository", inventoryProjectionRepository);
+        when(transport.call(eq("oms"), eq("GET"), startsWith("/inventory/feed"), any(), any(), any()))
+            .thenReturn(Map.of(
+                "items", List.of(
+                    Map.of("sku", "RING-001", "nodeCode", "SH001", "availableQty", 12, "version", "v2"),
+                    Map.of("sku", "NECK-001", "nodeCode", "SH001", "availableQty", 0, "version", "v1")),
+                "snapshotAt", "2026-12-26T01:00:00Z"));
+        when(inventoryProjectionRepository
+            .findByTenantIdAndMaisonIdAndMarketIdAndSellingEntityIdAndNodeCodeAndChannelAndSku(
+                any(), any(), any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(inventoryProjectionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Map<String, Object> result = service.runOmsInventorySync(scope, Map.of());
+
+        assertEquals("SUCCESS", result.get("status"));
+        assertEquals("oms-inventory", result.get("syncKey"));
+        assertEquals(2, result.get("itemsSynced"));
+        ArgumentCaptor<com.deepcommerce.apps.integration.connector.InventorySellableProjection> saved =
+            ArgumentCaptor.forClass(com.deepcommerce.apps.integration.connector.InventorySellableProjection.class);
+        verify(inventoryProjectionRepository, times(2)).save(saved.capture());
+        assertTrue(saved.getAllValues().stream().allMatch(p -> "OMS_FEED".equals(p.getSource())));
+        assertTrue(saved.getAllValues().stream().filter(p -> "RING-001".equals(p.getSku()))
+            .allMatch(p -> Boolean.TRUE.equals(p.getAvailable()) && p.getQuantity() == 12 && "AVAILABLE".equals(p.getStatus())));
+        assertTrue(saved.getAllValues().stream().filter(p -> "NECK-001".equals(p.getSku()))
+            .allMatch(p -> Boolean.FALSE.equals(p.getAvailable()) && "OUT_OF_STOCK".equals(p.getStatus())));
     }
 
     @Test

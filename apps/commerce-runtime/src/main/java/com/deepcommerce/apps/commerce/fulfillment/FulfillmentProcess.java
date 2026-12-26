@@ -106,6 +106,24 @@ public class FulfillmentProcess {
     @Column(name = "payload_json", columnDefinition = "TEXT")
     private String payloadJson;
 
+    @Column(name = "carrier_booking_no", length = 128)
+    private String carrierBookingNo;
+
+    @Column(name = "carrier_label_no", length = 128)
+    private String carrierLabelNo;
+
+    @Column(name = "carrier_tracking_no", length = 128)
+    private String carrierTrackingNo;
+
+    @Column(name = "carrier_status", length = 32)
+    private String carrierStatus;
+
+    @Column(name = "carrier_error", length = 512)
+    private String carrierError;
+
+    @Column(name = "shipping_address_json", columnDefinition = "TEXT")
+    private String shippingAddressJson;
+
     @Version
     private Long version = 0L;
 

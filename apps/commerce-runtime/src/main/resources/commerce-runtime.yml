@@ -91,6 +91,9 @@ ce:
       credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
   channels:
     extended-enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}
+  dtc:
+    channel-identity-enforcement:
+      enabled: ${CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED:false}
   customization:
     enabled: ${CE_CUSTOMIZATION_ENABLED:false}
   synthetic:
@@ -107,6 +110,19 @@ ce:
   order:
     orchestration:
       enabled: ${CE_ORDER_ORCHESTRATION_ENABLED:false}
+    crm-identity-verify:
+      enabled: ${CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED:false}
+    carrier-fulfillment:
+      enabled: ${CE_ORDER_CARRIER_FULFILLMENT_ENABLED:false}
+    oms-status-query:
+      enabled: ${CE_ORDER_OMS_STATUS_QUERY_ENABLED:false}
+    antifraud:
+      via-integration:
+        enabled: ${CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED:false}
+  notifications:
+    events:
+      enabled: ${CE_NOTIFICATIONS_EVENTS_ENABLED:false}
+      timeout-ms: ${CE_NOTIFICATIONS_EVENTS_TIMEOUT_MS:2000}
   inventory:
     reservation:
       enabled: ${CE_INVENTORY_RESERVATION_ENABLED:false}

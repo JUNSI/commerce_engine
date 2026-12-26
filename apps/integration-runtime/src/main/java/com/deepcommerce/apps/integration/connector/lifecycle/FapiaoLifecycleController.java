@@ -29,7 +29,7 @@ public class FapiaoLifecycleController {
         return execute(() -> service.apply(body, idempotencyKey));
     }
 
-    @RequirePermission("ic:adapter:view")
+    @RequirePermission("ic:adapter:view|ic:adapter:operate|oc:order:view")
     @GetMapping("/requests")
     public ResponseEntity<?> list(@RequestParam(required = false) String orderNo) {
         try {
@@ -37,7 +37,7 @@ public class FapiaoLifecycleController {
         } catch (DcException e) { return error(e); }
     }
 
-    @RequirePermission("ic:adapter:view")
+    @RequirePermission("ic:adapter:view|ic:adapter:operate|oc:order:view")
     @GetMapping("/requests/{requestNo}")
     public ResponseEntity<?> get(@PathVariable String requestNo) {
         return execute(() -> service.get(requestNo));

@@ -43,6 +43,7 @@ class SpokeReadinessServiceTest {
         ReflectionTestUtils.setField(service, "carrierMode", "simulated");
         ReflectionTestUtils.setField(service, "fapiaoMode", "disabled");
         ReflectionTestUtils.setField(service, "marketplace2Mode", "disabled");
+        ReflectionTestUtils.setField(service, "antifraudMode", "simulated");
     }
 
     @Test
@@ -51,9 +52,9 @@ class SpokeReadinessServiceTest {
         setDefaults(service);
 
         List<Map<String, Object>> rows = service.readiness();
-        assertEquals(List.of("oms", "crm", "ocp", "carrier", "fapiao", "marketplace2"),
+        assertEquals(List.of("oms", "crm", "ocp", "carrier", "fapiao", "marketplace2", "antifraud"),
             rows.stream().map(row -> row.get("key")).toList());
-        assertEquals(List.of("simulated", "simulated", "disabled", "simulated", "disabled", "disabled"),
+        assertEquals(List.of("simulated", "simulated", "disabled", "simulated", "disabled", "disabled", "simulated"),
             rows.stream().map(row -> row.get("mode")).toList());
         for (Map<String, Object> row : rows) {
             assertEquals(ROW_KEYS, row.keySet());
@@ -212,5 +213,6 @@ class SpokeReadinessServiceTest {
         ReflectionTestUtils.setField(service, "carrierMode", "simulated");
         ReflectionTestUtils.setField(service, "fapiaoMode", "disabled");
         ReflectionTestUtils.setField(service, "marketplace2Mode", "disabled");
+        ReflectionTestUtils.setField(service, "antifraudMode", "simulated");
     }
 }

@@ -137,4 +137,25 @@ public class Order extends AuditEntity {
 
     @Column(name = "applied_campaign_no", length = 32)
     private String appliedCampaignNo;
+
+    @Column(name = "crm_identity_verified")
+    private Boolean crmIdentityVerified;
+
+    @Column(name = "crm_identity_id", length = 128)
+    private String crmIdentityId;
+
+    @Column(name = "crm_identity_reason", length = 512)
+    private String crmIdentityReason;
+
+    @Column(name = "notification_channel", length = 32)
+    private String notificationChannel;
+
+    @Column(name = "notification_recipient", length = 256)
+    private String notificationRecipient;
+
+    @Column(name = "notification_locale", length = 16)
+    private String notificationLocale;
+
+    @Column(name = "shipping_address_json", columnDefinition = "TEXT")
+    private String shippingAddressJson;
 }

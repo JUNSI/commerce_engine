@@ -30,7 +30,7 @@ import java.util.Set;
 public class MasterDataProjectionService {
 
     private static final Set<String> ALLOWED_DOMAINS = Set.of(
-        "maison", "customer", "store", "product", "selling_entity", "merchant", "campaign", "care_ticket");
+        "maison", "customer", "store", "product", "selling_entity", "merchant", "campaign", "care_ticket", "stock");
     private static final int SALES_CONTEXT_PAGE_SIZE = 20;
     private static final int MAX_SEARCH_PAGE_SIZE = 100;
 

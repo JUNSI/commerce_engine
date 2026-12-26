@@ -168,12 +168,15 @@ ce:
       mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
       endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
       credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED:false}
   integrations:
     sync:
       marketplace2:
         enabled: ${CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED:false}
       ocp:
         enabled: ${CE_INTEGRATIONS_SYNC_OCP_ENABLED:false}
+      oms-inventory:
+        enabled: ${CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED:false}
       scheduler:
         enabled: ${CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED:false}
         tenant-id: ${CE_INTEGRATIONS_SYNC_SCHEDULER_TENANT_ID:}

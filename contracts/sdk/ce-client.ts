@@ -258,6 +258,12 @@ export default class CommerceEngineClient {
     { name: 'adminOidcAuthorize', method: 'POST', path: '/admin/api/v1/auth/oidc/authorize', operationId: 'adminOidcAuthorize', tag: 'AdminAuth', summary: 'Start admin OIDC authorization-code + PKCE login' },
     { name: 'adminOidcCallback', method: 'POST', path: '/admin/api/v1/auth/oidc/callback', operationId: 'adminOidcCallback', tag: 'AdminAuth', summary: 'Exchange code/state and issue admin session + rotating refresh token' },
     { name: 'adminOidcRefresh', method: 'POST', path: '/admin/api/v1/auth/oidc/refresh', operationId: 'adminOidcRefresh', tag: 'AdminAuth', summary: 'Rotate admin refresh token with reuse detection' },
+    { name: 'listRetailDocuments', method: 'GET', path: '/api/v1/integrations/documents', operationId: 'listRetailDocuments', tag: 'Documents', summary: 'List active-runtime retail documents / certificates' },
+    { name: 'issueRetailDocument', method: 'POST', path: '/api/v1/integrations/documents', operationId: 'issueRetailDocument', tag: 'Documents', summary: 'Issue a retail document / certificate with content hash and verification code' },
+    { name: 'getRetailDocument', method: 'GET', path: '/api/v1/integrations/documents/{documentNo}', operationId: 'getRetailDocument', tag: 'Documents', summary: 'Get retail document / certificate metadata' },
+    { name: 'verifyRetailDocument', method: 'GET', path: '/api/v1/integrations/documents/{documentNo}/verify', operationId: 'verifyRetailDocument', tag: 'Documents', summary: 'Verify document authenticity and status (voided documents report valid=false)' },
+    { name: 'voidRetailDocument', method: 'POST', path: '/api/v1/integrations/documents/{documentNo}/void', operationId: 'voidRetailDocument', tag: 'Documents', summary: 'Void an issued retail document / certificate' },
+    { name: 'downloadRetailDocument', method: 'POST', path: '/api/v1/integrations/documents/{documentNo}/download', operationId: 'downloadRetailDocument', tag: 'Documents', summary: 'Audited document download metadata with watermark' },
   ]
 
   constructor(private readonly baseUrl: string = '', private readonly fetchImpl: typeof fetch = fetch) {}
@@ -1639,6 +1645,44 @@ export default class CommerceEngineClient {
   /** Rotate admin refresh token with reuse detection */
   async adminOidcRefresh(options: RequestOptions = {}): Promise<ApiResult<any>> {
     return this.request('POST', '/admin/api/v1/auth/oidc/refresh', options)
+  }
+
+  /** List active-runtime retail documents / certificates */
+  async listRetailDocuments(options: RequestOptions = {}): Promise<ApiResult<any>> {
+    return this.request('GET', '/api/v1/integrations/documents', options)
+  }
+
+  /** Issue a retail document / certificate with content hash and verification code */
+  async issueRetailDocument(options: RequestOptions = {}): Promise<ApiResult<any>> {
+    return this.request('POST', '/api/v1/integrations/documents', options)
+  }
+
+  /** Get retail document / certificate metadata */
+  async getRetailDocument(pathParams: Record<string, string | number>, options: RequestOptions = {}): Promise<ApiResult<any>> {
+    let path = '/api/v1/integrations/documents/{documentNo}'
+    for (const [key, value] of Object.entries(pathParams)) path = path.replace(`{${key}}`, encodeURIComponent(String(value)))
+    return this.request('GET', path, options)
+  }
+
+  /** Verify document authenticity and status (voided documents report valid=false) */
+  async verifyRetailDocument(pathParams: Record<string, string | number>, options: RequestOptions = {}): Promise<ApiResult<any>> {
+    let path = '/api/v1/integrations/documents/{documentNo}/verify'
+    for (const [key, value] of Object.entries(pathParams)) path = path.replace(`{${key}}`, encodeURIComponent(String(value)))
+    return this.request('GET', path, options)
+  }
+
+  /** Void an issued retail document / certificate */
+  async voidRetailDocument(pathParams: Record<string, string | number>, options: RequestOptions = {}): Promise<ApiResult<any>> {
+    let path = '/api/v1/integrations/documents/{documentNo}/void'
+    for (const [key, value] of Object.entries(pathParams)) path = path.replace(`{${key}}`, encodeURIComponent(String(value)))
+    return this.request('POST', path, options)
+  }
+
+  /** Audited document download metadata with watermark */
+  async downloadRetailDocument(pathParams: Record<string, string | number>, options: RequestOptions = {}): Promise<ApiResult<any>> {
+    let path = '/api/v1/integrations/documents/{documentNo}/download'
+    for (const [key, value] of Object.entries(pathParams)) path = path.replace(`{${key}}`, encodeURIComponent(String(value)))
+    return this.request('POST', path, options)
   }
 
 }

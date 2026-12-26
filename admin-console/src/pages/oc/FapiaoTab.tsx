@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FileText, RotateCcw, Search } from 'lucide-react'
-import { fapiaoApi } from '@/services/api'
+import { documentApi, fapiaoApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
 import { useToast } from '@/contexts/ToastContext'
 import { apiErrorMessage } from '@/utils/errors'
@@ -12,6 +12,7 @@ import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import DataTable from '@/components/ui/DataTable'
 import Input from '@/components/ui/Input'
+import NativeSelect from '@/components/ui/NativeSelect'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 
@@ -38,6 +39,15 @@ export default function FapiaoTab() {
   const qc = useQueryClient()
   const canViewFapiaoLifecycle = usePermission('ic:adapter:view')
   const canOperateFapiao = usePermission('ic:adapter:operate')
+  const canHandleOrder = usePermission('oc:order:handle')
+  const [documentOrderLookup, setDocumentOrderLookup] = useState('')
+  const [documentOrderNo, setDocumentOrderNo] = useState('')
+  const [documentType, setDocumentType] = useState('CERTIFICATE')
+  const [documentTitle, setDocumentTitle] = useState('')
+  const [documentCustomerId, setDocumentCustomerId] = useState('')
+  const [documentStoreCode, setDocumentStoreCode] = useState('')
+  const [documentContent, setDocumentContent] = useState('')
+  const [documentResult, setDocumentResult] = useState<any>(null)
   const [applyOrderNo, setApplyOrderNo] = useState('')
   const [applyTitle, setApplyTitle] = useState('')
   const [applyAmount, setApplyAmount] = useState('')
@@ -52,6 +62,36 @@ export default function FapiaoTab() {
     queryFn: () => fapiaoApi.requests(),
     enabled: canViewFapiaoLifecycle,
     retry: false,
+  })
+  const documentsQuery = useQuery({
+    queryKey: ['retail-documents', documentOrderLookup],
+    queryFn: () => documentApi.list({ orderNo: documentOrderLookup.trim() || undefined }),
+    retry: false,
+  })
+  const documents = Array.isArray(documentsQuery.data) ? documentsQuery.data : []
+  const documentMut = useMutation({
+    mutationFn: (payload: { action: 'issue' | 'verify' | 'void' | 'download'; documentNo?: string }) => {
+      if (payload.action === 'issue') {
+        return documentApi.issue({
+          orderNo: documentOrderNo.trim(),
+          documentType,
+          customerId: documentCustomerId.trim() || undefined,
+          storeCode: documentStoreCode.trim() || undefined,
+          title: documentTitle.trim() || undefined,
+          content: documentContent.trim() ? { note: documentContent.trim() } : undefined,
+        })
+      }
+      const docNo = payload.documentNo || documentResult?.documentNo
+      if (payload.action === 'verify') return documentApi.verify(docNo)
+      if (payload.action === 'void') return documentApi.void(docNo, 'VOIDED_FROM_CONSOLE')
+      return documentApi.download(docNo)
+    },
+    onSuccess: (data) => {
+      setDocumentResult(data)
+      showToast(t('oc.documentsActionDone', { defaultValue: 'Document action completed' }), 'success')
+      void qc.invalidateQueries({ queryKey: ['retail-documents'] })
+    },
+    onError: (e: any) => showToast(apiErrorMessage(e, t, 'oc.fapiaoActionFailed'), 'error'),
   })
   const lifecycleRows = Array.isArray(lifecycleQuery.data) ? lifecycleQuery.data : []
   const refreshLifecycle = () => {
@@ -433,6 +473,87 @@ export default function FapiaoTab() {
           )}
         </div>
       )}
+
+      <div className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4" data-testid="retail-documents">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-surface-ink">{t('oc.documentsTitle', { defaultValue: 'Documents & certificates' })}</h3>
+            <p className="text-xs text-surface-muted">{t('oc.documentsHint', { defaultValue: 'Issue, list, verify, void and download authenticity certificates and retail documents.' })}</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="w-44"><Input id="documents-order-filter" label={t('oc.documentsSearchLabel', { defaultValue: 'Document search reference' })} value={documentOrderLookup} onChange={(e) => setDocumentOrderLookup(e.target.value)} /></div>
+            <Button size="sm" variant="secondary" onClick={() => void documentsQuery.refetch()}>{t('common.refresh', { defaultValue: 'Refresh' })}</Button>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <Input id="documents-issue-order" label={t('oc.documentsOrderLabel', { defaultValue: 'Issue document for order' })} value={documentOrderNo} onChange={(e) => setDocumentOrderNo(e.target.value)} />
+          <div>
+            <label className="mb-1 block text-xs font-medium text-surface-secondary" htmlFor="documents-type">{t('oc.documentsType', { defaultValue: 'Document type' })}</label>
+            <NativeSelect id="documents-type" value={documentType} onChange={(e) => setDocumentType(e.target.value)} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
+              {['CERTIFICATE', 'AUTHENTICITY_CERTIFICATE', 'RECEIPT', 'INVOICE', 'WARRANTY', 'OTHER'].map((type) => <option key={type} value={type}>{type}</option>)}
+            </NativeSelect>
+          </div>
+          <Input id="documents-title" label={t('oc.documentsTitleLabel', { defaultValue: 'Title' })} value={documentTitle} onChange={(e) => setDocumentTitle(e.target.value)} />
+          <Input id="documents-customer" label={t('oc.documentsCustomerId', { defaultValue: 'Customer ID (optional)' })} value={documentCustomerId} onChange={(e) => setDocumentCustomerId(e.target.value)} />
+          <Input id="documents-store" label={t('oc.documentsStoreCode', { defaultValue: 'Store code (optional)' })} value={documentStoreCode} onChange={(e) => setDocumentStoreCode(e.target.value)} />
+          <Input id="documents-content" label={t('oc.documentsContent', { defaultValue: 'Content note (optional)' })} value={documentContent} onChange={(e) => setDocumentContent(e.target.value)} />
+        </div>
+        <Button size="sm" disabled={!(canOperateFapiao || canHandleOrder) || !documentOrderNo.trim()} loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'issue' })}>
+          {t('oc.documentsIssue', { defaultValue: 'Issue document' })}
+        </Button>
+        {documentsQuery.isLoading ? (
+          <PageState state="loading" compact />
+        ) : documentsQuery.isError ? (
+          <EmptyState variant="error" compact description={apiErrorMessage(documentsQuery.error, t, 'oc.fapiaoLoadFailed')} onRetry={() => void documentsQuery.refetch()} />
+        ) : documents.length === 0 ? (
+          <EmptyState variant="empty" compact description={t('oc.documentsEmpty', { defaultValue: 'No retail documents issued yet.' })} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="bg-surface-subtle text-surface-muted">
+                <tr>
+                  {[t('oc.documentsNo', { defaultValue: 'Document no.' }), t('oc.documentsType', { defaultValue: 'Document type' }), t('oc.orderNo'), t('oc.documentsTitleLabel', { defaultValue: 'Title' }), t('oc.status'), t('oc.documentsVerifyCode', { defaultValue: 'Verify code' }), t('oc.actions')].map((c) => (
+                    <th key={c} scope="col" className="px-3 py-2 font-semibold">{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map((doc: any) => (
+                  <tr key={doc.documentNo} className="border-t border-surface-border align-top">
+                    <td className="px-3 py-2 font-mono text-surface-ink">{doc.documentNo}</td>
+                    <td className="px-3 py-2">{doc.documentType}</td>
+                    <td className="px-3 py-2 font-mono">{doc.orderNo}</td>
+                    <td className="px-3 py-2">{doc.title}</td>
+                    <td className="px-3 py-2"><Badge tone={doc.status === 'ISSUED' ? 'success' : 'default'} size="sm">{doc.status}</Badge></td>
+                    <td className="px-3 py-2 font-mono break-all">{doc.verifyCode}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="secondary" loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'verify', documentNo: doc.documentNo })}>{t('oc.documentsVerify', { defaultValue: 'Verify' })}</Button>
+                        <Button size="sm" variant="secondary" loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'download', documentNo: doc.documentNo })}>{t('oc.documentsDownload', { defaultValue: 'Download' })}</Button>
+                        {doc.status === 'ISSUED' && (
+                          <Button size="sm" variant="danger" disabled={!canOperateFapiao} loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'void', documentNo: doc.documentNo })}>{t('oc.documentsVoid', { defaultValue: 'Void' })}</Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {documentResult?.documentNo && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'verify', documentNo: documentResult.documentNo })}>{t('oc.documentsVerify', { defaultValue: 'Verify' })}</Button>
+            <Button size="sm" variant="secondary" disabled={!canOperateFapiao} loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'download', documentNo: documentResult.documentNo })}>{t('oc.documentsDownload', { defaultValue: 'Download' })}</Button>
+            <Button size="sm" variant="danger" disabled={!canOperateFapiao} loading={documentMut.isPending} onClick={() => documentMut.mutate({ action: 'void', documentNo: documentResult.documentNo })}>{t('oc.documentsVoid', { defaultValue: 'Void' })}</Button>
+          </div>
+        )}
+        {documentResult && (
+          <div role="status" className="rounded-md border border-surface-border bg-surface-subtle p-3 text-xs">
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(documentResult, null, 2)}</pre>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

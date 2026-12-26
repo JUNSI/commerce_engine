@@ -216,6 +216,15 @@ public class SpokeOperationsService {
         return invoke("oms", "fapiao-passthrough", "POST", "/fapiao", payload, idempotencyKey, true);
     }
 
+    public Map<String, Object> antifraudEvaluate(Map<String, Object> body, String idempotencyKey) {
+        if (body == null || body.isEmpty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "anti-fraud evaluation body is required");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(body);
+        applyScope(payload);
+        return invoke("antifraud", "risk-evaluate", "POST", "", payload, idempotencyKey, false);
+    }
+
     public Map<String, Object> crmIdentityVerify(Map<String, Object> body, String idempotencyKey) {
         if (body == null || body.get("customerId") == null || String.valueOf(body.get("customerId")).isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "customerId is required");

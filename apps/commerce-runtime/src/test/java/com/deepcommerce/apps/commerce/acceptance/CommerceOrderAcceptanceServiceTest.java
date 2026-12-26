@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class CommerceOrderAcceptanceServiceTest {
@@ -126,5 +127,40 @@ class CommerceOrderAcceptanceServiceTest {
         assertThrows(DcException.class, () -> service.accept(other, input("SKU-1"), "k"));
         assertThrows(DcException.class, () -> service.accept(caller,
             new CheckoutOrderInput("WEB", "S", "CNY", "1", List.of()), "k2"));
+    }
+
+    @Test
+    void crmIdentityRejectionFailsClosedBeforeOrderIsSaved() {
+        com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient integrationClient =
+            Mockito.mock(com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient.class);
+        ReflectionTestUtils.setField(service, "crmIdentityVerifyEnabled", true);
+        ReflectionTestUtils.setField(service, "commerceIntegrationClient", integrationClient);
+        when(integrationClient.crmIdentityVerify(any(), any(), anyString()))
+            .thenReturn(java.util.Map.of("verified", false, "reason", "not found in CRM"));
+        DcException ex = assertThrows(DcException.class, () -> service.accept(caller, input("SKU-1"), "crm-reject"));
+        assertEquals(com.deepcommerce.platform.error.DcErrorCode.DETECTION_RISK_REJECT, ex.getErrorCode());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void crmIdentitySuccessRecordsFactOnOrder() {
+        com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient integrationClient =
+            Mockito.mock(com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient.class);
+        ReflectionTestUtils.setField(service, "crmIdentityVerifyEnabled", true);
+        ReflectionTestUtils.setField(service, "commerceIntegrationClient", integrationClient);
+        when(integrationClient.crmIdentityVerify(any(), any(), anyString()))
+            .thenReturn(java.util.Map.of("verified", true, "identityId", "CRM-ID-1"));
+        when(receipts.findByTenantIdAndCommandIdAndCommandType(any(), any(), any())).thenReturn(Optional.empty());
+        when(orderRepository.save(any())).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.setId(77L);
+            return o;
+        });
+        when(receipts.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Order order = service.accept(caller, input("SKU-1"), "crm-ok");
+
+        assertEquals(Boolean.TRUE, order.getCrmIdentityVerified());
+        assertEquals("CRM-ID-1", order.getCrmIdentityId());
     }
 }

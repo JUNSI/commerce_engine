@@ -292,6 +292,21 @@ export const inventoryApi = {
     api.get('/admin/api/v1/inventory', { params: cleanParams(params) }),
 }
 
+export const documentApi = {
+  list: (params?: { orderNo?: string; customerId?: string; documentType?: string }): Promise<any[]> =>
+    api.get('/api/v1/integrations/documents', { params: cleanParams(params) }),
+  issue: (body: { orderNo: string; documentType: string; customerId?: string; storeCode?: string; title?: string; content?: any }): Promise<any> =>
+    api.post('/api/v1/integrations/documents', body),
+  get: (documentNo: string): Promise<any> =>
+    api.get(`/api/v1/integrations/documents/${encodeURIComponent(documentNo)}`),
+  verify: (documentNo: string): Promise<any> =>
+    api.get(`/api/v1/integrations/documents/${encodeURIComponent(documentNo)}/verify`),
+  void: (documentNo: string, reason?: string): Promise<any> =>
+    api.post(`/api/v1/integrations/documents/${encodeURIComponent(documentNo)}/void`, { reason }),
+  download: (documentNo: string): Promise<any> =>
+    api.post(`/api/v1/integrations/documents/${encodeURIComponent(documentNo)}/download`, {}),
+}
+
 export const customerApi = {
   list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/customers', { params: cleanParams(params) }),

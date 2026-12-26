@@ -16,16 +16,27 @@ public record CheckoutOrderInput(
     String quoteId,
     String cartId,
     String checkoutCartId,
-    BigDecimal totalAmount
+    BigDecimal totalAmount,
+    String notificationChannel,
+    String notificationRecipient,
+    String notificationLocale,
+    String shippingAddressJson
 ) {
     public CheckoutOrderInput(String channel, String storeCode, String currency, String customerId,
+                              List<CheckoutOrderInput.LineItem> items, String quoteId,
+                              String cartId, String checkoutCartId, BigDecimal totalAmount) {
+        this(channel, storeCode, currency, customerId, items, quoteId, cartId, checkoutCartId, totalAmount,
+            null, null, null, null);
+    }
+
+    public CheckoutOrderInput(String channel, String storeCode, String currency, String customerId,
                               List<CheckoutOrderInput.LineItem> items, String quoteId) {
-        this(channel, storeCode, currency, customerId, items, quoteId, null, null, null);
+        this(channel, storeCode, currency, customerId, items, quoteId, null, null, null, null, null, null, null);
     }
 
     public CheckoutOrderInput(String channel, String storeCode, String currency, String customerId,
                               List<CheckoutOrderInput.LineItem> items) {
-        this(channel, storeCode, currency, customerId, items, null, null, null, null);
+        this(channel, storeCode, currency, customerId, items, null, null, null, null, null, null, null, null);
     }
 
     public record LineItem(

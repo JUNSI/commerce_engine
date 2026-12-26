@@ -110,3 +110,12 @@
 
 1. **D-02**：提供 Docker/MySQL 8.0 CI 或本机可用 Docker socket，执行 4 Runtime Flyway 全量迁移、升级/回滚、跨租户负例和 Testcontainers 集成测试。
 2. **E-02**：按 `docs/development/E02_RELEASE_GATE.md` 填写各厂商非秘密凭证引用与 staging 窗口，执行真实 sandbox 契约认证、staging 多实例/Chaos/RabbitMQ/MySQL/Vault 演练并完成上线签字。
+
+## 6. 架构完备性审核整改（2026-12-26）
+
+基于 `docs/development/ARCHITECTURE_COMPLETENESS_AUDIT_2026-12-26.md`（基线 `37ea7f31`，tag `v2026-12-26-pre-architecture-remediation`）完成本地可实现的 P0/P1 接线整改，详见 `docs/development/ARCHITECTURE_COMPLETENESS_REMEDIATION_2026-12-26.md` 与 `DECISIONS.md` D-184/D-185：
+
+- **P0 全部接线**：Fapiao admin 查询迁移至 active integration-runtime（去 legacy `fapiao-service`）；CRM 客户身份校验在订单接收 fail-closed 接入；订单/履约事件 after-commit 自动通知（不虚构收件人、fail-soft）；Documents/certificates 进入 integration-runtime 单写入方聚合 + API/权限/UI/审计；Carrier 地址校验→费率→面单→取件与轨迹查询接入正常履约；OMS inventory feed checkpoint 同步投影与订单 OMS 状态查询/对账兜底接入。
+- **P1 收敛**：DTC 入口可选强制渠道客户端/设备证书校验（scope/storeScope/quota/吊销，默认关闭）；Anti-fraud 纳入统一 Spoke readiness/telemetry/operation；active 配置 legacy URL 与 stub BFF 默认部署门禁；SFY 由 OMS spoke 代理、Tmall 走只读 marketplace2 spoke 的边界文档化；OCP stock 投影开放只读消费路径；新开关全部默认关闭并纳入 Helm/治理校验。
+- **本轮验证**：`./mvnw clean compile -Dmaven.test.skip=true` PASS；`make harness-check` PASS（SDK 238 ops，含新增默认关闭/legacy/stub BFF 门禁）；后端单元测试 **522 tests / 0 failures**；`bash scripts/run-transformation-verify.sh` **40/40 PASS**（`/tmp/gap-arch-verify5.log`）；`cd admin-console && npm run verify` PASS（i18n 4992）；全量 Playwright **316 passed**；默认栈 UI smoke **13 steps PASS**；`npm run monitor:ui` **56 checks（50 OK / 6 GATED / 0 FAIL）**。
+- **仍为 BLOCKED**：D-02（Docker/MySQL/Testcontainers 真实数据库迁移升级/回滚与容器集成）与 E-02（真实厂商凭据/staging 集群认证及 staging 故障/DR 演练）因本机环境不可用保持 BLOCKED，未伪造 PASS。

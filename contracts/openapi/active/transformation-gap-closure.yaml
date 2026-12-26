@@ -369,3 +369,54 @@ paths:
       responses:
         '200': {description: OK}
         '401': {description: Invalid/revoked/reused refresh token}
+  /api/v1/integrations/documents:
+    get:
+      operationId: listRetailDocuments
+      tags: [Documents]
+      summary: List active-runtime retail documents / certificates
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '../_common.yaml#/components/schemas/Result'}}}}
+    post:
+      operationId: issueRetailDocument
+      tags: [Documents]
+      summary: Issue a retail document / certificate with content hash and verification code
+      responses:
+        '201': {description: Created}
+        '400': {description: Invalid document type or content}
+  /api/v1/integrations/documents/{documentNo}:
+    get:
+      operationId: getRetailDocument
+      tags: [Documents]
+      summary: Get retail document / certificate metadata
+      parameters:
+        - {name: documentNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '404': {description: Document not found in scope}
+  /api/v1/integrations/documents/{documentNo}/verify:
+    get:
+      operationId: verifyRetailDocument
+      tags: [Documents]
+      summary: Verify document authenticity and status (voided documents report valid=false)
+      parameters:
+        - {name: documentNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/documents/{documentNo}/void:
+    post:
+      operationId: voidRetailDocument
+      tags: [Documents]
+      summary: Void an issued retail document / certificate
+      parameters:
+        - {name: documentNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+  /api/v1/integrations/documents/{documentNo}/download:
+    post:
+      operationId: downloadRetailDocument
+      tags: [Documents]
+      summary: Audited document download metadata with watermark
+      parameters:
+        - {name: documentNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}

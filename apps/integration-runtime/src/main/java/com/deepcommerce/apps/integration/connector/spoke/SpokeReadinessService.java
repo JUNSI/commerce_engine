@@ -25,7 +25,7 @@ import java.util.Set;
 public class SpokeReadinessService {
 
     public static final List<String> SPOKE_KEYS =
-        List.of("oms", "crm", "ocp", "carrier", "fapiao", "marketplace2");
+        List.of("oms", "crm", "ocp", "carrier", "fapiao", "marketplace2", "antifraud");
     private static final Set<String> MODES = Set.of("disabled", "simulated", "live");
 
     @Value("${ce.spokes.oms.mode:simulated}")
@@ -100,6 +100,18 @@ public class SpokeReadinessService {
     @Value("${ce.spokes.marketplace2.transport-wired:false}")
     private boolean marketplace2TransportWired;
 
+    @Value("${ce.spokes.antifraud.mode:simulated}")
+    private String antifraudMode;
+
+    @Value("${ce.spokes.antifraud.endpoint:}")
+    private String antifraudEndpoint;
+
+    @Value("${ce.spokes.antifraud.credential-ref:}")
+    private String antifraudCredentialRef;
+
+    @Value("${ce.spokes.antifraud.transport-wired:false}")
+    private boolean antifraudTransportWired;
+
     /**
      * Per-spoke readiness rows: key, mode, enabled, endpointConfigured,
      * credentialConfigured, failClosed. Deployment-level configuration only;
@@ -138,7 +150,8 @@ public class SpokeReadinessService {
             spoke("ocp", ocpMode, ocpEndpoint, ocpCredentialRef, ocpTransportWired),
             spoke("carrier", carrierMode, carrierEndpoint, carrierCredentialRef, carrierTransportWired),
             spoke("fapiao", fapiaoMode, fapiaoEndpoint, fapiaoCredentialRef, fapiaoTransportWired),
-            spoke("marketplace2", marketplace2Mode, marketplace2Endpoint, marketplace2CredentialRef, marketplace2TransportWired));
+            spoke("marketplace2", marketplace2Mode, marketplace2Endpoint, marketplace2CredentialRef, marketplace2TransportWired),
+            spoke("antifraud", antifraudMode, antifraudEndpoint, antifraudCredentialRef, antifraudTransportWired));
     }
 
     private SpokeSettings spoke(String key, String rawMode, String endpoint, String credentialRef, boolean transportWired) {

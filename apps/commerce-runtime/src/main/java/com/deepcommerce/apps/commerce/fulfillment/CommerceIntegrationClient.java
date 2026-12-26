@@ -152,6 +152,25 @@ public class CommerceIntegrationClient {
         return call("GET", "/api/v1/integrations/carrier/tracking/" + encode(trackingNo), null, null, scope);
     }
 
+    public Map<String, Object> carrierValidateAddress(TransactionScope scope, Map<String, Object> body,
+                                                      String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/carrier/address/validate", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> carrierRates(TransactionScope scope, Map<String, Object> body,
+                                            String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/carrier/rates", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> carrierCreateLabel(TransactionScope scope, Map<String, Object> body,
+                                                  String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/carrier/labels", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> omsStatus(TransactionScope scope, String orderNo) {
+        return call("GET", "/api/v1/integrations/oms/orders/" + encode(orderNo), null, null, scope);
+    }
+
     public Map<String, Object> omsCustomizationOptions(TransactionScope scope, String sku) {
         return call("GET", "/api/v1/integrations/oms/customization/options?sku=" + encode(sku),
             null, null, scope);
@@ -165,6 +184,11 @@ public class CommerceIntegrationClient {
     public Map<String, Object> crmIdentityVerify(TransactionScope scope, Map<String, Object> body,
                                                  String idempotencyKey) {
         return call("POST", "/api/v1/integrations/crm/identity-verify", body, idempotencyKey, scope);
+    }
+
+    public Map<String, Object> antifraudEvaluate(TransactionScope scope, Map<String, Object> body,
+                                                 String idempotencyKey) {
+        return call("POST", "/api/v1/integrations/antifraud/evaluate", body, idempotencyKey, scope);
     }
 
     public Map<String, Object> call(String method, String path, Map<String, Object> body,

@@ -3,6 +3,8 @@ package com.deepcommerce.apps.integration.sync;
 import com.deepcommerce.apps.integration.connector.spoke.InternalServiceTokenIssuer;
 import com.deepcommerce.apps.integration.connector.lifecycle.SyncConflict;
 import com.deepcommerce.apps.integration.connector.lifecycle.SyncConflictRepository;
+import com.deepcommerce.apps.integration.connector.InventorySellableProjection;
+import com.deepcommerce.apps.integration.connector.InventorySellableProjectionRepository;
 import com.deepcommerce.apps.integration.connector.spoke.SpokeHttpTransport;
 import com.deepcommerce.apps.integration.masterdata.MasterDataProjection;
 import com.deepcommerce.apps.integration.masterdata.MasterDataProjectionRepository;
@@ -12,6 +14,7 @@ import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -55,6 +58,9 @@ public class IntegrationSyncService {
     private final InternalServiceTokenIssuer tokenIssuer;
     private final ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private InventorySellableProjectionRepository inventoryProjectionRepository;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(2))
         .build();
@@ -64,6 +70,12 @@ public class IntegrationSyncService {
 
     @Value("${ce.integrations.sync.marketplace2.enabled:false}")
     private boolean marketplaceEnabled;
+
+    @Value("${ce.integrations.sync.oms-inventory.enabled:false}")
+    private boolean omsInventoryEnabled;
+
+    @Value("${ce.integrations.oms.projection-ttl-seconds:300}")
+    private long omsProjectionTtlSeconds;
 
     @Value("${ce.integrations.sync.scheduler.enabled:false}")
     private boolean schedulerEnabled;
@@ -270,14 +282,119 @@ public class IntegrationSyncService {
         return List.of("incremental", "full", "backfill", "replay").contains(mode) ? mode : "incremental";
     }
 
+    public Map<String, Object> runOmsInventorySync(TransactionScope scope, Map<String, Object> body) {
+        requireEnabled("oms-inventory", omsInventoryEnabled);
+        requireCommercialScope(scope);
+        if (inventoryProjectionRepository == null) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Inventory projection repository is unavailable");
+        }
+        String maisonId = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
+        IntegrationSyncCheckpoint existingCheckpoint = checkpointRepository
+            .findByTenantIdAndMaisonIdAndSyncKey(scope.getTenantId(), maisonId, "oms-inventory").orElse(null);
+        String since = body != null && body.get("since") != null ? String.valueOf(body.get("since")).trim()
+            : (existingCheckpoint == null ? null : existingCheckpoint.getCursor());
+        String path = "/inventory/feed";
+        if (since != null && !since.isBlank() && !"null".equals(since)) {
+            path += "?since=" + encode(since);
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("X-CE-Tenant-Id", scope.getTenantId());
+        if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+        Map<String, Object> response;
+        try {
+            response = transport.call("oms", "GET", path, null, headers, null);
+        } catch (RuntimeException e) {
+            saveCheckpoint(scope, "oms-inventory", since, "FAILED", truncate(e.getMessage(), 500), 0L, null);
+            throw e;
+        }
+        Object rawItems = response.get("items");
+        if (!(rawItems instanceof List<?> list)) {
+            saveCheckpoint(scope, "oms-inventory", since, "FAILED",
+                "OMS inventory feed response is missing items array", 0L, null);
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OMS inventory feed response is missing items array");
+        }
+        List<Map<String, Object>> pageItems = new ArrayList<>();
+        for (Object raw : list) {
+            if (!(raw instanceof Map<?, ?> map)) {
+                saveCheckpoint(scope, "oms-inventory", since, "FAILED",
+                    "OMS inventory feed item is not an object", 0L, null);
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "OMS inventory feed item is not an object");
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> item = (Map<String, Object>) map;
+            String sku = item.get("sku") == null ? null : String.valueOf(item.get("sku")).trim();
+            if (sku == null || sku.isBlank()) {
+                saveCheckpoint(scope, "oms-inventory", since, "FAILED",
+                    "OMS inventory feed item missing sku", 0L, null);
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "OMS inventory feed item missing sku");
+            }
+            pageItems.add(item);
+        }
+        LocalDateTime observedAt = LocalDateTime.now();
+        LocalDateTime expiresAt = observedAt.plusSeconds(Math.max(omsProjectionTtlSeconds, 1));
+        int upserted = 0;
+        for (Map<String, Object> item : pageItems) {
+            String sku = String.valueOf(item.get("sku")).trim();
+            String nodeCode = firstNonBlank(text(item.get("nodeCode")), "DEFAULT");
+            String channel = firstNonBlank(text(item.get("channel")), "web").toLowerCase(Locale.ROOT);
+            String marketId = firstNonBlank(scope.getMarketId(), "cn");
+            String sellingEntityId = firstNonBlank(scope.getSellingEntityId(), "DEFAULT");
+            int availableQty = intValue(item.get("availableQty"), intValue(item.get("quantity"),
+                Boolean.TRUE.equals(item.get("available")) ? 1 : 0));
+            if (availableQty < 0) availableQty = 0;
+            String version = firstNonBlank(text(item.get("version")), "unknown");
+            InventorySellableProjection projection = inventoryProjectionRepository
+                .findByTenantIdAndMaisonIdAndMarketIdAndSellingEntityIdAndNodeCodeAndChannelAndSku(
+                    scope.getTenantId(), maisonId, marketId, sellingEntityId, nodeCode, channel, sku)
+                .orElseGet(InventorySellableProjection::new);
+            projection.setTenantId(scope.getTenantId());
+            projection.setMaisonId(maisonId);
+            projection.setMarketId(marketId);
+            projection.setSellingEntityId(sellingEntityId);
+            projection.setConnectorId(firstNonBlank(text(item.get("connectorId")), "oms-feed"));
+            projection.setNodeCode(nodeCode);
+            projection.setChannel(channel);
+            projection.setSku(sku);
+            projection.setStatus(availableQty > 0 ? "AVAILABLE" : "OUT_OF_STOCK");
+            projection.setAvailable(availableQty > 0);
+            projection.setQuantity(availableQty);
+            projection.setSource("OMS_FEED");
+            projection.setVersion(version);
+            projection.setObservedAt(observedAt);
+            projection.setExpiresAt(expiresAt);
+            projection.setSimulated(false);
+            projection.setMessage("OMS inventory feed snapshot");
+            inventoryProjectionRepository.save(projection);
+            upserted++;
+        }
+        String snapshotAt = text(response.get("snapshotAt"));
+        String nextCursor = firstNonBlank(text(response.get("nextCursor")), snapshotAt, since);
+        IntegrationSyncCheckpoint checkpoint = saveCheckpoint(scope, "oms-inventory", nextCursor,
+            "SUCCESS", null, (long) upserted, snapshotAt);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("syncKey", "oms-inventory");
+        out.put("status", "SUCCESS");
+        out.put("source", "OMS_FEED");
+        out.put("itemsSynced", upserted);
+        out.put("cursor", checkpoint.getCursor());
+        out.put("staleBefore", checkpoint.getStaleBefore());
+        out.put("lastSyncedAt", checkpoint.getLastSyncedAt());
+        return out;
+    }
+
     public Map<String, Object> resetCheckpoint(TransactionScope scope, String key) {
         requireCommercialScope(scope);
         String maisonId = scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId();
         String normalized = key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
-        if (!List.of("ocp", "marketplace2", "marketplace").contains(normalized)) {
+        if (!List.of("ocp", "marketplace2", "marketplace", "oms-inventory").contains(normalized)) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported checkpoint key: " + key);
         }
-        String syncKey = normalized.startsWith("marketplace") ? "marketplace2" : "ocp";
+        String syncKey = normalized.startsWith("marketplace") ? "marketplace2"
+            : "oms-inventory".equals(normalized) ? "oms-inventory" : "ocp";
         IntegrationSyncCheckpoint checkpoint = checkpointRepository
             .findByTenantIdAndMaisonIdAndSyncKey(scope.getTenantId(), maisonId, syncKey)
             .orElseGet(IntegrationSyncCheckpoint::new);
@@ -456,6 +573,7 @@ public class IntegrationSyncService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ocpEnabled", ocpEnabled);
         out.put("marketplace2Enabled", marketplaceEnabled);
+        out.put("omsInventoryEnabled", omsInventoryEnabled);
         out.put("schedulerEnabled", schedulerEnabled);
         out.put("checkpoints", checkpoints);
         return out;
@@ -480,6 +598,9 @@ public class IntegrationSyncService {
             }
             if (marketplaceEnabled) {
                 try { runMarketplaceSync(scope, Map.of()); } catch (Exception e) { log.warn("Scheduled marketplace sync failed: {}", e.getMessage()); }
+            }
+            if (omsInventoryEnabled) {
+                try { runOmsInventorySync(scope, Map.of()); } catch (Exception e) { log.warn("Scheduled OMS inventory sync failed: {}", e.getMessage()); }
             }
         } finally {
             TransactionScopeContext.clear();
@@ -544,4 +665,22 @@ public class IntegrationSyncService {
     }
 
     private record DomainResult(int items, int staleMarked, int conflicts, String nextCursor, String staleBefore) {}
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static int intValue(Object raw, int fallback) {
+        if (raw instanceof Number n) return n.intValue();
+        if (raw == null) return fallback;
+        try { return Integer.parseInt(String.valueOf(raw).trim()); } catch (NumberFormatException e) { return fallback; }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) if (v != null && !v.isBlank()) return v.trim();
+        return null;
+    }
+
 }

@@ -31,8 +31,10 @@ public class IntegrationSyncController {
                 case "ocp" -> syncService.runOcpSync(TransactionScopeContext.require(), body);
                 case "marketplace2", "marketplace" ->
                     syncService.runMarketplaceSync(TransactionScopeContext.require(), body);
+                case "oms-inventory", "oms_inventory" ->
+                    syncService.runOmsInventorySync(TransactionScopeContext.require(), body);
                 default -> throw new DcException(com.deepcommerce.platform.error.DcErrorCode.INVALID_REQUEST,
-                    "Unsupported sync key: " + key + " (supported: ocp, marketplace2)");
+                    "Unsupported sync key: " + key + " (supported: ocp, marketplace2, oms-inventory)");
             };
             return ResponseEntity.ok(Result.ok(result, TraceContext.getOrCreate()));
         } catch (DcException e) {

@@ -41,6 +41,7 @@ runtimes:
       - callback-receipts
       - adapter-mapping-versions
       - fapiao-lifecycle
+      - retail-documents-certificates
       - carrier-callbacks
       - crm-projection
       - marketplace-mirror
@@ -112,6 +113,9 @@ aggregates:
     owner: integration-runtime
     singleWriter: true
     authority: FAPIAO_PROVIDER
+  - name: retail-document
+    owner: integration-runtime
+    singleWriter: true
   - name: carrier-tracking-event
     owner: integration-runtime
     singleWriter: true

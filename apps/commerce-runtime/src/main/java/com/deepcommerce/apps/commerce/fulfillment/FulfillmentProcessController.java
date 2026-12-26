@@ -157,6 +157,39 @@ public class FulfillmentProcessController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
+    @PostMapping("/carrier/retry")
+    public ResponseEntity<?> retryCarrier(@PathVariable String orderNo) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.retryCarrier(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:order:view")
+    @GetMapping("/carrier-status")
+    public ResponseEntity<?> carrierStatus(@PathVariable String orderNo) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.carrierTrackingStatus(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    @RequirePermission("oc:order:view")
+    @GetMapping("/oms-status")
+    public ResponseEntity<?> omsStatus(@PathVariable String orderNo) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(service.refreshOmsStatus(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (RuntimeException e) {
+            return error(e);
+        }
+    }
+
     @RequirePermission("oc:order:view")
     @GetMapping("/actions")
     public ResponseEntity<?> actions(@PathVariable String orderNo) {

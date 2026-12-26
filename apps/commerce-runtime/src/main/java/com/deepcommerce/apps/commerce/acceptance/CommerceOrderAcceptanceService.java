@@ -6,6 +6,7 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.ScopedCommandReceiptRepository;
 import com.deepcommerce.apps.commerce.ownership.ScopedCommandReceipts;
+import com.deepcommerce.apps.commerce.notification.OrderNotificationService;
 import com.deepcommerce.apps.commerce.quote.OrderQuoteLink;
 import com.deepcommerce.apps.commerce.quote.OrderQuoteLinkRepository;
 import com.deepcommerce.apps.commerce.quote.Quote;
@@ -78,6 +79,9 @@ public class CommerceOrderAcceptanceService {
     @Value("${ce.quote.enforce:false}")
     private boolean quoteEnforce;
 
+    @Value("${ce.order.crm-identity-verify.enabled:false}")
+    private boolean crmIdentityVerifyEnabled;
+
     @Autowired(required = false)
     private InventoryReservationService inventoryReservationService;
 
@@ -86,6 +90,9 @@ public class CommerceOrderAcceptanceService {
 
     @Autowired(required = false)
     private CommerceIntegrationClient commerceIntegrationClient;
+
+    @Autowired(required = false)
+    private OrderNotificationService orderNotificationService;
 
     private record LineSpec(String sku, String productName, int quantity, BigDecimal unitPrice,
                             String priceSource, String priceVersion, String roundingMode,
@@ -221,9 +228,57 @@ public class CommerceOrderAcceptanceService {
             }
         }
 
+        boolean crmIdentityVerified = false;
+        String crmIdentityId = null;
+        String crmIdentityReason = null;
+        if (crmIdentityVerifyEnabled) {
+            if (commerceIntegrationClient == null) {
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "CRM identity verification is enabled but commerce integration client is unavailable");
+            }
+            if (trimToNull(customerId) == null) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "customerId is required when CRM identity verification is enabled");
+            }
+            Map<String, Object> identityPayload = new LinkedHashMap<>();
+            identityPayload.put("customerId", customerId.trim());
+            identityPayload.put("channel", channel);
+            if (storeCode != null) identityPayload.put("storeCode", storeCode);
+            Map<String, Object> identityResponse = commerceIntegrationClient.crmIdentityVerify(scope,
+                identityPayload, "crm-identity:" + normalizedKey);
+            Map<?, ?> identityView = identityResponse;
+            Object verifiedRaw = identityView == null ? null : identityView.get("verified");
+            if (verifiedRaw == null && identityResponse != null && identityResponse.get("data") instanceof Map<?, ?> nested) {
+                identityView = nested;
+                verifiedRaw = nested.get("verified");
+            }
+            if (verifiedRaw == null) {
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "CRM identity verification response missing verified flag (fail-closed)");
+            }
+            boolean verified = Boolean.TRUE.equals(verifiedRaw)
+                || "true".equalsIgnoreCase(String.valueOf(verifiedRaw));
+            if (!verified) {
+                String reason = trimToNull(text(identityView.get("reason")));
+                crmIdentityReason = reason == null ? "CRM identity verification rejected" : reason;
+                throw new DcException(DcErrorCode.DETECTION_RISK_REJECT,
+                    "CRM identity verification failed: " + crmIdentityReason);
+            }
+            crmIdentityVerified = true;
+            crmIdentityId = trimToNull(text(identityView.get("identityId")));
+        }
+
         Order order = new Order();
         order.setOrderNo("ORD-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
         order.setCustomerId(parseCustomerId(customerId));
+        order.setCustomerExternalId(trimToNull(customerId));
+        order.setCrmIdentityVerified(crmIdentityVerifyEnabled ? crmIdentityVerified : null);
+        order.setCrmIdentityId(crmIdentityId);
+        order.setCrmIdentityReason(crmIdentityReason);
+        order.setNotificationChannel(trimToNull(input.notificationChannel()));
+        order.setNotificationRecipient(trimToNull(input.notificationRecipient()));
+        order.setNotificationLocale(trimToNull(input.notificationLocale()));
+        order.setShippingAddressJson(trimToNull(input.shippingAddressJson()));
         order.setTotalAmount(total);
         order.setCurrency(currency);
         order.setChannel(channel);
@@ -319,6 +374,8 @@ public class CommerceOrderAcceptanceService {
         payload.put("riskDecision", risk.decision());
         payload.put("riskProvider", risk.provider());
         payload.put("riskSimulated", risk.simulated());
+        payload.put("crmIdentityVerified", crmIdentityVerified);
+        if (crmIdentityId != null) payload.put("crmIdentityId", crmIdentityId);
         if (quote != null) {
             payload.put("quoteNo", quote.getQuoteNo());
             payload.put("cartId", cartNo);
@@ -355,8 +412,16 @@ public class CommerceOrderAcceptanceService {
         if (businessSloMetrics != null) {
             businessSloMetrics.event("order", RiskGateService.PASS.equals(risk.decision()) ? "accepted" : "risk_" + risk.decision().toLowerCase(java.util.Locale.ROOT));
         }
-        log.info("Order {} status={} tenant={} quote={} risk={}",
-            saved.getOrderNo(), orderStatus, scope.getTenantId(), quoteNo, risk.decision());
+        if (orderNotificationService != null) {
+            String eventType = RiskGateService.PASS.equals(risk.decision()) ? "ACCEPTED"
+                : RiskGateService.REVIEW.equals(risk.decision()) ? "PENDING_REVIEW"
+                : RiskGateService.REJECT.equals(risk.decision()) ? "REJECTED" : "RISK_UNAVAILABLE";
+            orderNotificationService.dispatchAfterCommit(scope, saved, eventType,
+                "Order " + saved.getOrderNo() + " " + eventType.toLowerCase(java.util.Locale.ROOT),
+                "Order " + saved.getOrderNo() + " status: " + orderStatus);
+        }
+        log.info("Order {} status={} tenant={} quote={} risk={} crmIdentityVerified={}",
+            saved.getOrderNo(), orderStatus, scope.getTenantId(), quoteNo, risk.decision(), crmIdentityVerified);
         return saved;
     }
 
@@ -489,6 +554,11 @@ public class CommerceOrderAcceptanceService {
         view.put("riskProvider", riskDecision == null ? null : riskDecision.getProvider());
         view.put("riskReason", riskDecision == null ? null : riskDecision.getReason());
         view.put("riskSimulated", riskDecision == null ? null : riskDecision.getSimulated());
+        view.put("crmIdentityVerified", order.getCrmIdentityVerified());
+        view.put("crmIdentityId", order.getCrmIdentityId());
+        view.put("notificationChannel", order.getNotificationChannel());
+        view.put("notificationRecipient", order.getNotificationRecipient() == null ? null : "***");
+        view.put("shippingAddressPresent", order.getShippingAddressJson() != null && !order.getShippingAddressJson().isBlank());
         view.put("createdAt", order.getCreatedAt());
         Map<String, String> quoteCustomization = readCustomization(quote == null ? null : quote.getCustomizationJson());
         if (quoteCustomization != null) {
@@ -649,6 +719,13 @@ public class CommerceOrderAcceptanceService {
         } catch (Exception e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
+    }
+
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value);
+        return s.isBlank() ? null : s;
     }
 
     private Long parseCustomerId(String raw) {

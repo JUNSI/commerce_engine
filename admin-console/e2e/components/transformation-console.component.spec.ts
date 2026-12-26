@@ -291,3 +291,37 @@ test.describe('Admin OIDC login console flow', () => {
     await context.close()
   })
 })
+
+
+test.describe('Documents & certificates console wiring', () => {
+  test('fapiao page lists, issues, verifies, downloads and voids retail certificates', async ({ page }) => {
+    await installMockPlatform(page)
+    const docs = [
+      { id: 1, documentNo: 'RDOC-UI-1', documentType: 'CERTIFICATE', orderNo: 'ORD-DOC-1', title: 'Authenticity Certificate', status: 'ISSUED', verifyCode: 'VC-1' },
+    ]
+    await page.route(/\/api\/v1\/integrations\/documents(?:\?.*)?$/, (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({ status: 201, contentType: 'application/json', body: envelope({ documentNo: 'RDOC-NEW-1', documentType: 'AUTHENTICITY_CERTIFICATE', orderNo: 'ORD-DOC-2', title: 'New Certificate', status: 'ISSUED', verifyCode: 'VC-NEW' }) })
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: envelope(docs) })
+    })
+    await page.route(/\/api\/v1\/integrations\/documents\/[^/]+\/(verify|void|download)$/, (route) => {
+      const action = route.request().url().match(/\/(verify|void|download)$/)?.[1]
+      return route.fulfill({ status: 200, contentType: 'application/json', body: envelope(action === 'verify' ? { valid: true, status: 'ISSUED' } : action === 'download' ? { watermark: 'CE-doc-watermark', downloadAvailable: true } : { status: 'VOIDED' }) })
+    })
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/commerce?tab=fapiao')
+    const section = page.getByTestId('retail-documents')
+    await expect(section.getByText('RDOC-UI-1')).toBeVisible()
+    await section.getByRole('button', { name: 'Verify' }).first().click()
+    await expect(section.getByText('"valid": true')).toBeVisible()
+    await section.getByRole('button', { name: 'Download' }).first().click()
+    await expect(section.getByText('CE-doc-watermark')).toBeVisible()
+    await section.getByRole('button', { name: 'Void' }).first().click()
+    await expect(section.getByText('"status": "VOIDED"')).toBeVisible()
+    await section.locator('#documents-issue-order').fill('ORD-DOC-2')
+    await section.locator('#documents-title').fill('New Certificate')
+    await section.getByRole('button', { name: 'Issue document' }).click()
+    await expect(page.getByText('Document action completed').first()).toBeVisible()
+  })
+})

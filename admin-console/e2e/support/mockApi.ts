@@ -1545,6 +1545,20 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     const status = action === 'approve' ? 'ACTIVE' : action === 'suspend' ? 'SUSPENDED' : 'OFFBOARDED'
     await fulfill(route, { partnerId: 'PTR-MOCK-1', status })
   })
+  await page.route(/\/api\/v1\/integrations\/documents(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, { id: 1, documentNo: 'RDOC-MOCK-1', documentType: body.documentType || 'CERTIFICATE', orderNo: body.orderNo, title: body.title || 'Certificate', status: 'ISSUED', verifyCode: 'VC-MOCK-1', contentHash: 'c'.repeat(64) })
+      return
+    }
+    await fulfill(route, [])
+  })
+  await page.route(/\/api\/v1\/integrations\/documents\/[^/]+\/(verify|void|download)$/, async (route) => {
+    const action = route.request().url().match(/\/(verify|void|download)$/)?.[1]
+    if (action === 'verify') await fulfill(route, { valid: true, documentNo: 'RDOC-MOCK-1', status: 'ISSUED', contentHash: 'c'.repeat(64) })
+    else if (action === 'download') await fulfill(route, { documentNo: 'RDOC-MOCK-1', status: 'ISSUED', downloadAvailable: true, watermark: 'CE-mock-doc-watermark' })
+    else await fulfill(route, { documentNo: 'RDOC-MOCK-1', status: 'VOIDED', voidReason: 'VOIDED_FROM_CONSOLE' })
+  })
   await page.route(/\/api\/v1\/integrations\/fapiao\/requests(?:\?.*)?$/, async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON?.() || {}

@@ -65,11 +65,15 @@ public class DtcIngressController {
     private final CommerceOrderAcceptanceService acceptanceService;
     private final FulfillmentProcessService fulfillmentProcessService;
     private final PriceBookRepository priceBookRepository;
+    private final DtcChannelIdentityClient channelIdentityClient;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     @Value("${ce.channels.extended-enabled:false}")
     private boolean channelsExtendedEnabled;
+
+    @Value("${ce.dtc.channel-identity-enforcement.enabled:false}")
+    private boolean channelIdentityEnforcementEnabled;
 
     @Value("${ce.payment.url:}")
     private String paymentUrl;
@@ -134,6 +138,60 @@ public class DtcIngressController {
             sessionId);
     }
 
+    /**
+     * Optional fail-closed channel client/device enforcement at the DTC ingress. When enabled,
+     * management-runtime remains the single source of truth for channel clients, store scope,
+     * scopes, quota, revocation and device certificate bindings; any validation failure blocks
+     * the request before cart/order mutation.
+     */
+    private void enforceChannelIdentity(String normalizedChannel, Map<String, Object> body,
+                                        HttpServletRequest http) {
+        if (!channelIdentityEnforcementEnabled) return;
+        String clientId = text(http.getHeader("X-CE-Channel-Client-Id"));
+        String clientSecret = text(http.getHeader("X-CE-Channel-Client-Secret"));
+        if (clientId == null || clientSecret == null) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Channel client credentials are required (X-CE-Channel-Client-Id / X-CE-Channel-Client-Secret)");
+        }
+        TransactionScope scope = TransactionScopeContext.require();
+        String managementChannel = managementChannel(normalizedChannel);
+        String storeCode = body == null ? null : text(body.get("storeCode"));
+        Map<String, Object> clientBody = new LinkedHashMap<>();
+        clientBody.put("clientId", clientId);
+        clientBody.put("clientSecret", clientSecret);
+        clientBody.put("tenantId", scope.getTenantId());
+        clientBody.put("channel", managementChannel);
+        clientBody.put("requiredScope", "order:write");
+        if (storeCode != null) clientBody.put("storeCode", storeCode);
+        channelIdentityClient.validateClient(scope, clientBody);
+
+        if ("CRC".equals(managementChannel) || "RETAIL".equals(managementChannel)) {
+            String deviceId = text(http.getHeader("X-CE-Device-Id"));
+            String fingerprint = text(http.getHeader("X-CE-Device-Fingerprint"));
+            if (deviceId == null || fingerprint == null) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Bound device credentials are required for channel " + normalizedChannel
+                        + " (X-CE-Device-Id / X-CE-Device-Fingerprint)");
+            }
+            Map<String, Object> deviceBody = new LinkedHashMap<>();
+            deviceBody.put("deviceId", deviceId);
+            deviceBody.put("certificateFingerprint", fingerprint);
+            deviceBody.put("channel", managementChannel);
+            if (storeCode != null) deviceBody.put("storeCode", storeCode);
+            channelIdentityClient.validateDevice(scope, deviceBody);
+        }
+    }
+
+    private static String managementChannel(String normalizedChannel) {
+        return switch (normalizedChannel) {
+            case "web" -> "WEB";
+            case "crc" -> "CRC";
+            case "retail", "popup", "family" -> "RETAIL";
+            case "mini_program" -> "MINI_PROGRAM";
+            default -> normalizedChannel.toUpperCase(Locale.ROOT);
+        };
+    }
+
     private void requireIdempotency(String key) {
         if (key == null || key.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Idempotency-Key header is required for DTC writes");
@@ -152,8 +210,9 @@ public class DtcIngressController {
             requireIdempotency(idempotencyKey);
             authorize(authorization);
             String normalized = normalizeChannel(channel, channelsExtendedEnabled);
-            CartOwnershipService.CartScope cartScope = cartScope(http, body);
             if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "basket body is required");
+            enforceChannelIdentity(normalized, body, http);
+            CartOwnershipService.CartScope cartScope = cartScope(http, body);
             String currency = firstNonBlank(text(body.get("currency")), "CNY").toUpperCase(Locale.ROOT);
             String storeCode = text(body.get("storeCode"));
             Cart cart = cartService.createCart(
@@ -204,7 +263,8 @@ public class DtcIngressController {
         try {
             requireIdempotency(idempotencyKey);
             authorize(authorization);
-            normalizeChannel(channel, channelsExtendedEnabled);
+            String normalized = normalizeChannel(channel, channelsExtendedEnabled);
+            enforceChannelIdentity(normalized, body, http);
             CartOwnershipService.CartScope cartScope = cartScope(http, body);
             if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "item body is required");
             String sku = text(body.get("sku"));
@@ -236,7 +296,8 @@ public class DtcIngressController {
         try {
             requireIdempotency(idempotencyKey);
             authorize(authorization);
-            normalizeChannel(channel, channelsExtendedEnabled);
+            String normalized = normalizeChannel(channel, channelsExtendedEnabled);
+            enforceChannelIdentity(normalized, body, http);
             CartOwnershipService.CartScope cartScope = cartScope(http, body);
             Cart master = cartService.findByCartNo(cartNo, cartScope);
             List<CartService.SplitLine> lines = new ArrayList<>();
@@ -282,8 +343,9 @@ public class DtcIngressController {
             requireIdempotency(idempotencyKey);
             CommerceIdentityVerifier.Caller caller = authorize(authorization);
             String normalized = normalizeChannel(channel, channelsExtendedEnabled);
-            CartOwnershipService.CartScope cartScope = cartScope(http, body);
             if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "quote body is required");
+            enforceChannelIdentity(normalized, body, http);
+            CartOwnershipService.CartScope cartScope = cartScope(http, body);
             QuoteService.QuoteRequest request = new QuoteService.QuoteRequest();
             request.setChannel(channelLabel(normalized));
             request.setStoreCode(text(body.get("storeCode")));
@@ -325,8 +387,30 @@ public class DtcIngressController {
             CommerceIdentityVerifier.Caller caller = authorize(authorization);
             String normalized = normalizeChannel(channel, channelsExtendedEnabled);
             if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "order body is required");
+            enforceChannelIdentity(normalized, body, http);
             String quoteNo = text(body.get("quoteNo"));
             if (quoteNo == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "quoteNo is required");
+            String notificationChannel = text(body.get("notificationChannel"));
+            String notificationRecipient = text(body.get("notificationRecipient"));
+            String notificationLocale = text(body.get("notificationLocale"));
+            if (body.get("notification") instanceof Map<?, ?> notification) {
+                if (notificationChannel == null) notificationChannel = text(notification.get("channel"));
+                if (notificationRecipient == null) notificationRecipient = text(notification.get("recipient"));
+                if (notificationLocale == null) notificationLocale = text(notification.get("locale"));
+            }
+            Object rawShippingAddress = body.get("shippingAddress") != null
+                ? body.get("shippingAddress") : body.get("deliveryAddress");
+            String shippingAddressJson = null;
+            if (rawShippingAddress instanceof String shipping) {
+                shippingAddressJson = shipping.isBlank() ? null : shipping;
+            } else if (rawShippingAddress != null) {
+                try {
+                    shippingAddressJson = objectMapper.writeValueAsString(rawShippingAddress);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "shippingAddress is not serializable");
+                }
+            }
             CheckoutOrderInput input = new CheckoutOrderInput(
                 channelLabel(normalized),
                 text(body.get("storeCode")),
@@ -337,13 +421,18 @@ public class DtcIngressController {
                 quoteNo,
                 text(body.get("cartId")),
                 text(body.get("checkoutCartId")),
-                null);
+                null,
+                notificationChannel,
+                notificationRecipient,
+                notificationLocale,
+                shippingAddressJson);
             Order order = acceptanceService.accept(caller, input, idempotencyKey);
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("orderId", order.getId());
             view.put("orderNo", order.getOrderNo());
             view.put("status", order.getStatus());
             view.put("riskDecision", order.getRiskDecision());
+            view.put("crmIdentityVerified", order.getCrmIdentityVerified());
             view.put("channel", order.getChannel());
             view.put("totalAmount", order.getTotalAmount());
             view.put("currency", order.getCurrency());
@@ -379,11 +468,12 @@ public class DtcIngressController {
             requireIdempotency(idempotencyKey);
             authorize(authorization);
             String normalized = normalizeChannel(channel, channelsExtendedEnabled);
+            if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "payment intent body is required");
+            enforceChannelIdentity(normalized, body, http);
             if (paymentUrl == null || paymentUrl.isBlank()) {
                 throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
                     "ce.payment.url is not configured; cannot create payment intent for DTC ingress");
             }
-            if (body == null) throw new DcException(DcErrorCode.INVALID_REQUEST, "payment intent body is required");
             Map<String, Object> payload = new LinkedHashMap<>(body);
             payload.put("channel", channelLabel(normalized));
             TransactionScope scope = TransactionScopeContext.require();
@@ -461,6 +551,10 @@ public class DtcIngressController {
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         if (e.getErrorCode() == DcErrorCode.DETECTION_RISK_REJECT) status = HttpStatus.UNPROCESSABLE_ENTITY;
+        if (e.getErrorCode() == DcErrorCode.CONFLICT && e.getMessage() != null
+            && e.getMessage().toLowerCase(Locale.ROOT).contains("rate limit")) {
+            status = HttpStatus.TOO_MANY_REQUESTS;
+        }
         return ResponseEntity.status(status)
             .body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));
     }

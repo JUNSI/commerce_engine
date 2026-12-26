@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import com.deepcommerce.apps.commerce.fulfillment.CommerceIntegrationClient;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
 import com.deepcommerce.platform.error.DcErrorCode;
@@ -72,8 +73,14 @@ public class RiskGateService {
     @Value("${ce.spokes.antifraud.credential-ref:}")
     private String antifraudCredentialRef;
 
+    @Value("${ce.order.antifraud.via-integration.enabled:false}")
+    private boolean antifraudViaIntegrationEnabled;
+
     @Autowired(required = false)
     private Environment environment;
+
+    @Autowired(required = false)
+    private CommerceIntegrationClient integrationClient;
 
     public Assessment assess(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items) {
         if (antifraudMode != null && "live".equalsIgnoreCase(antifraudMode.trim())) {
@@ -108,6 +115,13 @@ public class RiskGateService {
                 "Anti-fraud live mode is not configured: ce.spokes.antifraud.endpoint and "
                     + "ce.spokes.antifraud.credential-ref are required (fail-closed)");
         }
+        if (antifraudViaIntegrationEnabled) {
+            if (integrationClient == null) {
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "Anti-fraud via integration runtime is enabled but integration client is unavailable");
+            }
+            return callRiskProviderViaIntegration(scope, order, quoteNo, items);
+        }
         String token = resolveCredential(antifraudCredentialRef.trim());
         if (token == null || token.isBlank()) {
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
@@ -115,6 +129,57 @@ public class RiskGateService {
                     + " (fail-closed)");
         }
         return callRiskProvider(scope, order, quoteNo, items, antifraudEndpoint.trim(), token);
+    }
+
+    private Assessment callRiskProviderViaIntegration(TransactionScope scope, Order order, String quoteNo,
+                                                      List<OrderItem> items) {
+        try {
+            Map<String, Object> response = integrationClient.antifraudEvaluate(scope,
+                riskPayload(scope, order, quoteNo, items), "risk:" + order.getOrderNo());
+            return mapRiskResponse(response, "INTEGRATION_SPOKE:antifraud", false);
+        } catch (RuntimeException e) {
+            log.warn("Anti-fraud integration call failed for order {}: {}", order.getOrderNo(), e.getMessage());
+            return new Assessment(RPC_ERROR, "INTEGRATION_SPOKE:antifraud",
+                "Anti-fraud spoke unavailable: " + e.getClass().getSimpleName(), false);
+        }
+    }
+
+    private Map<String, Object> riskPayload(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tenantId", scope.getTenantId());
+        payload.put("maisonId", scope.getMaisonId());
+        payload.put("orderNo", order.getOrderNo());
+        payload.put("quoteNo", quoteNo);
+        payload.put("customerId", order.getCustomerId());
+        payload.put("channel", order.getChannel());
+        payload.put("storeCode", order.getStoreCode());
+        payload.put("currency", order.getCurrency());
+        payload.put("totalAmount", order.getTotalAmount());
+        payload.put("items", items == null ? List.of() : items.stream().map(item -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("sku", item.getSkuId());
+            line.put("quantity", item.getQty());
+            line.put("unitPrice", item.getPriceSnapshot());
+            line.put("lineTotal", item.getLineTotal());
+            return line;
+        }).toList());
+        return payload;
+    }
+
+    private Assessment mapRiskResponse(Map<String, Object> response, String provider, boolean simulated) {
+        Map<?, ?> data = response;
+        if (response != null && response.get("decision") == null && response.get("data") instanceof Map<?, ?> nested) {
+            data = nested;
+        }
+        if (data == null) {
+            return new Assessment(RPC_ERROR, provider, "Risk response is empty", simulated);
+        }
+        String decision = data.get("decision") == null ? "" : String.valueOf(data.get("decision")).trim().toUpperCase(Locale.ROOT);
+        String reason = data.get("reason") == null ? null : String.valueOf(data.get("reason"));
+        if (!DECISIONS.contains(decision)) {
+            return new Assessment(RPC_ERROR, provider, "Risk provider returned unknown decision", simulated);
+        }
+        return new Assessment(decision, provider, reason, simulated);
     }
 
     /** Resolves non-secret credential references (env:/config:/secret:); never persists values. */

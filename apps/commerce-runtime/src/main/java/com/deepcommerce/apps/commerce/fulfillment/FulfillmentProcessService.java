@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.fulfillment;
 
+import com.deepcommerce.apps.commerce.notification.OrderNotificationService;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.quote.OrderQuoteLink;
 import com.deepcommerce.apps.commerce.quote.OrderQuoteLinkRepository;
@@ -19,6 +20,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -70,6 +72,15 @@ public class FulfillmentProcessService {
 
     @Value("${ce.order.preorder.ttl-minutes:1440}")
     private long preorderTtlMinutes;
+
+    @Value("${ce.order.carrier-fulfillment.enabled:false}")
+    private boolean carrierFulfillmentEnabled;
+
+    @Value("${ce.order.oms-status-query.enabled:false}")
+    private boolean omsStatusQueryEnabled;
+
+    @Autowired(required = false)
+    private OrderNotificationService orderNotificationService;
 
     public boolean isEnabled() {
         return orchestrationEnabled;
@@ -128,6 +139,7 @@ public class FulfillmentProcessService {
         process.setTotalAmount(order.getTotalAmount());
         process.setCurrency(order.getCurrency());
         process.setRiskDecision(order.getRiskDecision());
+        process.setShippingAddressJson(order.getShippingAddressJson());
         process.setStatus("INVENTORY_PENDING");
         process.setCurrentStep("INVENTORY_RESERVE");
         process.setRetryCount(0);
@@ -668,6 +680,10 @@ public class FulfillmentProcessService {
                 process.setFailureCode(null);
                 process.setFailureReason(null);
             }
+            String callbackTrackingNo = payload == null ? null : text(payload.get("trackingNo"));
+            if (callbackTrackingNo != null) {
+                process.setCarrierTrackingNo(callbackTrackingNo);
+            }
             processRepository.save(process);
             Order order = orderRepository.findByOrderNo(process.getOrderNo()).orElse(null);
             if (order != null) {
@@ -675,6 +691,11 @@ public class FulfillmentProcessService {
                 if (targetOrderStatus != null && shouldApplyOrderStatus(order.getStatus(), targetOrderStatus)) {
                     order.setStatus(targetOrderStatus);
                     orderRepository.save(order);
+                }
+                if (orderNotificationService != null) {
+                    orderNotificationService.dispatchAfterCommit(scope, order, "FULFILLMENT_" + mappedStatus,
+                        "Order " + order.getOrderNo() + " " + mappedStatus,
+                        "Order " + order.getOrderNo() + " OMS status: " + statusUpper + " (" + mappedStatus + ")");
                 }
             }
             if ("CANCELLED".equals(mappedStatus) && inventoryService.isEnabled()) {
@@ -793,6 +814,14 @@ public class FulfillmentProcessService {
             trace(scope, process, "fulfillment-oms-handoff", "success",
                 "Order handed off to OMS " + (process.getOmsOrderNo() == null ? "" : process.getOmsOrderNo()),
                 Map.of("omsOrderNo", process.getOmsOrderNo() == null ? "" : process.getOmsOrderNo()));
+            if (carrierFulfillmentEnabled) {
+                prepareCarrier(scope, process, order);
+            }
+            if (orderNotificationService != null) {
+                orderNotificationService.dispatchAfterCommit(scope, order, "HANDOFF_ACCEPTED",
+                    "Order " + order.getOrderNo() + " handed off for fulfillment",
+                    "Order " + order.getOrderNo() + " has been handed off to OMS for fulfillment.");
+            }
         } catch (RuntimeException e) {
             process.setStatus("OMS_HANDOFF_FAILED");
             process.setCurrentStep("OMS_HANDOFF_RETRY");
@@ -801,6 +830,146 @@ public class FulfillmentProcessService {
             processRepository.save(process);
             trace(scope, process, "fulfillment-oms-handoff", "failure",
                 "OMS handoff failed; retry/query required: " + e.getMessage(), Map.of());
+        }
+    }
+
+    public Map<String, Object> retryCarrier(TransactionScope scope, String orderNo) {
+        requireEnabled();
+        requireScope(scope);
+        if (!carrierFulfillmentEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Carrier fulfillment is disabled (ce.order.carrier-fulfillment.enabled=false)");
+        }
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository.findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Fulfillment process not found for order: " + orderNo));
+        Order order = orderRepository.findByOrderNo(normalized).orElse(null);
+        prepareCarrier(scope, process, order);
+        return view(processRepository.findById(process.getId()).orElse(process), false);
+    }
+
+    public Map<String, Object> carrierTrackingStatus(TransactionScope scope, String orderNo) {
+        requireScope(scope);
+        if (!carrierFulfillmentEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Carrier fulfillment is disabled (ce.order.carrier-fulfillment.enabled=false)");
+        }
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository.findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Fulfillment process not found for order: " + orderNo));
+        if (process.getCarrierTrackingNo() == null || process.getCarrierTrackingNo().isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Order has no carrier tracking number yet");
+        }
+        Map<String, Object> tracking = integrationClient.carrierTracking(scope, process.getCarrierTrackingNo());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("orderNo", process.getOrderNo());
+        out.put("processNo", process.getProcessNo());
+        out.put("bookingNo", process.getCarrierBookingNo());
+        out.put("labelNo", process.getCarrierLabelNo());
+        out.put("trackingNo", process.getCarrierTrackingNo());
+        out.put("carrierStatus", process.getCarrierStatus());
+        out.put("liveTracking", tracking);
+        out.put("source", "CARRIER_SPOKE");
+        return out;
+    }
+
+    public Map<String, Object> refreshOmsStatus(TransactionScope scope, String orderNo) {
+        requireScope(scope);
+        if (!omsStatusQueryEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "OMS status query is disabled (ce.order.oms-status-query.enabled=false)");
+        }
+        String normalized = orderNo == null ? "" : orderNo.trim();
+        FulfillmentProcess process = processRepository.findByTenantIdAndOrderNo(scope.getTenantId(), normalized)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Fulfillment process not found for order: " + orderNo));
+        Map<String, Object> oms = integrationClient.omsStatus(scope, normalized);
+        String omsStatus = upper(firstNonBlank(text(oms.get("status")), text(oms.get("orderStatus"))));
+        String mapped = mapExternalStatus(omsStatus);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("orderNo", process.getOrderNo());
+        out.put("processNo", process.getProcessNo());
+        out.put("localStatus", process.getStatus());
+        out.put("localStep", process.getCurrentStep());
+        out.put("omsStatus", omsStatus);
+        out.put("mappedStatus", mapped);
+        out.put("statusMatches", mapped != null && mapped.equals(process.getStatus()));
+        out.put("omsOrderNo", process.getOmsOrderNo());
+        out.put("source", "OMS_SPOKE");
+        out.put("omsResponse", oms);
+        out.put("checkedAt", LocalDateTime.now());
+        return out;
+    }
+
+    private void prepareCarrier(TransactionScope scope, FulfillmentProcess process, Order order) {
+        if (!carrierFulfillmentEnabled) return;
+        if (process.getCarrierStatus() != null && "BOOKED".equals(process.getCarrierStatus())
+            && process.getCarrierBookingNo() != null) {
+            return;
+        }
+        String addressJson = firstNonBlank(process.getShippingAddressJson(),
+            order == null ? null : order.getShippingAddressJson());
+        if (addressJson == null) {
+            process.setCarrierStatus("SKIPPED_NO_ADDRESS");
+            process.setCarrierError(null);
+            processRepository.save(process);
+            trace(scope, process, "fulfillment-carrier", "skipped",
+                "Carrier step skipped: order has no shipping address", Map.of());
+            return;
+        }
+        Object address;
+        try {
+            address = objectMapper.readValue(addressJson, Object.class);
+        } catch (Exception e) {
+            address = addressJson;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", process.getOrderNo());
+        payload.put("address", address);
+        if (process.getStoreCode() != null) payload.put("storeCode", process.getStoreCode());
+        if (process.getChannel() != null) payload.put("channel", process.getChannel());
+        String baseKey = "carrier:" + process.getOrderNo();
+        try {
+            Map<String, Object> validation = ledgerService.execute(scope, process.getProcessNo(), process.getOrderNo(),
+                "CARRIER_ADDRESS_VALIDATE", baseKey + ":address", null,
+                () -> integrationClient.carrierValidateAddress(scope, payload, baseKey + ":address"));
+            Object validRaw = validation == null ? null : validation.get("valid");
+            if (Boolean.FALSE.equals(validRaw) || "false".equalsIgnoreCase(String.valueOf(validRaw))) {
+                throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "Carrier address validation rejected address");
+            }
+            ledgerService.execute(scope, process.getProcessNo(), process.getOrderNo(),
+                "CARRIER_RATES", baseKey + ":rates", null,
+                () -> integrationClient.carrierRates(scope, payload, baseKey + ":rates"));
+            Map<String, Object> label = ledgerService.execute(scope, process.getProcessNo(), process.getOrderNo(),
+                "CARRIER_LABEL", baseKey + ":label", null,
+                () -> integrationClient.carrierCreateLabel(scope, payload, baseKey + ":label"));
+            process.setCarrierLabelNo(firstNonBlank(text(label.get("labelNo")),
+                text(label.get("externalReference")), process.getCarrierLabelNo()));
+            process.setCarrierTrackingNo(firstNonBlank(text(label.get("trackingNo")), process.getCarrierTrackingNo()));
+            Map<String, Object> pickup = ledgerService.execute(scope, process.getProcessNo(), process.getOrderNo(),
+                "CARRIER_PICKUP", baseKey + ":pickup", null,
+                () -> integrationClient.carrierPickup(scope, payload, baseKey + ":pickup"));
+            process.setCarrierBookingNo(firstNonBlank(text(pickup.get("bookingNo")),
+                text(pickup.get("pickupNo")), process.getCarrierBookingNo()));
+            process.setCarrierStatus("BOOKED");
+            process.setCarrierError(null);
+            processRepository.save(process);
+            emitOutbox(process, "order.carrier.booked.v1", Map.of(
+                "orderNo", process.getOrderNo(), "processNo", process.getProcessNo(),
+                "bookingNo", process.getCarrierBookingNo() == null ? "" : process.getCarrierBookingNo(),
+                "labelNo", process.getCarrierLabelNo() == null ? "" : process.getCarrierLabelNo(),
+                "trackingNo", process.getCarrierTrackingNo() == null ? "" : process.getCarrierTrackingNo()));
+            trace(scope, process, "fulfillment-carrier", "success",
+                "Carrier label/pickup booked for order " + process.getOrderNo() + " tracking "
+                    + (process.getCarrierTrackingNo() == null ? "" : process.getCarrierTrackingNo()),
+                Map.of("bookingNo", process.getCarrierBookingNo() == null ? "" : process.getCarrierBookingNo()));
+        } catch (RuntimeException e) {
+            process.setCarrierStatus("FAILED");
+            process.setCarrierError(truncate(e.getMessage(), 500));
+            processRepository.save(process);
+            trace(scope, process, "fulfillment-carrier", "failure",
+                "Carrier preparation failed; OMS handoff remains accepted and carrier retry is required: "
+                    + e.getMessage(), Map.of());
         }
     }
 
@@ -829,6 +998,12 @@ public class FulfillmentProcessService {
         v.put("preorderNo", p.getPreorderNo());
         v.put("preorderStatus", p.getPreorderStatus());
         v.put("preorderExpiresAt", p.getPreorderExpiresAt());
+        v.put("carrierBookingNo", p.getCarrierBookingNo());
+        v.put("carrierLabelNo", p.getCarrierLabelNo());
+        v.put("carrierTrackingNo", p.getCarrierTrackingNo());
+        v.put("carrierStatus", p.getCarrierStatus());
+        v.put("carrierError", p.getCarrierError());
+        v.put("shippingAddressPresent", p.getShippingAddressJson() != null && !p.getShippingAddressJson().isBlank());
         v.put("failureCode", p.getFailureCode());
         v.put("failureReason", p.getFailureReason());
         v.put("retryCount", p.getRetryCount());

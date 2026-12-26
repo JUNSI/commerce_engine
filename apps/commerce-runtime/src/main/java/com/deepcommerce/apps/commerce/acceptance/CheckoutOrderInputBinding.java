@@ -24,7 +24,15 @@ public class CheckoutOrderInputBinding {
             input.storeCode(),
             input.currency(),
             input.customerId(),
-            input.items()
+            input.items(),
+            input.quoteId(),
+            input.cartId(),
+            input.checkoutCartId(),
+            input.totalAmount(),
+            input.notificationChannel(),
+            input.notificationRecipient(),
+            input.notificationLocale(),
+            input.shippingAddressJson()
         );
     }
 }

@@ -5235,6 +5235,128 @@ export const RUNTIME_OPERATIONS = [
     "deprecated": false
   },
   {
+    "id": "listRetailDocuments",
+    "method": "GET",
+    "path": "/api/v1/integrations/documents",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "List active-runtime retail documents / certificates",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "issueRetailDocument",
+    "method": "POST",
+    "path": "/api/v1/integrations/documents",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Issue a retail document / certificate with content hash and verification code",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [],
+    "parameters": [],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "getRetailDocument",
+    "method": "GET",
+    "path": "/api/v1/integrations/documents/{documentNo}",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Get retail document / certificate metadata",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [
+      "documentNo"
+    ],
+    "parameters": [
+      {
+        "name": "documentNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "downloadRetailDocument",
+    "method": "POST",
+    "path": "/api/v1/integrations/documents/{documentNo}/download",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Audited document download metadata with watermark",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [
+      "documentNo"
+    ],
+    "parameters": [
+      {
+        "name": "documentNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "verifyRetailDocument",
+    "method": "GET",
+    "path": "/api/v1/integrations/documents/{documentNo}/verify",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Verify document authenticity and status (voided documents report valid=false)",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [
+      "documentNo"
+    ],
+    "parameters": [
+      {
+        "name": "documentNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
+    "id": "voidRetailDocument",
+    "method": "POST",
+    "path": "/api/v1/integrations/documents/{documentNo}/void",
+    "contract": "active/transformation-gap-closure.yaml",
+    "ownerRuntime": "management-runtime",
+    "summary": "Void an issued retail document / certificate",
+    "tags": [
+      "Documents"
+    ],
+    "pathParams": [
+      "documentNo"
+    ],
+    "parameters": [
+      {
+        "name": "documentNo",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasRequestBody": false,
+    "deprecated": false
+  },
+  {
     "id": "listFapiaoRequests",
     "method": "GET",
     "path": "/api/v1/integrations/fapiao/requests",
@@ -5517,7 +5639,7 @@ export function createRuntimeContractClient(transport: RuntimeContractTransport)
 
 export const RUNTIME_CONTRACT_SUMMARY = {
   contracts: 8,
-  operations: 232,
+  operations: 238,
   errorSchema: 'contracts/openapi/_common.yaml#/components/schemas/Error',
   compatibilityMatrix: 'contracts/openapi/COMPATIBILITY_MATRIX.md',
 } as const

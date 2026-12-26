@@ -184,6 +184,18 @@ def check_service_catalog_assets():
             "ServicesTab should surface live Kubernetes drift status")
 
 
+def check_stub_bffs_not_deployed():
+    values = load_yaml(ROOT / "deploy/helm/commerce-engine/values.yaml") or {}
+    services = values.get("services") or {}
+    for name, svc in services.items():
+        if not isinstance(svc, dict) or not str(name).startswith("bff-") or name == "admin-bff-service":
+            continue
+        require(svc.get("enabled") is False,
+                f"values.yaml: stub/legacy {name} must remain disabled by default")
+    require(((services.get("bff-web") or {}).get("enabled")) is False,
+            "values.yaml: stub/legacy bff-web must exist disabled by default")
+
+
 def check_p2_assets():
     values = load_yaml(ROOT / "deploy/helm/commerce-engine/values.yaml") or {}
     require((values.get("keda") or {}).get("enabled") is False, "values.yaml: keda.enabled must default false")
@@ -211,6 +223,7 @@ def main():
     check_observability()
     check_module_gates()
     check_service_catalog_assets()
+    check_stub_bffs_not_deployed()
     check_p2_assets()
     if errors:
         print("Runtime governance asset check FAILED:", file=sys.stderr)

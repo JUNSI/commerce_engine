@@ -52,15 +52,22 @@ def check_helm_defaults():
         "CE_ORDER_ORCHESTRATION_ENABLED": "false",
         "CE_INVENTORY_RESERVATION_ENABLED": "false",
         "CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED": "false",
+        "CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED": "false",
+        "CE_ORDER_CARRIER_FULFILLMENT_ENABLED": "false",
+        "CE_ORDER_OMS_STATUS_QUERY_ENABLED": "false",
+        "CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED": "false",
+        "CE_NOTIFICATIONS_EVENTS_ENABLED": "false",
+        "CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED": "false",
+        "CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED": "false",
+        "CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED": "false",
     }
     for key, expected in defaults.items():
         pattern = re.compile(rf"^\s*{re.escape(key)}:\s*[\"']?([^\"'\n#]+)[\"']?\s*$", re.MULTILINE)
-        match = pattern.search(text)
-        require(match is not None, f"values.yaml: missing flag {key}")
-        if match:
-            actual = match.group(1).strip()
-            require(actual == expected,
-                    f"values.yaml: {key} must default to {expected}, got {actual}")
+        matches = pattern.findall(text)
+        require(bool(matches), f"values.yaml: missing flag {key}")
+        for actual in matches:
+            require(actual.strip() == expected,
+                    f"values.yaml: {key} must default to {expected}, got {actual.strip()}")
 
 
 def check_runtime_config():
@@ -70,7 +77,9 @@ def check_runtime_config():
         ],
         "apps/integration-runtime/src/main/resources/integration-runtime.yml": [
             "transport-wired: ${CE_SPOKES_OMS_TRANSPORT_WIRED:false}",
-            "transport-wired: ${CE_SPOKES_PSP_TRANSPORT_WIRED:false}" if False else "enabled: ${CE_INTEGRATIONS_SYNC_OCP_ENABLED:false}",
+            "transport-wired: ${CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED:false}",
+            "enabled: ${CE_INTEGRATIONS_SYNC_OCP_ENABLED:false}",
+            "enabled: ${CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED:false}",
             "enabled: ${CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED:false}",
             "enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}",
         ],
@@ -79,6 +88,12 @@ def check_runtime_config():
             "enabled: ${CE_ORDER_ORCHESTRATION_ENABLED:false}",
             "enabled: ${CE_INVENTORY_RESERVATION_ENABLED:false}",
             "enabled: ${CE_RMA_EXTERNAL_CLOSURE_ENABLED:false}",
+            "enabled: ${CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED:false}",
+            "enabled: ${CE_ORDER_CARRIER_FULFILLMENT_ENABLED:false}",
+            "enabled: ${CE_ORDER_OMS_STATUS_QUERY_ENABLED:false}",
+            "enabled: ${CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED:false}",
+            "enabled: ${CE_NOTIFICATIONS_EVENTS_ENABLED:false}",
+            "enabled: ${CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED:false}",
         ],
         "apps/management-runtime/src/main/resources/management-runtime.yml": [
             "transport-wired: ${CE_NOTIFICATION_TRANSPORT_WIRED:false}",
@@ -144,6 +159,29 @@ def check_lifecycle_and_mesh():
             "dependencies.yaml: missing management-runtime -> admin-bff revocation dependency")
 
 
+def check_active_config_legacy_references():
+    active_configs = (
+        "apps/commerce-runtime/src/main/resources/commerce-runtime.yml",
+        "apps/payment-runtime/src/main/resources/payment-runtime.yml",
+        "apps/integration-runtime/src/main/resources/integration-runtime.yml",
+        "apps/management-runtime/src/main/resources/management-runtime.yml",
+        "services/admin-bff-service/src/main/resources/application.yml",
+    )
+    forbidden = ("SERVICE_FAPIAO_URL", "service.fapiao.url", "fapiao-service", "retail-document-service")
+    for rel in active_configs:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for token in forbidden:
+            require(token not in text,
+                    f"{rel}: active runtime config must not reference legacy dependency `{token}`")
+    for rel in ("deploy/docker-compose.apps.yml", "scripts/run-local-h2-verify.sh"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        require("SERVICE_FAPIAO_URL" not in text,
+                f"{rel}: active stack env must not reference legacy SERVICE_FAPIAO_URL")
+    health = (ROOT / "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/application/InfrastructureHealthService.java").read_text(encoding="utf-8")
+    require("ce.admin.health.probe-legacy-services:false" in health,
+            "InfrastructureHealthService legacy probing must be opt-in default false")
+
+
 def check_identity_and_contract_governance():
     auth = ROOT / "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/adapter/web/AuthController.java"
     text = auth.read_text(encoding="utf-8")
@@ -163,6 +201,7 @@ def main():
     check_helm_defaults()
     check_runtime_config()
     check_lifecycle_and_mesh()
+    check_active_config_legacy_references()
     check_identity_and_contract_governance()
     if errors:
         print("Transformation governance check FAILED:", file=sys.stderr)

@@ -155,6 +155,13 @@ public class SpokeOperationsController {
     }
 
     @RequirePermission("ic:adapter:operate")
+    @PostMapping("/antifraud/evaluate")
+    public ResponseEntity<?> antifraudEvaluate(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                               @RequestBody(required = false) Map<String, Object> body) {
+        return execute(() -> operationsService.antifraudEvaluate(body, idempotencyKey));
+    }
+
+    @RequirePermission("ic:adapter:operate")
     @PostMapping("/crm/identity-verify")
     public ResponseEntity<?> crmIdentityVerify(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                                @RequestBody(required = false) Map<String, Object> body) {

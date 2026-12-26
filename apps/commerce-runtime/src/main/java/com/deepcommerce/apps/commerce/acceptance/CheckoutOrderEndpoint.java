@@ -62,6 +62,8 @@ public class CheckoutOrderEndpoint {
             body.put("riskProvider", risk == null ? null : risk.getProvider());
             body.put("riskReason", risk == null ? null : risk.getReason());
             body.put("riskSimulated", risk == null ? null : risk.getSimulated());
+            body.put("crmIdentityVerified", order.getCrmIdentityVerified());
+            body.put("crmIdentityId", order.getCrmIdentityId());
             HttpStatus status = switch (order.getStatus()) {
                 case "REJECTED" -> HttpStatus.UNPROCESSABLE_ENTITY;
                 case "PENDING_REVIEW", "RISK_UNAVAILABLE" -> HttpStatus.ACCEPTED;
