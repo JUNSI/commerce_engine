@@ -12,12 +12,6 @@
 - **Decision**: Ownership isolation starts with sidecar recording, then AOP interception, then query rewriting.
 - **Rationale**: Minimize disruption to existing queries; collect data before enforcement.
 
-## D-06: Data-Driven Deprecation
-- **Status**: Confirmed
-- **Date**: 2026-12-10
-- **Decision**: Deprecated behaviors (fallback, old proto packages) go through 4 stages: log → alert → block → delete.
-- **Rationale**: Prevent production incidents from premature removal.
-
 ## D-VS10 — Approval review and release share the workspace lock
 - **Status**: Proposed
 - **Date**: 2026-12-21
@@ -35,3 +29,9 @@
 - **Date**: 2026-12-26
 - **Decision**: The Management API registers the JDBC delivery authority and one shared review baseline and activation service only with ce.configuration-drafts.http.enabled, ce.configuration-drafts.approvals.enabled and ce.management.release.enabled all true. The Worker profile excludes this configuration. Require one upstream release authorization source, one authenticated workload source, one publication check and one local JDBC and transaction manager pair. Exclude the delivery authority itself from upstream authorization selection.
 - **Rationale**: Approval and activation must lock the same workspace head. Missing or ambiguous trust sources must prevent startup when explicitly enabled. Keep the release flag off pending Management V8/V9, trusted evidence, workload identity and operational approval. Disabling it removes the internal wiring without modifying release history.
+
+## D-06: Data-Driven Deprecation
+- **Status**: Confirmed
+- **Date**: 2026-12-10
+- **Decision**: Deprecated behaviors (fallback, old proto packages) go through 4 stages: log → alert → block → delete.
+- **Rationale**: Prevent production incidents from premature removal.
