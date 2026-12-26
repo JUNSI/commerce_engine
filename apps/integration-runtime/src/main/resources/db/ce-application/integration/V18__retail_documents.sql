@@ -1,0 +1,28 @@
+-- Documents (fapiao/invoice/certificates): active-runtime retail document / certificate lifecycle.
+CREATE TABLE IF NOT EXISTS integration_retail_documents (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    document_no VARCHAR(64) NOT NULL,
+    tenant_id VARCHAR(64) NOT NULL,
+    maison_id VARCHAR(64),
+    document_type VARCHAR(32) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    customer_id VARCHAR(128),
+    store_code VARCHAR(64),
+    title VARCHAR(256),
+    content_json TEXT,
+    content_hash VARCHAR(64),
+    verify_code VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    download_count INT NOT NULL DEFAULT 0,
+    issued_at DATETIME(3),
+    voided_at DATETIME(3),
+    void_reason VARCHAR(512),
+    created_by VARCHAR(128),
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3),
+    UNIQUE KEY uk_retail_document_no (document_no),
+    UNIQUE KEY uk_retail_document_verify_code (verify_code),
+    KEY idx_retail_document_tenant_order (tenant_id, order_no),
+    KEY idx_retail_document_tenant_customer (tenant_id, customer_id),
+    KEY idx_retail_document_status (tenant_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

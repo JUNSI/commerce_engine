@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.settlement.recorded",
+  "ce_type": "com.deepcommerce.payment.settlement.recorded",
+  "type": "object",
+  "properties": {
+    "specversion": {
+      "const": "1.0",
+      "description": "CloudEvents 规范版本",
+      "example": "1.0"
+    },
+    "type": {
+      "const": "com.deepcommerce.payment.settlement.recorded",
+      "description": "CloudEvents 事件类型"
+    },
+    "source": {
+      "type": "string",
+      "description": "事件来源服务标识",
+      "example": "payment-runtime"
+    },
+    "id": {
+      "type": "string",
+      "description": "UUIDv7",
+      "example": "018f3b2e-7c8d-7e8f-9a0b-1c2d3e4f5a6b"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "事件产生时间（ISO-8601）",
+      "example": "2026-12-19T10:30:00.000Z"
+    },
+    "channel": {
+      "type": "string",
+      "description": "渠道标识",
+      "example": "WEB"
+    },
+    "storecode": {
+      "type": "string",
+      "description": "门店/柜台代码",
+      "example": "SH001"
+    },
+    "traceid": {
+      "type": "string",
+      "description": "链路追踪 ID",
+      "example": "abc123def456"
+    },
+    "bizkey": {
+      "type": "string",
+      "description": "业务键（用于幂等去重）",
+      "example": "PAY-001"
+    },
+    "data": {
+      "type": "object",
+      "description": "支付结算事实载荷",
+      "required": ["paymentNo", "intentNo", "amount", "currency", "merchantId", "tenantId"],
+      "properties": {
+        "paymentNo": { "type": "string", "example": "PAY-001" },
+        "intentNo": { "type": "string", "example": "PINT-001" },
+        "quoteNo": { "type": "string", "example": "QTE-001" },
+        "orderNo": { "type": "string", "example": "ORD-001" },
+        "amount": { "type": "number", "example": 19999.00 },
+        "currency": { "type": "string", "example": "CNY" },
+        "merchantId": { "type": "string", "example": "MERCH-CN-DEFAULT" },
+        "tenantId": { "type": "string", "example": "maison-a" },
+        "providerReference": { "type": "string" },
+        "policyReleaseId": { "type": "string" },
+        "policyVersion": { "type": "string" }
+      }
+    }
+  },
+  "required": [
+    "specversion",
+    "type",
+    "source",
+    "id",
+    "time",
+    "channel",
+    "traceid",
+    "bizkey",
+    "data"
+  ]
+}

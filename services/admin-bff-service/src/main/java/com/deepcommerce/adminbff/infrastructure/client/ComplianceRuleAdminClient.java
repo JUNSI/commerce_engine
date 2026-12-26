@@ -24,8 +24,25 @@ public class ComplianceRuleAdminClient {
             return complianceRuleStub.listComplianceRules(req).getRulesList();
         } catch (Exception e) {
             log.warn("Failed to list compliance rules: {}", e.getMessage());
-            return List.of();
+            throw new ExternalDependencyUnavailableException("Compliance rule service",
+                    "compliance rule read service is unavailable", e);
         }
+    }
+
+    /**
+     * Reads both active and inactive rules. The legacy proto request models {@code active}
+     * as a plain proto3 bool, so a single call cannot express "all"; two bounded calls are
+     * merged and de-duplicated by id.
+     */
+    public List<ComplianceRule> listAllComplianceRules(int page, int size) {
+        java.util.Map<Long, ComplianceRule> merged = new java.util.LinkedHashMap<>();
+        for (ComplianceRule rule : listComplianceRules(page, size, true)) {
+            merged.put(rule.getId(), rule);
+        }
+        for (ComplianceRule rule : listComplianceRules(page, size, false)) {
+            merged.putIfAbsent(rule.getId(), rule);
+        }
+        return List.copyOf(merged.values());
     }
 
     public ComplianceRule getComplianceRule(Long id) {

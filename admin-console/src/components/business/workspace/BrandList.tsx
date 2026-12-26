@@ -1,7 +1,8 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
+import { ChevronRight } from 'lucide-react'
+import Button from '@/components/ui/Button'
+import StatusInline from '@/components/ui/StatusInline'
+import type { BadgeTone } from '@/components/ui/Badge'
 
 export interface Brand {
   id: string
@@ -12,7 +13,7 @@ export interface Brand {
 }
 
 interface ChannelSummary {
-  channel: 'web' | 'crc' | 'retail'
+  channel: 'web' | 'crc' | 'retail' | 'mini_program' | 'popup' | 'family'
   status: 'active' | 'inactive' | 'restricted'
 }
 
@@ -21,77 +22,67 @@ interface BrandListProps {
   onSelectBrand: (id: string) => void
 }
 
+const channelTone: Record<ChannelSummary['status'], BadgeTone> = {
+  active: 'success',
+  restricted: 'warning',
+  inactive: 'default',
+}
+
 export default function BrandList({ brands, onSelectBrand }: BrandListProps) {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-
-  const toggle = (id: string) => {
-    setExpanded(prev => ({ ...prev, [id]: !prev[id] }))
-  }
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-left text-sm">
+        <caption className="sr-only">{t('workspace.brandListCaption', { defaultValue: 'Brands and channel authorization' })}</caption>
+        <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
           <tr>
-            <th className="px-4 py-3 text-left font-medium text-slate-500 w-8"></th>
-            <th className="px-4 py-3 text-left font-medium text-slate-500">{t('workspace.brand')}</th>
-            <th className="px-4 py-3 text-left font-medium text-slate-500">{t('workspace.channel')}</th>
-            <th className="px-4 py-3 text-left font-medium text-slate-500">{t('workspace.authorization')}</th>
+            <th scope="col" className="border-b border-surface-border px-5 py-3 text-left font-semibold">{t('workspace.brand')}</th>
+            <th scope="col" className="border-b border-surface-border px-4 py-3 text-left font-semibold">{t('workspace.channel')}</th>
+            <th scope="col" className="border-b border-surface-border px-4 py-3 text-left font-semibold">{t('workspace.authorization')}</th>
+            <th scope="col" className="border-b border-surface-border px-5 py-3 text-right font-semibold">{t('common.actions')}</th>
           </tr>
         </thead>
         <tbody>
           {brands.map((brand) => (
-            <>
-              <tr
-                key={brand.id}
-                className={`border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer ${!brand.authorized ? 'opacity-50' : ''}`}
-                onClick={() => onSelectBrand(brand.id)}
-              >
-                <td className="px-4 py-3">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      toggle(brand.id)
-                    }}
-                    className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
-                  >
-                    {expanded[brand.id] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                  </button>
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100">{brand.name}</td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1">
-                    {brand.channels.map((ch) => (
-                      <Badge key={ch.channel} tone={ch.status === 'active' ? 'success' : ch.status === 'restricted' ? 'warning' : 'default'}>
-                        {ch.channel}
-                      </Badge>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <Badge tone={brand.authorized ? 'success' : 'default'}>
-                    {brand.authorized ? t('workspace.authorized') : t('workspace.disabled')}
-                  </Badge>
-                </td>
-              </tr>
-              {expanded[brand.id] && (
-                <tr className="bg-slate-50/50 dark:bg-slate-800/30">
-                  <td colSpan={4} className="px-4 py-3">
-                    <div className="ml-8 space-y-1 text-xs text-slate-500">
-                      {brand.channels.map((ch) => (
-                        <div key={ch.channel} className="flex justify-between py-1">
-                          <span className="capitalize">{ch.channel}</span>
-                          <span className={ch.status === 'active' ? 'text-emerald-600' : ch.status === 'restricted' ? 'text-amber-600' : 'text-slate-400'}>
-                            {ch.status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </>
+            <tr key={brand.id} className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40">
+              <td className="px-5 py-3.5 font-semibold text-surface-ink">{brand.name}</td>
+              <td className="px-4 py-3.5">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                  {brand.channels.map((ch) => (
+                    <StatusInline
+                      key={ch.channel}
+                      tone={channelTone[ch.status]}
+                      label={`${t(`policy.channels.${ch.channel}`, { defaultValue: ch.channel })} · ${t(`workspace.status_${ch.status}`)}`}
+                    />
+                  ))}
+                </div>
+              </td>
+              <td className="px-4 py-3.5">
+                <div className="flex flex-col gap-1">
+                  <StatusInline
+                    tone={brand.authorized ? 'success' : 'default'}
+                    label={brand.authorized ? t('workspace.authorized') : t('workspace.unauthorized', { defaultValue: 'Not authorized' })}
+                  />
+                  {!brand.authorized && (
+                    <span className="text-xs text-surface-muted">
+                      {t('workspace.unauthorizedBrandHint', { defaultValue: 'Brand is not authorized in this workspace.' })}
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="px-5 py-3.5 text-right">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!brand.authorized}
+                  onClick={() => onSelectBrand(brand.id)}
+                >
+                  {t('workspace.viewCapabilities', { defaultValue: 'View capabilities' })}
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </td>
+            </tr>
           ))}
         </tbody>
       </table>

@@ -1,0 +1,94 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $ns := .Values.global.namespace }}
+---
+# Default-deny baseline: no ingress or egress is permitted unless explicitly
+# allowed by the companion policy below. Requires a CNI that enforces NetworkPolicy
+# (e.g. Calico, Cilium, Antrea). Kubelet probes from the node may need an explicit
+# allow rule depending on the CNI; validate probes in the target cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: commerce-engine
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Allow only approved traffic:
+# - ingress from pods in the same namespace and from the Istio ingress gateway;
+# - egress to pods in the same namespace, DNS, and explicitly configured external CIDRs.
+# Storage, messaging, and identity services in the same namespace are covered by
+# same-namespace rules; managed/external dependencies must be listed under
+# networkPolicy.egress.externalCidrs (and allowed ports) before enabling them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-required-traffic
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: commerce-engine
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    {{- if .Values.networkPolicy.allowSameNamespace }}
+    - from:
+        - podSelector: {}
+    {{- end }}
+    {{- if .Values.networkPolicy.allowIngressGateway }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressGatewayNamespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressGatewayLabels | nindent 14 }}
+    {{- end }}
+  egress:
+    {{- if .Values.networkPolicy.egress.allowSameNamespace }}
+    - to:
+        - podSelector: {}
+    {{- end }}
+    {{- if .Values.networkPolicy.egress.allowDns }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.egress.dnsNamespace | quote }}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+    {{- if and .Values.networkPolicy.egress.allowExternal .Values.networkPolicy.egress.externalCidrs }}
+    - to:
+        {{- range .Values.networkPolicy.egress.externalCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        {{- range .Values.networkPolicy.egress.externalPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- if and .Values.serviceCatalog.kubernetesDiscovery.enabled .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs }}
+    - to:
+        {{- range .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiPort | default 443 }}
+    {{- end }}
+{{- end }}

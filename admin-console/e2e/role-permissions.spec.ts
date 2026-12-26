@@ -1,101 +1,100 @@
 import { test, expect } from '@playwright/test'
+import { installMockPlatform, loginAsMock } from './support/mockApi'
 
-const ROLES = [
-  'ops', 'ops_lead', 'cs', 'cs_ext', 'fin',
-  'ecom_mgr', 'risk_rev', 'integrator', 'sys_admin', 'security', 'auditor',
+const MAISON_LABELS = [
+  'Overview',
+  'Transaction Management',
+  'Business Operations',
+  'Business Policies',
+  'Integration',
+  'Operations & Trace',
+  'System Governance',
 ]
 
-// Expected visibility aligned with frontend canAccess() logic
-const MENU_GROUPS: Record<string, string[]> = {
-  'Order Center (OC)': ['ops', 'ops_lead', 'cs', 'cs_ext', 'fin', 'ecom_mgr', 'risk_rev', 'sys_admin', 'auditor'],
-  'Integration Center (IC)': ['integrator', 'sys_admin', 'auditor'],
-  'System Center (SC)': ['integrator', 'sys_admin', 'auditor'], // integrator has sc:config:
-  'Data Center (DC)': ['ops_lead', 'ecom_mgr', 'sys_admin', 'auditor'], // fin's dc:report: does not match dc:dashboard:
-  'DevPortal': ['integrator', 'sys_admin'],
+const EXPECTED_BY_ROLE: Record<string, string[]> = {
+  ops: ['Overview', 'Transaction Management', 'Business Operations', 'Operations & Trace'],
+  ops_lead: ['Overview', 'Transaction Management', 'Business Operations', 'Business Policies', 'Operations & Trace', 'System Governance'],
+  cs: ['Overview', 'Transaction Management', 'Business Operations'],
+  cs_ext: ['Overview', 'Transaction Management', 'Business Operations'],
+  fin: ['Overview', 'Transaction Management', 'Business Operations', 'Operations & Trace', 'System Governance'],
+  ecom_mgr: ['Overview', 'Transaction Management', 'Business Operations', 'Business Policies'],
+  risk_rev: ['Overview', 'Transaction Management', 'Business Operations'],
+  integrator: ['Overview', 'Integration', 'Operations & Trace', 'System Governance'],
+  sys_admin: MAISON_LABELS,
+  security: ['Overview', 'Operations & Trace', 'System Governance'],
+  auditor: MAISON_LABELS,
+  sa: ['Transaction Management'],
 }
 
-const SUBMENU_BY_GROUP: Record<string, Record<string, string[]>> = {
-  'Order Center (OC)': {
-    'Order Management': ['ops', 'ops_lead', 'cs', 'cs_ext', 'fin', 'ecom_mgr', 'risk_rev', 'sys_admin', 'auditor'],
-    'Customer Management': ['ops', 'ops_lead', 'cs', 'cs_ext', 'fin', 'ecom_mgr', 'risk_rev', 'sys_admin', 'auditor'],
-    'Payment Management': ['ops', 'ops_lead', 'fin', 'ecom_mgr', 'sys_admin', 'auditor'],
-    'Inventory Management': ['ops', 'ops_lead', 'ecom_mgr', 'integrator', 'sys_admin', 'auditor'],
-    'After-Sales Management': ['ops', 'ops_lead', 'cs', 'cs_ext', 'sys_admin', 'auditor'],
-  },
-  'Integration Center (IC)': {
-    'Adapter Registry': ['integrator', 'sys_admin', 'auditor'],
-  },
-  'System Center (SC)': {
-    'Audit Logs': ['sys_admin', 'auditor'],
-    'Approval Management': ['ops_lead', 'sys_admin'],
-    'Permission Management': ['sys_admin', 'auditor'],
-  },
-}
-
-async function loginAs(page: any, role: string) {
-  await page.goto('/login')
-  await page.evaluate((r: string) => {
-    const token = btoa(JSON.stringify({ sub: r, roles: [r], iat: Date.now() }))
-    localStorage.setItem('access_token', token)
-    localStorage.setItem('user_roles', JSON.stringify([r]))
-    localStorage.setItem('user_id', r)
-  }, role)
-  await page.goto('/dashboard')
-  await page.waitForSelector('nav', { timeout: 10000 })
-}
-
-for (const role of ROLES) {
+for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
   test.describe(`Role: ${role}`, () => {
     test.beforeEach(async ({ page }) => {
-      await loginAs(page, role)
+      await installMockPlatform(page)
+      await loginAsMock(page, role, role === 'sa' ? 'maison-cartier' : 'maison-cartier')
     })
 
-    test('role badge is visible', async ({ page }) => {
-      const badge = page.locator('nav').getByText(role, { exact: false }).first()
-      await expect(badge).toBeVisible()
-    })
-
-    test('dashboard heading is visible', async ({ page }) => {
-      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
-    })
-
-    for (const [menu, allowedRoles] of Object.entries(MENU_GROUPS)) {
-      const shouldSee = allowedRoles.includes(role)
-      test(`${shouldSee ? 'can' : 'cannot'} see "${menu}" menu group`, async ({ page }) => {
-        const menuItem = page.locator('nav').getByText(menu, { exact: false })
-        if (shouldSee) {
-          await expect(menuItem).toBeVisible()
+    test('shows only authorized two-space navigation entries', async ({ page }) => {
+      await page.goto('/dashboard')
+      await expect(page.locator('#workspace-switcher')).toBeVisible()
+      const nav = page.locator('nav[aria-label="Navigation"]')
+      for (const label of MAISON_LABELS) {
+        const item = nav.getByText(label, { exact: true }).first()
+        if (expected.includes(label)) {
+          await expect(item).toBeVisible()
         } else {
-          await expect(menuItem).not.toBeVisible()
+          await expect(item).toHaveCount(0)
         }
-      })
-    }
-
-    for (const [group, submenus] of Object.entries(SUBMENU_BY_GROUP)) {
-      const groupAllowed = (MENU_GROUPS[group] || []).includes(role)
-      if (!groupAllowed) continue
-
-      test.describe(`group "${group}"`, () => {
-        test.beforeEach(async ({ page }) => {
-          const groupBtn = page.locator('nav').locator(`button:has-text("${group}")`)
-          if (await groupBtn.isVisible().catch(() => false)) {
-            await groupBtn.click()
-            await page.waitForTimeout(200)
-          }
-        })
-
-        for (const [submenu, allowedRoles] of Object.entries(submenus)) {
-          const shouldSee = allowedRoles.includes(role)
-          test(`${shouldSee ? 'can' : 'cannot'} see "${submenu}" submenu`, async ({ page }) => {
-            const submenuItem = page.locator('nav').getByText(submenu, { exact: false })
-            if (shouldSee) {
-              await expect(submenuItem).toBeVisible()
-            } else {
-              await expect(submenuItem).not.toBeVisible()
-            }
-          })
-        }
-      })
-    }
+      }
+      if (role === 'sa') {
+        const tradeButton = nav.getByRole('button', { name: 'Transaction Management' })
+        await expect(tradeButton).toBeVisible()
+        await tradeButton.click()
+        await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
+        await expect(nav.getByRole('link', { name: 'Order Management' })).toBeVisible()
+        await expect(nav.getByRole('link', { name: 'Payment Management' })).toHaveCount(0)
+        await expect(nav.getByRole('link', { name: 'Pending Requests' })).toHaveCount(0)
+        await expect(nav.getByText('Business Operations', { exact: true })).toHaveCount(0)
+        await expect(nav.getByText('Business Policies', { exact: true })).toHaveCount(0)
+      }
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
+    })
   })
 }
+
+test.describe('Group workspace governance overview', () => {
+  test('group navigation is governance-only and overview has no commercial KPIs', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/dashboard')
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    for (const label of ['Group Overview', 'Maisons', 'Platform Capabilities', 'Integration Hub', 'Operations & Monitoring', 'System Administration']) {
+      await expect(nav.getByText(label, { exact: true }).first()).toBeVisible()
+    }
+    await expect(nav.getByText('Business Operations', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Transaction Management', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
+    await expect(page.getByText('Group technical constraints').first()).toBeVisible()
+    const body = await page.locator('body').innerText()
+    expect(body).not.toContain('Total Orders')
+    expect(body).not.toContain('Pending Payment')
+    expect(body).not.toContain('Open Tickets')
+  })
+
+  test('group direct route to commerce shows restriction instead of Maison data', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/commerce')
+    await expect(page.getByText(/Group workspace does not include Maison/)).toBeVisible()
+  })
+
+  test('sa role in group workspace keeps group governance menu only', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sa', 'group-richemont')
+    await page.goto('/dashboard')
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await expect(nav.getByText('Group Overview', { exact: true }).first()).toBeVisible()
+    await expect(nav.getByText('Sales Workspace', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Order Management', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Transaction Management', { exact: true })).toHaveCount(0)
+  })
+})

@@ -28,6 +28,20 @@ public class CareTicketAdminClient {
         }
     }
 
+    public ListCareTicketsResponse listCareTicketsStrict(int page, int size, String status, String search) {
+        try {
+            ListCareTicketsRequest.Builder builder = ListCareTicketsRequest.newBuilder()
+                    .setPage(page)
+                    .setSize(size);
+            if (status != null) builder.setStatus(status);
+            if (search != null) builder.setSearch(search);
+            return careTicketStub.listCareTickets(builder.build());
+        } catch (Exception e) {
+            log.warn("Failed to list care tickets: {}", e.getMessage());
+            return null;
+        }
+    }
+
     public CareTicket getCareTicket(Long id) {
         try {
             GetCareTicketRequest req = GetCareTicketRequest.newBuilder().setId(id).build();
@@ -83,12 +97,17 @@ public class CareTicketAdminClient {
     }
 
     public List<CareTicketComment> listCareTicketComments(Long ticketId) {
+        List<CareTicketComment> strict = listCareTicketCommentsStrict(ticketId);
+        return strict == null ? List.of() : strict;
+    }
+
+    public List<CareTicketComment> listCareTicketCommentsStrict(Long ticketId) {
         try {
             ListCareTicketCommentsRequest req = ListCareTicketCommentsRequest.newBuilder().setTicketId(ticketId).build();
             return careTicketStub.listCareTicketComments(req).getCommentsList();
         } catch (Exception e) {
             log.warn("Failed to list care ticket comments: {}", e.getMessage());
-            return List.of();
+            return null;
         }
     }
 

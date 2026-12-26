@@ -14,7 +14,12 @@ public interface MessageAuditRepository extends JpaRepository<MessageAudit, Long
 
     List<MessageAudit> findByVendorAndBizKey(String vendor, String bizKey);
 
+    List<MessageAudit> findByTenantIdAndVendorAndBizKey(String tenantId, String vendor, String bizKey);
+
     List<MessageAudit> findByVendorAndDirectionAndCreatedAtAfter(String vendor, String direction, LocalDateTime since);
+
+    List<MessageAudit> findByTenantIdAndVendorAndDirectionAndCreatedAtAfter(
+            String tenantId, String vendor, String direction, LocalDateTime since);
 
     @Modifying
     @Query("DELETE FROM MessageAudit m WHERE m.createdAt < ?1")

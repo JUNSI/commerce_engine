@@ -1,9 +1,13 @@
 package com.deepcommerce.payment.application.channel;
 
+import com.deepcommerce.payment.application.callback.CallbackPayloadUtils;
+import com.deepcommerce.payment.application.callback.PaymentCallbackResult;
+import com.deepcommerce.payment.application.callback.PaymentCallbackVerifier;
 import com.deepcommerce.payment.domain.entity.Payment;
 import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.entity.Refund;
-import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -12,14 +16,15 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class CodChannel implements PaymentChannel {
-    private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final PaymentCallbackVerifier callbackVerifier;
 
     @Override
     public String getName() { return "cod"; }
@@ -34,36 +39,31 @@ public class CodChannel implements PaymentChannel {
     }
 
     @Override
-    public Payment callback(String payload, Map<String, String> headers) {
-        log.info("[COD] Callback received, payload length={}", payload != null ? payload.length() : 0);
-        // COD callbacks are typically triggered by delivery confirmation or manual admin action
-        try {
-            JsonNode node = objectMapper.readTree(payload);
-            String paymentNo = node.has("paymentNo") ? node.get("paymentNo").asText() :
-                    (node.has("out_trade_no") ? node.get("out_trade_no").asText() : null);
-            if (paymentNo == null) {
-                log.warn("[COD] Cannot extract paymentNo from callback payload");
-                return null;
-            }
-            Payment payment = paymentRepository.findByPaymentNo(paymentNo).orElse(null);
-            if (payment == null) {
-                log.warn("[COD] Payment not found for paymentNo={}", paymentNo);
-                return null;
-            }
-            String status = node.has("status") ? node.get("status").asText() : null;
-            if ("DELIVERED".equalsIgnoreCase(status) || "PAID".equalsIgnoreCase(status)) {
-                payment.setStatus(PaymentStatus.SUCCESS.name());
-                payment.setPaidAt(LocalDateTime.now());
-                log.info("[COD] Payment {} marked as SUCCESS on delivery", payment.getPaymentNo());
-            } else if ("CANCELLED".equalsIgnoreCase(status) || "RETURNED".equalsIgnoreCase(status)) {
-                payment.setStatus(PaymentStatus.CLOSED.name());
-                log.info("[COD] Payment {} marked as CLOSED", payment.getPaymentNo());
-            }
-            return payment;
-        } catch (Exception e) {
-            log.warn("[COD] Callback parse failed: {}", e.getMessage());
-            return null;
+    public PaymentCallbackResult verifyAndParseCallback(String payload, Map<String, String> headers) {
+        PaymentCallbackVerifier.VerifiedCallback verified = callbackVerifier.verify(getName(), payload, headers);
+        JsonNode node = CallbackPayloadUtils.parseObject(objectMapper, getName(), verified.payload());
+        String paymentNo = CallbackPayloadUtils.text(node, "paymentNo", "payment_no", "out_trade_no");
+        if (paymentNo == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "Missing payment reference in cod callback payload");
         }
+        String status = CallbackPayloadUtils.text(node, "status", "event", "eventType");
+        String targetStatus = switch (status == null ? "" : status.toUpperCase(Locale.ROOT)) {
+            case "DELIVERED", "PAID", "SUCCESS", "POD_CONFIRMED" -> PaymentStatus.SUCCESS.name();
+            case "CANCELLED", "CANCELED", "RETURNED", "CLOSED" -> PaymentStatus.CLOSED.name();
+            default -> null;
+        };
+        String transactionId = CallbackPayloadUtils.text(
+            node, "transactionId", "transaction_id", "deliveryNo", "delivery_no");
+        BigDecimal amount = CallbackPayloadUtils.decimal(node, "amount", "total_amount");
+        String currency = CallbackPayloadUtils.normalizeCurrency(
+            CallbackPayloadUtils.text(node, "currency", "currency_code", "currencyCode"));
+        String merchantId = CallbackPayloadUtils.text(node, "merchantId", "merchant_id");
+        String tenantId = CallbackPayloadUtils.text(node, "tenantId", "tenant_id");
+        String eventKey = CallbackPayloadUtils.eventKey(
+            verified.provider(), paymentNo, targetStatus, transactionId, verified.payloadHash());
+        return new PaymentCallbackResult(verified.provider(), paymentNo, targetStatus, transactionId,
+            merchantId, amount, currency, tenantId, eventKey, verified.payloadHash());
     }
 
     @Override

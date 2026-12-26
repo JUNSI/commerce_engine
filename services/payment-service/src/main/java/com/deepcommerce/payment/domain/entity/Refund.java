@@ -16,6 +16,9 @@ public class Refund extends AuditEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
     @Column(name = "payment_id", nullable = false)
     private Long paymentId;
 

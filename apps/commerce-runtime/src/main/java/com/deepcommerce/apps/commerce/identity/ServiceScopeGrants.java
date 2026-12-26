@@ -27,6 +27,9 @@ public final class ServiceScopeGrants {
     public static final String PAYMENT_WRITE = "payment:write";
     public static final String EXPORT_SUBMIT = "export:submit";
     public static final String EXPORT_READ = "export:read";
+    public static final String SYNC_WRITE = "sync:write";
+    public static final String IDENTITY_SYNC = "identity:sync";
+    public static final String EVENT_REPLAY = "event:replay";
 
     /**
      * Predefined role-to-grant mappings for common service personas.
@@ -36,6 +39,9 @@ public final class ServiceScopeGrants {
         OMS_GATEWAY(Set.of(ORDER_READ, ORDER_WRITE, INVENTORY_READ)),
         PAYMENT_GATEWAY(Set.of(PAYMENT_READ, PAYMENT_WRITE, ORDER_READ)),
         CRM_SYNC(Set.of(CUSTOMER_READ, CUSTOMER_WRITE, ORDER_READ)),
+        MARKETPLACE_SYNC(Set.of(SYNC_WRITE, ORDER_READ)),
+        IDENTITY_SYNC_WORKER(Set.of(IDENTITY_SYNC)),
+        EVENT_REPLAY_WORKER(Set.of(EVENT_REPLAY)),
         EXPORT_WORKER(Set.of(EXPORT_SUBMIT, EXPORT_READ, ORDER_READ, CUSTOMER_READ)),
         READONLY(Set.of(ORDER_READ, CART_READ, INVENTORY_READ, CUSTOMER_READ, PAYMENT_READ));
 

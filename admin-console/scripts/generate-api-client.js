@@ -1,43 +1,212 @@
 #!/usr/bin/env node
 /**
- * Generates TypeScript API clients from OpenAPI specs.
- * v2.0: minimal implementation using openapi-generator-cli or swagger-codegen.
+ * Generates the typed Admin Console client contract from active OpenAPI specs.
+ * Usage:
+ *   node scripts/generate-api-client.js          # write src/generated/runtimeContracts.ts
+ *   node scripts/generate-api-client.js --check  # fail if checked-in output is stale
  */
-const { execSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { load as loadYamlText } from 'js-yaml'
 
-const SPECS_DIR = path.join(__dirname, '../../contracts/openapi');
-const OUTPUT_DIR = path.join(__dirname, '../src/generated');
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(__dirname, '../..')
+const OPENAPI_DIR = path.join(ROOT, 'contracts/openapi')
+const ACTIVE_DIR = path.join(OPENAPI_DIR, 'active')
+const MANIFEST_PATH = path.join(OPENAPI_DIR, 'contracts-manifest.yaml')
+const OUTPUT_PATH = path.join(__dirname, '../src/generated/runtimeContracts.ts')
+const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete'])
 
-function generate() {
-    if (!fs.existsSync(OUTPUT_DIR)) {
-        fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-    }
-
-    if (!fs.existsSync(SPECS_DIR)) {
-        console.log(`Specs directory not found: ${SPECS_DIR}, skipping generation`);
-        process.exit(0);
-    }
-
-    const specs = fs.readdirSync(SPECS_DIR).filter(f => f.endsWith('.yaml') || f.endsWith('.yml'));
-    if (specs.length === 0) {
-        console.log('No OpenAPI specs found, skipping generation');
-        process.exit(0);
-    }
-
-    for (const spec of specs) {
-        const name = path.basename(spec, path.extname(spec));
-        const out = path.join(OUTPUT_DIR, name);
-        console.log(`Generating client for ${spec} -> ${out}`);
-        try {
-            execSync(`npx openapi-generator-cli generate -i ${path.join(SPECS_DIR, spec)} -g typescript-fetch -o ${out}`,
-                { stdio: 'inherit' });
-        } catch (e) {
-            console.error(`Failed to generate client for ${spec}: ${e.message}`);
-            process.exit(1);
-        }
-    }
+function loadYaml(file) {
+  return loadYamlText(fs.readFileSync(file, 'utf8')) || {}
 }
 
-generate();
+function slug(value) {
+  return String(value)
+    .replace(/[^A-Za-z0-9]+(.)/g, (_, chr) => chr.toUpperCase())
+    .replace(/^[^A-Za-z]+/, '')
+    .replace(/[^A-Za-z0-9]/g, '')
+}
+
+function build() {
+  const manifest = loadYaml(MANIFEST_PATH)
+  const activeEntries = manifest?.contracts?.active || []
+  const metaByFile = new Map(activeEntries.map((entry) => [path.basename(entry.file), entry]))
+  const specs = fs
+    .readdirSync(ACTIVE_DIR)
+    .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'))
+    .sort()
+  const contracts = []
+  const operations = []
+  const usedIds = new Map()
+
+  for (const specFile of specs) {
+    const doc = loadYaml(path.join(ACTIVE_DIR, specFile))
+    const manifestEntry = metaByFile.get(specFile) || {}
+    const info = doc.info || {}
+    contracts.push({
+      file: `active/${specFile}`,
+      title: info.title || specFile,
+      version: String(doc['x-ce-contract-version'] || manifestEntry.version || info.version || '0.0.0'),
+      lifecycle: String(doc['x-ce-lifecycle'] || manifestEntry.lifecycle || 'active'),
+      ownerRuntime: String(doc['x-ce-owner-runtime'] || manifestEntry.ownerRuntime || 'unknown'),
+      runtimes: Array.isArray(manifestEntry.runtimes) && manifestEntry.runtimes.length > 0
+        ? manifestEntry.runtimes
+        : [String(doc['x-ce-owner-runtime'] || manifestEntry.ownerRuntime || 'unknown')],
+    })
+    const paths = doc.paths || {}
+    for (const endpoint of Object.keys(paths).sort()) {
+      const pathItem = paths[endpoint] || {}
+      for (const method of Object.keys(pathItem)) {
+        if (!HTTP_METHODS.has(method.toLowerCase())) continue
+        const op = pathItem[method] || {}
+        const baseId = op.operationId || `${method}_${slug(endpoint) || 'root'}`
+        const count = (usedIds.get(baseId) || 0) + 1
+        usedIds.set(baseId, count)
+        const id = count === 1 ? baseId : `${baseId}_${count}`
+        const params = Array.isArray(op.parameters)
+          ? op.parameters
+              .filter((p) => p && typeof p === 'object' && p.name)
+              .map((p) => ({ name: String(p.name), in: String(p.in || 'query'), required: Boolean(p.required) }))
+          : []
+        operations.push({
+          id,
+          method: method.toUpperCase(),
+          path: endpoint,
+          contract: `active/${specFile}`,
+          ownerRuntime: contracts[contracts.length - 1].ownerRuntime,
+          summary: String(op.summary || op.description || `${method.toUpperCase()} ${endpoint}`).replace(/\s+/g, ' ').trim(),
+          tags: Array.isArray(op.tags) ? op.tags.map(String) : [],
+          pathParams: [...endpoint.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]),
+          parameters: params,
+          hasRequestBody: Boolean(op.requestBody),
+          deprecated: Boolean(op.deprecated),
+        })
+      }
+    }
+  }
+
+  const banner = `/* AUTO-GENERATED by admin-console/scripts/generate-api-client.js from contracts/openapi/active/*.yaml. Do not edit by hand; run npm run generate. */\n`
+  const body = `${banner}
+export type RuntimeHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface RuntimeContractMeta {
+  readonly file: string
+  readonly title: string
+  readonly version: string
+  readonly lifecycle: string
+  readonly ownerRuntime: string
+  readonly runtimes: readonly string[]
+}
+
+export interface RuntimeOperationParameter {
+  readonly name: string
+  readonly in: string
+  readonly required: boolean
+}
+
+export interface RuntimeOperation {
+  readonly id: string
+  readonly method: RuntimeHttpMethod
+  readonly path: string
+  readonly contract: string
+  readonly ownerRuntime: string
+  readonly summary: string
+  readonly tags: readonly string[]
+  readonly pathParams: readonly string[]
+  readonly parameters: readonly RuntimeOperationParameter[]
+  readonly hasRequestBody: boolean
+  readonly deprecated: boolean
+}
+
+export interface RuntimeFieldError {
+  readonly field?: string
+  readonly message: string
+  readonly code?: string
+}
+
+export interface RuntimeErrorEnvelope {
+  readonly code: string
+  readonly message: string
+  readonly traceId?: string
+  readonly timestamp: number
+  readonly data?: unknown
+  readonly errors?: readonly RuntimeFieldError[]
+}
+
+export interface RuntimeResultEnvelope<T = unknown> {
+  readonly code: string
+  readonly message: string
+  readonly data?: T
+  readonly traceId?: string
+  readonly timestamp: number
+  readonly errors?: readonly RuntimeFieldError[]
+}
+
+export interface RuntimeOperationRequest {
+  readonly pathParams?: Readonly<Record<string, string>>
+  readonly query?: Readonly<Record<string, string | number | boolean | undefined>>
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: unknown
+}
+
+export interface RuntimeContractTransport {
+  request<T>(operation: RuntimeOperation, request?: RuntimeOperationRequest): Promise<T>
+}
+
+export const RUNTIME_CONTRACTS = ${JSON.stringify(contracts, null, 2)} as const satisfies readonly RuntimeContractMeta[]
+
+export const RUNTIME_OPERATIONS = ${JSON.stringify(operations, null, 2)} as const satisfies readonly RuntimeOperation[]
+
+export type RuntimeOperationId = (typeof RUNTIME_OPERATIONS)[number]['id']
+
+const OPERATIONS_BY_ID = new Map<RuntimeOperationId, RuntimeOperation>(
+  RUNTIME_OPERATIONS.map((operation) => [operation.id, operation]),
+)
+
+export function findRuntimeOperation(id: RuntimeOperationId): RuntimeOperation | undefined {
+  return OPERATIONS_BY_ID.get(id)
+}
+
+export function createRuntimeContractClient(transport: RuntimeContractTransport) {
+  return {
+    listOperations(): readonly RuntimeOperation[] {
+      return RUNTIME_OPERATIONS
+    },
+    contracts(): readonly RuntimeContractMeta[] {
+      return RUNTIME_CONTRACTS
+    },
+    execute<T = unknown>(id: RuntimeOperationId, request?: RuntimeOperationRequest): Promise<T> {
+      const operation = OPERATIONS_BY_ID.get(id)
+      if (!operation) {
+        return Promise.reject(new Error(\`Unknown runtime operation: \${id}\`))
+      }
+      return transport.request<T>(operation, request)
+    },
+  }
+}
+
+export const RUNTIME_CONTRACT_SUMMARY = {
+  contracts: ${contracts.length},
+  operations: ${operations.length},
+  errorSchema: 'contracts/openapi/_common.yaml#/components/schemas/Error',
+  compatibilityMatrix: 'contracts/openapi/COMPATIBILITY_MATRIX.md',
+} as const
+`
+  return body
+}
+
+const content = build()
+if (process.argv.includes('--check')) {
+  const existing = fs.existsSync(OUTPUT_PATH) ? fs.readFileSync(OUTPUT_PATH, 'utf8') : ''
+  if (existing !== content) {
+    console.error('Generated runtime contract client is stale. Run: npm run generate')
+    process.exit(1)
+  }
+  console.log('Runtime contract client is up to date')
+  process.exit(0)
+}
+fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true })
+fs.writeFileSync(OUTPUT_PATH, content)
+console.log(`Generated ${path.relative(ROOT, OUTPUT_PATH)} from ${fs.readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.yaml')).length} active contracts`)

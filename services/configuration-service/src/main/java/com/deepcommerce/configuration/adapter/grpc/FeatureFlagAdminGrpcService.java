@@ -6,12 +6,14 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.server.service.GrpcService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @GrpcService
+@Profile("legacy-config")
 @RequiredArgsConstructor
 public class FeatureFlagAdminGrpcService extends FeatureFlagAdminServiceGrpc.FeatureFlagAdminServiceImplBase {
 
@@ -57,6 +59,10 @@ public class FeatureFlagAdminGrpcService extends FeatureFlagAdminServiceGrpc.Fea
 
     @Override
     public void createFeatureFlag(CreateFeatureFlagRequest request, StreamObserver<com.deepcommerce.proto.configuration.FeatureFlag> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy feature-flag gRPC write is retired; use governed feature changes").asRuntimeException());
+        return;
+        /* retired
         try {
             com.deepcommerce.configuration.domain.entity.FeatureFlag flag = new com.deepcommerce.configuration.domain.entity.FeatureFlag();
             flag.setFlagKey(request.getFlagKey());
@@ -72,10 +78,15 @@ public class FeatureFlagAdminGrpcService extends FeatureFlagAdminServiceGrpc.Fea
             log.error("Failed to create feature flag", e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     @Override
     public void updateFeatureFlag(UpdateFeatureFlagRequest request, StreamObserver<com.deepcommerce.proto.configuration.FeatureFlag> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy feature-flag gRPC write is retired; use governed feature changes").asRuntimeException());
+        return;
+        /* retired
         try {
             com.deepcommerce.configuration.domain.entity.FeatureFlag flag = featureFlagRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("FeatureFlag not found: " + request.getId()));
@@ -100,10 +111,15 @@ public class FeatureFlagAdminGrpcService extends FeatureFlagAdminServiceGrpc.Fea
             log.error("Failed to update feature flag {}", request.getId(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     @Override
     public void deleteFeatureFlag(DeleteFeatureFlagRequest request, StreamObserver<DeleteFeatureFlagResponse> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy feature-flag gRPC write is retired; use governed feature changes").asRuntimeException());
+        return;
+        /* retired
         try {
             featureFlagRepository.deleteById(request.getId());
             responseObserver.onNext(DeleteFeatureFlagResponse.newBuilder().setSuccess(true).build());
@@ -112,6 +128,7 @@ public class FeatureFlagAdminGrpcService extends FeatureFlagAdminServiceGrpc.Fea
             log.error("Failed to delete feature flag {}", request.getId(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     private com.deepcommerce.proto.configuration.FeatureFlag toProto(com.deepcommerce.configuration.domain.entity.FeatureFlag f) {

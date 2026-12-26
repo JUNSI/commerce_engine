@@ -1,6 +1,5 @@
 /**
- * Design Tokens - Spacing
- * 统一间距定义，与 Tailwind 默认配置对齐。
+ * Design Tokens - Spacing / Layout
  */
 
 export const spacing = {
@@ -17,6 +16,7 @@ export const spacing = {
 
   // 布局间距
   pagePadding: 24,
+  pagePaddingWide: 32,
   cardPadding: 16,
   cardGap: 16,
   sectionGap: 24,
@@ -27,6 +27,16 @@ export const spacing = {
   inputPaddingX: 12,
   inputPaddingY: 8,
   tableCellPadding: 12,
+} as const
+
+export const layout = {
+  topBarHeight: 60,
+  sideNavWidth: 240,
+  sideNavCollapsedWidth: 64,
+  drawerMinWidth: 440,
+  drawerMaxWidth: 560,
+  drawerDefaultWidth: 480,
+  breakpointDesktop: 1024,
 } as const
 
 export type SpacingToken = typeof spacing

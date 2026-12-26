@@ -67,6 +67,15 @@ allure-results/
 # Docker volumes
 docker-volumes/
 data/
+!admin-console/src/data/
+!admin-console/src/data/**
 
 # JDK
 .jdks/
+
+# Local Redis snapshots
+dump.rdb
+
+# Python bytecode
+__pycache__/
+*.py[cod]

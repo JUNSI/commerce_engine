@@ -49,3 +49,12 @@ management:
 grpc:
   server:
     port: 19084
+
+# External Vault KV v2 integration for PII references.
+ce:
+  vault:
+    enabled: ${CE_VAULT_ENABLED:false}
+    addr: ${VAULT_ADDR:http://127.0.0.1:8200}
+    token: ${VAULT_TOKEN:}
+    kv-prefix: ${CE_VAULT_PII_PREFIX:secret/data/commerce/pii}
+    timeout-seconds: ${CE_VAULT_TIMEOUT_SECONDS:5}

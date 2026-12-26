@@ -6,6 +6,7 @@ import com.deepcommerce.adminbff.domain.adapter.CallLog;
 import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class AdapterMetricAggregator {
     private final CallLogRepository callLogRepository;
     private final AdapterMetricRepository adapterMetricRepository;
 
+    @SchedulerLock(name = "adminBffAdapterMetricAggregate", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     @Scheduled(fixedDelay = 3_600_000) // every hour
     @Transactional
     public void aggregate() {

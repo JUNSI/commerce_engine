@@ -1,4 +1,8 @@
 openapi: 3.0.3
+x-ce-lifecycle: shared
+x-ce-contract-version: "1.0.0"
+x-ce-error-envelope: "components.schemas.Error"
+x-ce-result-envelope: "components.schemas.Result"
 info:
   title: Common Schemas
   version: 1.0.0
@@ -70,6 +74,25 @@ components:
           format: int64
           description: 响应时间戳（毫秒）
           example: 1700000000000
+        errors:
+          type: array
+          description: 字段级错误列表（校验失败时可选）
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      description: 字段级错误
+      required: [message]
+      properties:
+        field:
+          type: string
+          description: 出错字段路径
+        message:
+          type: string
+          description: 字段错误描述
+        code:
+          type: string
+          description: 可选字段错误码
     Error:
       type: object
       description: 统一错误信封
@@ -92,18 +115,14 @@ components:
           format: int64
           description: 响应时间戳（毫秒）
           example: 1700000000000
+        data:
+          type: object
+          description: 可选错误上下文/详情
         errors:
           type: array
           description: 详细字段级错误（可选）
           items:
-            type: object
-            properties:
-              field:
-                type: string
-                description: 出错字段路径
-              message:
-                type: string
-                description: 字段错误描述
+            $ref: '#/components/schemas/FieldError'
     PagingParams:
       type: object
       description: 分页查询参数

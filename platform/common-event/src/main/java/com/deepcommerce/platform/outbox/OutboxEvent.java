@@ -86,6 +86,7 @@ public class OutboxEvent {
     public static OutboxEvent create(OutboxCreationFacts facts, String aggregateType, String aggregateId,
                                       String eventType, String payload, String destination) {
         OutboxEvent event = new OutboxEvent();
+        event.setEventId(java.util.UUID.randomUUID().toString());
         event.setTenantId(facts.tenantId());
         event.setSourceService(facts.sourceService());
         event.setAggregateVersion(facts.aggregateVersion());

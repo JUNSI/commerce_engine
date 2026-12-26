@@ -6,6 +6,7 @@ import com.deepcommerce.adminbff.domain.entity.OrderEntity;
 import com.deepcommerce.adminbff.domain.entity.OrderRepository;
 import com.deepcommerce.adminbff.infrastructure.client.CareTicketAdminClient;
 import com.deepcommerce.adminbff.infrastructure.client.CustomerAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.MasterDataProjectionClient;
 import com.deepcommerce.adminbff.infrastructure.client.OrderAdminClient;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.dto.PageResult;
@@ -54,6 +55,17 @@ public class AdapterProxyController {
     private final CareTicketAdminClient careTicketAdminClient;
     private final CustomerAdminClient customerAdminClient;
     private final OrderAdminClient orderAdminClient;
+    private final MasterDataProjectionClient masterDataProjectionClient;
+
+    @org.springframework.beans.factory.annotation.Value("${ce.admin.care-ticket-writes.enabled:false}")
+    private boolean careTicketWritesEnabled;
+
+    private void requireCareTicketWritesEnabled(String action) {
+        if (!careTicketWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Care tickets are owned by the external CRM/care system; legacy admin-bff care write is retired (" + action + ")");
+        }
+    }
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -68,7 +80,12 @@ public class AdapterProxyController {
         return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 
-    @RequirePermission("ic:adp:view")
+    /**
+     * Legacy compatibility read only. Integration Runtime /api/v1/integrations/landscape is the
+     * authoritative connector directory; new UI surfaces must not read from this legacy store.
+     */
+    @Deprecated
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters")
     public Result<PageResult<Map<String, Object>>> listAdapters(
             @RequestParam(required = false) String type,
@@ -86,9 +103,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters")
     public Result<Map<String, Object>> createAdapter(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters");
         String vendor = (String) body.get("vendor");
         if (vendor == null || vendor.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.vendor.required"));
@@ -118,16 +136,19 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/adapters/{vendor}")
     public Result<Void> deleteAdapter(@PathVariable String vendor) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /adapters/{vendor}");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         adapterRepository.delete(adapter);
         return Result.ok(TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    /** Legacy compatibility read only; use Integration Runtime landscape/detail APIs instead. */
+    @Deprecated
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> getAdapter(@PathVariable String vendor) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
@@ -155,9 +176,10 @@ public class AdapterProxyController {
         return Result.ok(enriched, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PutMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> updateAdapter(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("PUT /adapters/{vendor}");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
@@ -178,9 +200,10 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/heartbeat")
     public Result<Map<String, Object>> heartbeatAdapter(@PathVariable String vendor) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/heartbeat");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
 
@@ -229,7 +252,7 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/interfaces")
     public Result<PageResult<Map<String, Object>>> listAdapterInterfaces(
             @PathVariable String vendor,
@@ -240,7 +263,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/metrics")
     public Result<PageResult<Map<String, Object>>> listAdapterMetrics(
             @PathVariable String vendor,
@@ -251,7 +274,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/health-history")
     public Result<PageResult<Map<String, Object>>> listAdapterHealthHistory(
             @PathVariable String vendor,
@@ -262,7 +285,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/config-history")
     public Result<PageResult<Map<String, Object>>> listAdapterConfigHistory(
             @PathVariable String vendor,
@@ -273,7 +296,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/aggregate/metrics")
     public Result<Map<String, Object>> aggregateMetrics() {
         List<Adapter> all = adapterRepository.findAll();
@@ -438,7 +461,7 @@ public class AdapterProxyController {
 
     // ========== Field Mappings ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/field-mappings")
     public Result<PageResult<Map<String, Object>>> listFieldMappings(
             @RequestParam(required = false) String adapterType,
@@ -456,9 +479,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list.stream().map(this::toFieldMap).collect(Collectors.toList()), page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/field-mappings")
     public Result<Map<String, Object>> saveFieldMapping(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /field-mappings");
         Long id = body.get("id") != null ? ((Number) body.get("id")).longValue() : null;
         FieldMapping fm = id != null
                 ? fieldMappingRepository.findById(id).orElse(new FieldMapping())
@@ -475,9 +499,10 @@ public class AdapterProxyController {
         return Result.ok(toFieldMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/field-mappings/{id}")
     public Result<Void> deleteFieldMapping(@PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /field-mappings/{id}");
         fieldMappingRepository.deleteById(id);
         return Result.ok(TraceContext.getOrCreate());
     }
@@ -503,7 +528,7 @@ public class AdapterProxyController {
 
     // ========== Call Logs ==========
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/call-logs")
     public Result<PageResult<Map<String, Object>>> listCallLogs(
             @RequestParam(defaultValue = "0") int page,
@@ -514,7 +539,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/call-logs/{vendor}")
     public Result<PageResult<Map<String, Object>>> listCallLogsByVendor(
             @PathVariable String vendor,
@@ -550,43 +575,78 @@ public class AdapterProxyController {
                                                        @RequestParam(defaultValue = "10") int size,
                                                        @RequestParam(required = false) String status,
                                                        @RequestParam(required = false) String search) {
-        var response = careTicketAdminClient.listCareTickets(page, size, status, search);
-        List<Map<String, Object>> data = response.getTicketsList().stream()
-                .map(t -> {
-                    Map<String, Object> map = new HashMap<>();
-                    map.put("id", t.getId());
-                    map.put("ticketNo", t.getTicketNo());
-                    map.put("orderNo", t.getOrderNo());
-                    map.put("customerId", t.getCustomerId());
-                    map.put("type", t.getType());
-                    map.put("status", t.getStatus());
-                    map.put("priority", t.getPriority());
-                    map.put("subject", t.getSubject());
-                    map.put("description", t.getDescription());
-                    map.put("assignedTo", t.getAssignedTo());
-                    map.put("createdAt", t.getCreatedAt());
-                    map.put("updatedAt", t.getUpdatedAt());
-                    map.put("syncState", t.getSyncState());
-                    map.put("syncDiffs", t.getSyncDiffsList().stream().map(d -> Map.<String, Object>of(
-                            "field", d.getField(),
-                            "crmValue", d.getCrmValue(),
-                            "ceValue", d.getCeValue(),
-                            "severity", d.getSeverity()
-                    )).collect(Collectors.toList()));
-                    return map;
-                })
-                .collect(Collectors.toList());
+        List<Map<String, Object>> projected = masterDataProjectionClient.itemsWithMetadata("care-tickets");
+        if (projected == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        List<Map<String, Object>> all = projected.stream().map(this::mapProjectedTicket).collect(Collectors.toList());
+        if (status != null && !status.isBlank()) {
+            all = all.stream().filter(t -> status.equalsIgnoreCase(String.valueOf(t.get("status")))).collect(Collectors.toList());
+        }
+        if (search != null && !search.isBlank()) {
+            String needle = search.toLowerCase();
+            all = all.stream().filter(t -> containsIgnoreCase(t.get("ticketNo"), needle)
+                || containsIgnoreCase(t.get("orderNo"), needle)
+                || containsIgnoreCase(t.get("subject"), needle)).collect(Collectors.toList());
+        }
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        int from = safePage * safeSize;
+        int to = Math.min(from + safeSize, all.size());
+        List<Map<String, Object>> data = from < all.size() ? all.subList(from, to) : List.of();
         Map<String, Object> result = new HashMap<>();
         result.put("data", data);
-        result.put("total", response.getTotal());
-        result.put("page", response.getPage());
-        result.put("size", response.getSize());
+        result.put("total", all.size());
+        result.put("page", safePage);
+        result.put("size", safeSize);
+        result.put("hasNext", (long) to < all.size());
+        result.put("source", "INTEGRATION_PROJECTION");
         return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    private Map<String, Object> mapProjectedTicket(Map<String, Object> m) {
+        Map<String, Object> map = new HashMap<>();
+        Long id = m.get("id") instanceof Number n ? n.longValue() : null;
+        if (id == null && m.get("_sourceId") != null) {
+            try { id = Long.parseLong(String.valueOf(m.get("_sourceId"))); } catch (Exception ignored) { id = null; }
+        }
+        map.put("id", id);
+        map.put("ticketNo", m.get("ticketNo"));
+        map.put("orderNo", m.get("orderNo"));
+        map.put("customerId", m.get("customerId"));
+        map.put("type", m.get("type"));
+        map.put("status", m.get("status"));
+        map.put("priority", m.get("priority"));
+        map.put("subject", m.get("subject"));
+        map.put("description", m.get("description"));
+        map.put("assignedTo", m.get("assignedTo"));
+        map.put("returnReason", m.get("returnReason"));
+        map.put("refundStatus", m.get("refundStatus"));
+        map.put("createdAt", m.get("createdAt"));
+        map.put("updatedAt", m.get("updatedAt"));
+        Object syncState = m.get("syncState");
+        if (syncState == null) {
+            Object syncStatus = m.get("_syncStatus");
+            syncState = syncStatus == null ? "SYNCED" : String.valueOf(syncStatus);
+        }
+        map.put("syncState", syncState);
+        Object diffs = m.get("syncDiffs");
+        map.put("syncDiffs", diffs instanceof List<?> list ? list : List.of());
+        map.put("sourceSystem", m.get("_sourceSystem"));
+        map.put("syncStatus", m.get("_syncStatus"));
+        map.put("syncedAt", m.get("_syncedAt"));
+        return map;
+    }
+
+    private static boolean containsIgnoreCase(Object value, String needle) {
+        return value != null && String.valueOf(value).toLowerCase().contains(needle);
     }
 
     @RequirePermission("oc:care:handle")
     @PutMapping("/after-sales/{id}")
     public Result<Map<String, Object>> updateAfterSales(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("updateAfterSales");
         com.deepcommerce.proto.care.CareTicket entity = careTicketAdminClient.getCareTicket(id);
         if (entity == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
@@ -617,6 +677,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales/batch-update-status")
     public Result<List<Map<String, Object>>> batchUpdateAfterSalesStatus(@RequestBody Map<String, Object> request) {
+        requireCareTicketWritesEnabled("batchUpdateAfterSalesStatus");
         @SuppressWarnings("unchecked")
         List<Integer> idInts = (List<Integer>) request.get("ids");
         String status = (String) request.get("status");
@@ -636,6 +697,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales")
     public Result<Map<String, Object>> createAfterSales(@RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("createAfterSales");
         com.deepcommerce.proto.care.CreateCareTicketRequest.Builder builder = com.deepcommerce.proto.care.CreateCareTicketRequest.newBuilder();
         if (body.get("ticketNo") instanceof String s) builder.setTicketNo(s);
         if (body.get("orderNo") instanceof String s) builder.setOrderNo(s);
@@ -657,7 +719,11 @@ public class AdapterProxyController {
     @RequirePermission("oc:order:view")
     @GetMapping("/after-sales/{id}/comments")
     public Result<List<Map<String, Object>>> listAfterSalesComments(@PathVariable Long id) {
-        var comments = careTicketAdminClient.listCareTicketComments(id);
+        var comments = careTicketAdminClient.listCareTicketCommentsStrict(id);
+        if (comments == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM comment source is unavailable; check Integration Runtime CRM sync");
+        }
         List<Map<String, Object>> results = comments.stream().map(c -> {
             Map<String, Object> map = new HashMap<>();
             map.put("id", c.getId());
@@ -673,6 +739,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales/{id}/comments")
     public Result<Map<String, Object>> addAfterSalesComment(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("addAfterSalesComment");
         String author = body.get("author") instanceof String s ? s : (UserContext.get() != null ? UserContext.get().getUsername() : "system");
         String content = body.get("content") instanceof String s ? s : "";
         var comment = careTicketAdminClient.addCareTicketComment(id, author, content);
@@ -688,11 +755,18 @@ public class AdapterProxyController {
     @RequirePermission("oc:order:view")
     @GetMapping("/after-sales/{id}/customer-360")
     public Result<Map<String, Object>> getCustomer360(@PathVariable Long id) {
-        var ticket = careTicketAdminClient.getCareTicket(id);
+        List<Map<String, Object>> projected = masterDataProjectionClient.itemsWithMetadata("care-tickets");
+        if (projected == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        Map<String, Object> ticket = projected.stream().map(this::mapProjectedTicket)
+            .filter(t -> id.equals(t.get("id")))
+            .findFirst().orElse(null);
         if (ticket == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
         }
-        String customerNo = ticket.getCustomerId();
+        String customerNo = ticket.get("customerId") == null ? null : String.valueOf(ticket.get("customerId"));
         var customer = customerAdminClient.getCustomerByCustomerNo(customerNo);
         if (customer == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.customer.notFound"));
@@ -742,7 +816,7 @@ public class AdapterProxyController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/notification-templates")
     public Result<PageResult<Map<String, Object>>> listNotificationTemplates(
             @RequestParam(defaultValue = "0") int page,
@@ -751,7 +825,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(List.of(), page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/notification-templates")
     public Result<Map<String, Object>> saveNotificationTemplate(@RequestBody Map<String, Object> body) {
         log.warn("Notification-template save endpoint not yet implemented");
@@ -760,7 +834,7 @@ public class AdapterProxyController {
 
     // ========== OMS Sync Records ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/sync-records")
     public Result<PageResult<Map<String, Object>>> listSyncRecords(
             @PathVariable String vendor,
@@ -771,7 +845,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
         long pending = omsSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
@@ -789,9 +863,10 @@ public class AdapterProxyController {
         return Result.ok(summary, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-records")
     public Result<Map<String, Object>> createSyncRecord(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-records");
         OmsSyncRecord record = new OmsSyncRecord();
         record.setVendor(vendor);
         record.setOrderNo((String) body.getOrDefault("orderNo", "SIM-" + System.currentTimeMillis()));
@@ -805,7 +880,7 @@ public class AdapterProxyController {
 
     // ========== OMS Switch History ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/switch-history")
     public Result<PageResult<Map<String, Object>>> listSwitchHistory(
             @RequestParam(defaultValue = "0") int page,
@@ -815,9 +890,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:switch")
     @PostMapping("/adapters/switch-history")
     public Result<Map<String, Object>> recordSwitch(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/switch-history");
         OmsSwitchHistory history = new OmsSwitchHistory();
         history.setFromVendor((String) body.get("fromVendor"));
         history.setToVendor((String) body.get("toVendor"));
@@ -829,9 +905,10 @@ public class AdapterProxyController {
 
     // ========== Interface Test ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/test-interface");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -1014,10 +1091,13 @@ public class AdapterProxyController {
 
     private record HandoffResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/handoff")
     @Transactional
     public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        Adapter handoffAdapter = adapterRepository.findByVendor(vendor)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
+        assertNotPaymentAdapter(handoffAdapter);
         String orderNo = (String) body.get("orderNo");
         if (orderNo == null || orderNo.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
@@ -1047,7 +1127,7 @@ public class AdapterProxyController {
 
     // ========== OMS Cancel (compensation) ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/cancel")
     @Transactional
     public Result<Map<String, Object>> cancelOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
@@ -1057,6 +1137,7 @@ public class AdapterProxyController {
         }
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
+        assertNotPaymentAdapter(adapter);
         String baseUrl = adapter.getEndpointUrl();
         if (baseUrl == null || baseUrl.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
@@ -1139,10 +1220,11 @@ public class AdapterProxyController {
 
     // ========== Sync Retry ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-retry/{id}")
     @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-retry/{id}");
         OmsSyncRecord record = omsSyncRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
         if (!record.getVendor().equals(vendor)) {
@@ -1172,9 +1254,10 @@ public class AdapterProxyController {
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-trigger")
     public Result<Map<String, Object>> triggerSync(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-trigger");
         String orderNo = (String) body.get("orderNo");
         String syncType = (String) body.getOrDefault("syncType", "MANUAL_TRIGGER");
         OmsSyncRecord record = new OmsSyncRecord();
@@ -1189,9 +1272,10 @@ public class AdapterProxyController {
 
     // ========== Interface Contract CRUD ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/interfaces")
     public Result<Map<String, Object>> createInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/interfaces");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         AdapterInterface iface = new AdapterInterface();
@@ -1204,9 +1288,10 @@ public class AdapterProxyController {
         return Result.ok(toInterfaceMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PutMapping("/adapters/{vendor}/interfaces/{id}")
     public Result<Map<String, Object>> updateInterface(@PathVariable String vendor, @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("PUT /adapters/{vendor}/interfaces/{id}");
         AdapterInterface iface = adapterInterfaceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.interface.notFound")));
         if (!iface.getAdapterVendor().equals(vendor)) {
@@ -1220,9 +1305,10 @@ public class AdapterProxyController {
         return Result.ok(toInterfaceMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/adapters/{vendor}/interfaces/{id}")
     public Result<Void> deleteInterface(@PathVariable String vendor, @PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /adapters/{vendor}/interfaces/{id}");
         AdapterInterface iface = adapterInterfaceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.interface.notFound")));
         if (!iface.getAdapterVendor().equals(vendor)) {
@@ -1234,10 +1320,11 @@ public class AdapterProxyController {
 
     // ========== Atomic OMS Switch ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:switch")
     @PostMapping("/adapters/switch")
     @Transactional
     public Result<Map<String, Object>> atomicSwitch(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/switch");
         String fromVendor = (String) body.get("fromVendor");
         String toVendor = (String) body.get("toVendor");
         String reason = (String) body.get("reason");
@@ -1280,7 +1367,7 @@ public class AdapterProxyController {
 
     // ========== Reconciliation ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/reconcile")
     public Result<List<Map<String, Object>>> reconcile(@PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
@@ -1332,5 +1419,37 @@ public class AdapterProxyController {
         m.put("operatedBy", h.getOperatedBy());
         m.put("switchedAt", h.getSwitchedAt());
         return m;
+    }
+
+    // ========== Legacy governance retirement (single source: Integration Runtime) ==========
+
+    private static boolean legacyEndpointRetired() {
+        return true;
+    }
+
+    private static ResponseStatusException legacyRetired(String endpoint) {
+        return new ResponseStatusException(HttpStatus.GONE,
+                "LEGACY_ENDPOINT_RETIRED: " + endpoint
+                        + " is retired; connectors, OMS binding, switch history and availability are owned by "
+                        + "Integration Runtime (/api/v1/integrations/*, /api/v1/inventory/*)");
+    }
+
+    private static boolean isPaymentAdapter(Adapter adapter) {
+        if (adapter == null) return false;
+        String type = adapter.getType() == null ? "" : adapter.getType().trim().toUpperCase();
+        String vendor = adapter.getVendor() == null ? "" : adapter.getVendor().trim().toLowerCase();
+        String owner = adapter.getOwnerTeam() == null ? "" : adapter.getOwnerTeam().trim().toUpperCase();
+        return "PAY".equals(type) || "PAYMENT".equals(type)
+                || vendor.startsWith("pay") || vendor.contains("payment") || vendor.contains("alipay")
+                || vendor.contains("wechat") || vendor.contains("unionpay")
+                || "PAYMENT".equals(owner) || "PAYMENT_RUNTIME".equals(owner);
+    }
+
+    private static void assertNotPaymentAdapter(Adapter adapter) {
+        if (isPaymentAdapter(adapter)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "READ_ONLY: Payment Runtime adapter '" + adapter.getVendor()
+                            + "' is read-only in admin-bff; manage payment channels in Payment Runtime");
+        }
     }
 }

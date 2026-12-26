@@ -33,7 +33,7 @@ class CustomerServiceTest {
     @Test
     void shouldCreateEntity() {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        var entity = service.createCustomer("test@example.com", "13800138000", "password", "Test User", null, null);
+        var entity = service.createCustomer("test@example.com", "13800138000", "password", "Test User", null, null, null);
         assertThat(entity).isNotNull();
     }
 }

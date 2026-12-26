@@ -60,6 +60,21 @@ adapter:
   admin-bff:
     base-url: http://localhost:8104
 
+ce:
+  auth:
+    hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+    issuer: ${CE_AUTH_ISSUER:ce-local-dev}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+  saga:
+    governance:
+      auth:
+        enabled: ${CE_SAGA_GOVERNANCE_AUTH_ENABLED:true}
+      internal-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    audit:
+      enabled: ${CE_SAGA_AUDIT_ENABLED:true}
+      ingest-url: ${CE_AUDIT_INGEST_URL:${adapter.admin-bff.base-url:http://localhost:8104}/internal/audit/events}
+
 management:
   endpoints:
     web:

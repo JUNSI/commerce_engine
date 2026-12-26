@@ -1,38 +1,81 @@
 package com.deepcommerce.payment.adapter.amqp;
 
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.payment.domain.entity.Payment;
+import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.platform.outbox.OutboxCreationFacts;
+import com.deepcommerce.platform.outbox.OutboxWriter;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Payment domain event publisher using the Outbox pattern.
+ * Payment domain event publisher using the trusted OutboxWriter path. Every event carries
+ * stable event id, tenant ownership and tracing facts; no direct OutboxEvent construction.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class PaymentEventPublisher {
 
-    private final OutboxEventRepository outboxRepository;
+    private static final String AGGREGATE_TYPE = "payment";
+    private static final String DESTINATION = "payment.events";
+
+    private final OutboxWriter outboxWriter;
+    private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+
+    @Value("${spring.application.name:payment-runtime}")
+    private String sourceService;
+
+    private String resolveTenant(String paymentNo, Map<String, Object> payload) {
+        var scope = TransactionScopeContext.get().map(TransactionScope::getTenantId)
+            .filter(tenant -> tenant != null && !tenant.isBlank());
+        if (scope.isPresent()) {
+            return scope.get();
+        }
+        if (payload != null && payload.get("tenantId") instanceof String tenant && !tenant.isBlank()) {
+            return tenant;
+        }
+        if (paymentNo != null && !paymentNo.isBlank()) {
+            String viaPayment = paymentRepository.findByPaymentNo(paymentNo)
+                .map(Payment::getTenantId)
+                .filter(tenant -> tenant != null && !tenant.isBlank())
+                .orElse(null);
+            if (viaPayment != null) {
+                return viaPayment;
+            }
+        }
+        return "default";
+    }
 
     @SneakyThrows
     private void saveEvent(String eventType, String aggregateId, Map<String, Object> payload) {
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("payment");
-        event.setAggregateId(aggregateId);
-        event.setEventType(eventType);
-        event.setPayload(objectMapper.writeValueAsString(payload));
-        event.setDestination("payment.events");
-        outboxRepository.save(event);
-        log.debug("Outbox event saved: type={} aggregateId={}", eventType, aggregateId);
+        String payloadJson = objectMapper.writeValueAsString(payload);
+        String tenantId = resolveTenant(aggregateId, payload);
+        String traceId = TraceContext.getTraceId().orElseGet(TraceContext::getOrCreate);
+        OutboxCreationFacts facts = new OutboxCreationFacts(
+            tenantId,
+            sourceService,
+            null,
+            traceId,
+            TraceContext.getReleaseId().orElse(null),
+            TraceContext.getCorrelationId().orElse(null),
+            TraceContext.getChannel().orElse(null),
+            TraceContext.getStoreCode().orElse(null),
+            TraceContext.getBizKey().orElse(null)
+        );
+        outboxWriter.append(facts, AGGREGATE_TYPE, aggregateId, eventType, payloadJson, DESTINATION);
+        log.debug("Outbox event saved: type={} aggregateId={} tenant={}", eventType, aggregateId, tenantId);
     }
 
     public void publishPaymentCreated(String paymentNo, String orderNo, BigDecimal amount, String currency) {
@@ -107,5 +150,27 @@ public class PaymentEventPublisher {
     public void publishPaymentPreauthCancelled(String paymentNo) {
         log.info("Publishing payment.preauth.cancelled for {}", paymentNo);
         saveEvent("payment.preauth.cancelled.v1", paymentNo, Map.of("paymentNo", paymentNo));
+    }
+
+    public void publishSettlementRecorded(String paymentNo, String intentNo, String quoteNo, String orderNo,
+                                          BigDecimal amount, String currency, String merchantId,
+                                          String tenantId, String providerReference,
+                                          String policyReleaseId, String policyVersion) {
+        log.info("Publishing payment.settlement.recorded for {} intent {}", paymentNo, intentNo);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("paymentNo", paymentNo);
+        payload.put("intentNo", intentNo);
+        payload.put("quoteNo", quoteNo == null ? "" : quoteNo);
+        payload.put("orderNo", orderNo == null ? "" : orderNo);
+        payload.put("amount", amount);
+        payload.put("currency", currency);
+        payload.put("merchantId", merchantId);
+        payload.put("tenantId", tenantId);
+        payload.put("providerReference", providerReference == null ? "" : providerReference);
+        payload.put("policyReleaseId", policyReleaseId == null ? "" : policyReleaseId);
+        payload.put("policyVersion", policyVersion == null ? "" : policyVersion);
+        payload.put("traceId", TraceContext.getOrCreate());
+        payload.put("source", "payment-runtime");
+        saveEvent("payment.settlement.recorded.v1", paymentNo, payload);
     }
 }

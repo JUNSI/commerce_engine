@@ -1,0 +1,63 @@
+# Reference canary/blue-green resources for the active Runtime architecture.
+# The Helm chart renders the same resources when istio.canary.enabled=true.
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: commerce-runtime-api-canary
+  namespace: commerce-engine
+spec:
+  host: commerce-runtime-api
+  subsets:
+    - name: stable
+      labels: {app: commerce-runtime-api, version: stable}
+    - name: canary
+      labels: {app: commerce-runtime-api, version: canary}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: commerce-runtime-api-canary
+  namespace: commerce-engine
+spec:
+  hosts:
+    - commerce-runtime-api
+  http:
+    - match:
+        - headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination: {host: commerce-runtime-api, subset: canary, port: {number: 8080}}
+    - route:
+        - destination: {host: commerce-runtime-api, subset: stable, port: {number: 8080}}
+          weight: 95
+        - destination: {host: commerce-runtime-api, subset: canary, port: {number: 8080}}
+          weight: 5
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: payment-runtime-api-canary
+  namespace: commerce-engine
+spec:
+  host: payment-runtime-api
+  subsets:
+    - name: stable
+      labels: {app: payment-runtime-api, version: stable}
+    - name: canary
+      labels: {app: payment-runtime-api, version: canary}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: payment-runtime-api-canary
+  namespace: commerce-engine
+spec:
+  hosts:
+    - payment-runtime-api
+  http:
+    - route:
+        - destination: {host: payment-runtime-api, subset: stable, port: {number: 8080}}
+          weight: 95
+        - destination: {host: payment-runtime-api, subset: canary, port: {number: 8080}}
+          weight: 5

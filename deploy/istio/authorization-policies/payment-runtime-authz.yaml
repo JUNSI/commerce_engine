@@ -1,0 +1,59 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: payment-runtime-authz
+  namespace: default
+  labels:
+    app.kubernetes.io/managed-by: ci-dependencies-generator
+    app.kubernetes.io/part-of: commerce-engine
+    deepcommerce/callee: payment-runtime
+  annotations:
+    deepcommerce/dependencies-version: v1.0
+    deepcommerce/allowed-callers: admin-bff
+    deepcommerce/allowed-types: sync-query
+spec:
+  selector:
+    matchLabels:
+      app: payment-runtime
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/v1/payments
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/v1/payments/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /api/v1/payments
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /api/v1/payments/*

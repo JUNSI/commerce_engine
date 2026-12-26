@@ -1,0 +1,2383 @@
+{
+  "approval.approved.v1.json": {
+    "ce_type": "com.deepcommerce.approval.approved",
+    "data_properties": {
+      "approvalId": "string",
+      "approvedBy": "string",
+      "decision": "string"
+    },
+    "data_required": [
+      "approvalId",
+      "decision"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "approval.rejected.v1.json": {
+    "ce_type": "com.deepcommerce.approval.rejected",
+    "data_properties": {
+      "approvalId": "string",
+      "decision": "string",
+      "reason": "string"
+    },
+    "data_required": [
+      "approvalId",
+      "decision",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "campaign.triggered.v1.json": {
+    "ce_type": "com.deepcommerce.campaign.triggered",
+    "data_properties": {
+      "campaignId": "string",
+      "customerId": "string",
+      "triggerType": "string"
+    },
+    "data_required": [
+      "campaignId",
+      "customerId",
+      "triggerType"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "care.return.approved.v1.json": {
+    "ce_type": "com.deepcommerce.care.return.approved",
+    "data_properties": {
+      "auditor": "string",
+      "inventoryRelease": "boolean",
+      "orderId": "string",
+      "refundAmount": "object",
+      "returnId": "string"
+    },
+    "data_required": [
+      "orderId",
+      "returnId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "care.ticket.created.v1.json": {
+    "ce_type": "com.deepcommerce.care.ticket.created",
+    "data_properties": {
+      "customerId": "string",
+      "orderId": "string",
+      "ticketId": "string",
+      "type": "string"
+    },
+    "data_required": [
+      "orderId",
+      "ticketId",
+      "type"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "care.ticket.resolved.v1.json": {
+    "ce_type": "com.deepcommerce.care.ticket.resolved",
+    "data_properties": {
+      "resolution": "string",
+      "resolvedBy": "string",
+      "ticketId": "string"
+    },
+    "data_required": [
+      "resolution",
+      "ticketId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "cart.abandoned.v1.json": {
+    "ce_type": "com.deepcommerce.cart.abandoned",
+    "data_properties": {
+      "cartId": "string",
+      "customerId": "string",
+      "elapsedMinutes": "integer"
+    },
+    "data_required": [
+      "cartId",
+      "elapsedMinutes"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "cart.checkout.created.v1.json": {
+    "ce_type": "com.deepcommerce.cart.checkout.created",
+    "data_properties": {
+      "cartId": "string",
+      "checkoutCartId": "string",
+      "customerId": "string",
+      "lineIds": "array"
+    },
+    "data_required": [
+      "cartId",
+      "checkoutCartId",
+      "lineIds"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "cart.master.created.v1.json": {
+    "ce_type": "com.deepcommerce.cart.master.created",
+    "data_properties": {
+      "cartId": "string",
+      "channel": "string",
+      "customerId": "string",
+      "type": "string"
+    },
+    "data_required": [
+      "cartId",
+      "channel"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "cart.reservation.expired.v1.json": {
+    "ce_type": "com.deepcommerce.cart.reservation.expired",
+    "data_properties": {
+      "cartId": "string",
+      "lineIds": "array",
+      "releaseRefs": "array",
+      "reservationExpiryDate": "string"
+    },
+    "data_required": [
+      "cartId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "catalog.synced.v1.json": {
+    "ce_type": "com.deepcommerce.catalog.synced",
+    "data_properties": {
+      "action": "string",
+      "skuId": "string",
+      "spuId": "string",
+      "version": "integer"
+    },
+    "data_required": [
+      "action",
+      "skuId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "compliance.checked.v1.json": {
+    "ce_type": "com.deepcommerce.compliance.checked",
+    "data_properties": {
+      "decision": "string",
+      "orderId": "string",
+      "reason": "string",
+      "ruleId": "string"
+    },
+    "data_required": [
+      "decision",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "config.updated.v1.json": {
+    "ce_type": "com.deepcommerce.config.updated",
+    "data_properties": {
+      "key": "string",
+      "previousValue": "string",
+      "scope": "string",
+      "value": "string"
+    },
+    "data_required": [
+      "key",
+      "scope",
+      "value"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "customer.bound.v1.json": {
+    "ce_type": "com.deepcommerce.customer.bound",
+    "data_properties": {
+      "channel": "string",
+      "customerId": "string",
+      "externalId": "string"
+    },
+    "data_required": [
+      "channel",
+      "customerId",
+      "externalId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "customer.consent.changed.v1.json": {
+    "ce_type": "com.deepcommerce.customer.consent.changed",
+    "data_properties": {
+      "channel": "string",
+      "consentType": "string",
+      "customerId": "string",
+      "granted": "boolean"
+    },
+    "data_required": [
+      "consentType",
+      "customerId",
+      "granted"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "customer.profile.updated.v1.json": {
+    "ce_type": "com.deepcommerce.customer.profile.updated",
+    "data_properties": {
+      "changedFields": "array",
+      "customerId": "string",
+      "version": "integer"
+    },
+    "data_required": [
+      "changedFields",
+      "customerId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "customer.registered.v1.json": {
+    "ce_type": "com.deepcommerce.customer.registered",
+    "data_properties": {
+      "channel": "string",
+      "customerId": "string",
+      "email": "string",
+      "mobile": "string"
+    },
+    "data_required": [
+      "customerId",
+      "email"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "detection.risk.evaluated.v1.json": {
+    "ce_type": "com.deepcommerce.detection.risk.evaluated",
+    "data_properties": {
+      "decision": "string",
+      "orderId": "string",
+      "score": "integer",
+      "thresholdHigh": "integer",
+      "thresholdLow": "integer"
+    },
+    "data_required": [
+      "decision",
+      "orderId",
+      "score"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "document.generated.v1.json": {
+    "ce_type": "com.deepcommerce.document.generated",
+    "data_properties": {
+      "documentId": "string",
+      "orderId": "string",
+      "type": "string",
+      "url": "string"
+    },
+    "data_required": [
+      "documentId",
+      "orderId",
+      "type"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "fapiao.issued.v1.json": {
+    "ce_type": "com.deepcommerce.fapiao.issued",
+    "data_properties": {
+      "fapiaoId": "string",
+      "orderId": "string",
+      "title": "string",
+      "type": "string"
+    },
+    "data_required": [
+      "fapiaoId",
+      "orderId",
+      "type"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "flag.updated.v1.json": {
+    "ce_type": "com.deepcommerce.flag.updated",
+    "data_properties": {
+      "enabled": "boolean",
+      "featureKey": "string",
+      "percentage": "integer"
+    },
+    "data_required": [
+      "enabled",
+      "featureKey"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "inventory.adjusted.v1.json": {
+    "ce_type": "com.deepcommerce.inventory.adjusted",
+    "data_properties": {
+      "delta": "integer",
+      "reason": "string",
+      "referenceId": "string",
+      "skuId": "string",
+      "warehouseId": "string"
+    },
+    "data_required": [
+      "delta",
+      "reason",
+      "skuId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "inventory.released.v1.json": {
+    "ce_type": "com.deepcommerce.inventory.released",
+    "data_properties": {
+      "orderId": "string",
+      "qty": "integer",
+      "reason": "string",
+      "reservationId": "string",
+      "skuId": "string",
+      "state": "string"
+    },
+    "data_required": [
+      "reason",
+      "reservationId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "inventory.reserved.v1.json": {
+    "ce_type": "com.deepcommerce.inventory.reserved",
+    "data_properties": {
+      "channelId": "string",
+      "expireAt": "string",
+      "orderId": "string",
+      "qty": "integer",
+      "reservationId": "string",
+      "skuId": "string",
+      "source": "string",
+      "state": "string"
+    },
+    "data_required": [
+      "reservationId",
+      "skuId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "job.completed.v1.json": {
+    "ce_type": "com.deepcommerce.job.completed",
+    "data_properties": {
+      "jobId": "string",
+      "jobType": "string",
+      "processedCount": "integer",
+      "status": "string"
+    },
+    "data_required": [
+      "jobId",
+      "jobType",
+      "status"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "job.failed.v1.json": {
+    "ce_type": "com.deepcommerce.job.failed",
+    "data_properties": {
+      "error": "string",
+      "jobId": "string",
+      "jobType": "string",
+      "retryable": "boolean"
+    },
+    "data_required": [
+      "error",
+      "jobId",
+      "jobType"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "job.triggered.v1.json": {
+    "ce_type": "com.deepcommerce.job.triggered",
+    "data_properties": {
+      "jobId": "string",
+      "jobType": "string",
+      "triggeredAt": "string"
+    },
+    "data_required": [
+      "jobId",
+      "jobType"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "logistics.delivered.v1.json": {
+    "ce_type": "com.deepcommerce.logistics.delivered",
+    "data_properties": {
+      "carrier": "string",
+      "deliveredAt": "string",
+      "orderId": "string",
+      "shipmentId": "string"
+    },
+    "data_required": [
+      "deliveredAt",
+      "orderId",
+      "shipmentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "notification.failed.v1.json": {
+    "ce_type": "com.deepcommerce.notification.failed",
+    "data_properties": {
+      "notificationId": "string",
+      "reason": "string",
+      "retryCount": "integer"
+    },
+    "data_required": [
+      "notificationId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "notification.request.v1.json": {
+    "ce_type": "com.deepcommerce.notification.request",
+    "data_properties": {
+      "channel": "string",
+      "params": "object",
+      "recipient": "string",
+      "templateCode": "string"
+    },
+    "data_required": [
+      "channel",
+      "recipient",
+      "templateCode"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "notification.sent.v1.json": {
+    "ce_type": "com.deepcommerce.notification.sent",
+    "data_properties": {
+      "channel": "string",
+      "notificationId": "string",
+      "recipient": "string",
+      "templateCode": "string"
+    },
+    "data_required": [
+      "channel",
+      "notificationId",
+      "recipient"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "oms.allocated.v1.json": {
+    "ce_type": "com.deepcommerce.oms.allocated",
+    "data_properties": {
+      "items": "array",
+      "omsId": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "items",
+      "omsId",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "oms.handoff.accepted.v1.json": {
+    "ce_type": "com.deepcommerce.oms.handoff.accepted",
+    "data_properties": {
+      "acceptedAt": "string",
+      "adapterVersion": "string",
+      "handoffId": "string",
+      "orderId": "string",
+      "vendor": "string"
+    },
+    "data_required": [
+      "handoffId",
+      "orderId",
+      "vendor"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "oms.shipped.v1.json": {
+    "ce_type": "com.deepcommerce.oms.shipped",
+    "data_properties": {
+      "omsId": "string",
+      "orderId": "string",
+      "shipmentId": "string"
+    },
+    "data_required": [
+      "omsId",
+      "orderId",
+      "shipmentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.cancelled.v1.json": {
+    "ce_type": "com.deepcommerce.order.cancelled",
+    "data_properties": {
+      "cancelledBy": "string",
+      "orderId": "string",
+      "reason": "string",
+      "releaseReservation": "boolean"
+    },
+    "data_required": [
+      "orderId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.confirmed.v1.json": {
+    "ce_type": "com.deepcommerce.order.confirmed",
+    "data_properties": {
+      "confirmedAt": "string",
+      "ecomDecision": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "confirmedAt",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.created.v1.json": {
+    "ce_type": "com.deepcommerce.order.created",
+    "data_properties": {
+      "channel": "string",
+      "customerId": "string",
+      "draft": "boolean",
+      "guest": "boolean",
+      "items": "array",
+      "orderId": "string",
+      "orderNumber": "string",
+      "sourceCartId": "string",
+      "storeCode": "string",
+      "total": "object"
+    },
+    "data_required": [
+      "channel",
+      "orderId",
+      "total"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.delivered.v1.json": {
+    "ce_type": "com.deepcommerce.order.delivered",
+    "data_properties": {
+      "deliveredAt": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "deliveredAt",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.draft.cancelled.v1.json": {
+    "ce_type": "com.deepcommerce.order.draft.cancelled",
+    "data_properties": {
+      "orderId": "string",
+      "reason": "string"
+    },
+    "data_required": [
+      "orderId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.draft.created.v1.json": {
+    "ce_type": "com.deepcommerce.order.draft.created",
+    "data_properties": {
+      "cartId": "string",
+      "channel": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "cartId",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.ecom.approved.v1.json": {
+    "ce_type": "com.deepcommerce.order.ecom.approved",
+    "data_properties": {
+      "decision": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "decision",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.ecom.rejected.v1.json": {
+    "ce_type": "com.deepcommerce.order.ecom.rejected",
+    "data_properties": {
+      "orderId": "string",
+      "reason": "string"
+    },
+    "data_required": [
+      "orderId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.exchange.confirmed.v1.json": {
+    "ce_type": "com.deepcommerce.order.exchange.confirmed",
+    "data_properties": {
+      "exchangeId": "string",
+      "newOrderNumber": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "exchangeId",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.exchange.initiated.v1.json": {
+    "ce_type": "com.deepcommerce.order.exchange.initiated",
+    "data_properties": {
+      "exchangeId": "string",
+      "items": "array",
+      "orderId": "string"
+    },
+    "data_required": [
+      "exchangeId",
+      "items",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.fulfilled.v1.json": {
+    "ce_type": "com.deepcommerce.order.fulfilled",
+    "data_properties": {
+      "fulfilledAt": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "fulfilledAt",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.handoff.request.v1.json": {
+    "ce_type": "com.deepcommerce.order.handoff.request",
+    "data_properties": {
+      "omsType": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "omsType",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.paid.v1.json": {
+    "ce_type": "com.deepcommerce.order.paid",
+    "data_properties": {
+      "method": "string",
+      "orderId": "string",
+      "paidAt": "string",
+      "paymentId": "string",
+      "total": "object"
+    },
+    "data_required": [
+      "orderId",
+      "paymentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.return.approved.v1.json": {
+    "ce_type": "com.deepcommerce.order.return.approved",
+    "data_properties": {
+      "orderId": "string",
+      "refundAmount": "object",
+      "returnId": "string"
+    },
+    "data_required": [
+      "orderId",
+      "returnId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.return.created.v1.json": {
+    "ce_type": "com.deepcommerce.order.return.created",
+    "data_properties": {
+      "items": "array",
+      "orderId": "string",
+      "returnId": "string"
+    },
+    "data_required": [
+      "items",
+      "orderId",
+      "returnId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.return.reset.v1.json": {
+    "ce_type": "com.deepcommerce.order.return.reset",
+    "data_properties": {
+      "orderId": "string",
+      "reason": "string",
+      "returnId": "string"
+    },
+    "data_required": [
+      "orderId",
+      "returnId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.risk.hold.v1.json": {
+    "ce_type": "com.deepcommerce.order.risk.hold",
+    "data_properties": {
+      "orderId": "string",
+      "reason": "string",
+      "score": "integer"
+    },
+    "data_required": [
+      "orderId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.risk.released.v1.json": {
+    "ce_type": "com.deepcommerce.order.risk.released",
+    "data_properties": {
+      "decision": "string",
+      "orderId": "string"
+    },
+    "data_required": [
+      "decision",
+      "orderId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "order.shipped.v1.json": {
+    "ce_type": "com.deepcommerce.order.shipped",
+    "data_properties": {
+      "carrier": "string",
+      "orderId": "string",
+      "shipmentId": "string"
+    },
+    "data_required": [
+      "orderId",
+      "shipmentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.completed.v1.json": {
+    "ce_type": "com.deepcommerce.payment.completed",
+    "data_properties": {
+      "amount": "object",
+      "method": "string",
+      "orderId": "string",
+      "paidAt": "string",
+      "paymentId": "string",
+      "thirdPartyTradeNo": "string"
+    },
+    "data_required": [
+      "orderId",
+      "paymentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.created.v1.json": {
+    "ce_type": "com.deepcommerce.payment.created",
+    "data_properties": {
+      "amount": "object",
+      "method": "string",
+      "orderId": "string",
+      "paymentId": "string"
+    },
+    "data_required": [
+      "amount",
+      "orderId",
+      "paymentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.exchange.paid.v1.json": {
+    "ce_type": "com.deepcommerce.payment.exchange.paid",
+    "data_properties": {
+      "amount": "object",
+      "exchangeId": "string",
+      "paymentId": "string"
+    },
+    "data_required": [
+      "amount",
+      "exchangeId",
+      "paymentId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.failed.v1.json": {
+    "ce_type": "com.deepcommerce.payment.failed",
+    "data_properties": {
+      "orderId": "string",
+      "paymentId": "string",
+      "reason": "string",
+      "retryable": "boolean"
+    },
+    "data_required": [
+      "orderId",
+      "paymentId",
+      "reason"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.refunded.v1.json": {
+    "ce_type": "com.deepcommerce.payment.refunded",
+    "data_properties": {
+      "amount": "object",
+      "orderId": "string",
+      "paymentId": "string",
+      "refundId": "string",
+      "status": "string"
+    },
+    "data_required": [
+      "paymentId",
+      "refundId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "payment.settlement.recorded.v1.json": {
+    "ce_type": "com.deepcommerce.payment.settlement.recorded",
+    "data_properties": {
+      "amount": "number",
+      "currency": "string",
+      "intentNo": "string",
+      "merchantId": "string",
+      "orderNo": "string",
+      "paymentNo": "string",
+      "policyReleaseId": "string",
+      "policyVersion": "string",
+      "providerReference": "string",
+      "quoteNo": "string",
+      "tenantId": "string"
+    },
+    "data_required": [
+      "amount",
+      "currency",
+      "intentNo",
+      "merchantId",
+      "paymentNo",
+      "tenantId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "reconciliation.diff.v1.json": {
+    "ce_type": "com.deepcommerce.reconciliation.diff",
+    "data_properties": {
+      "batchId": "string",
+      "diffCount": "integer",
+      "source": "string"
+    },
+    "data_required": [
+      "batchId",
+      "diffCount",
+      "source"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "reference.updated.v1.json": {
+    "ce_type": "com.deepcommerce.reference.updated",
+    "data_properties": {
+      "refCode": "string",
+      "refType": "string",
+      "version": "integer"
+    },
+    "data_required": [
+      "refCode",
+      "refType"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "store.updated.v1.json": {
+    "ce_type": "com.deepcommerce.store.updated",
+    "data_properties": {
+      "changedFields": "array",
+      "storeCode": "string"
+    },
+    "data_required": [
+      "changedFields",
+      "storeCode"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "subscription.cancelled.v1.json": {
+    "ce_type": "com.deepcommerce.subscription.cancelled",
+    "data_properties": {
+      "reason": "string",
+      "subscriptionId": "string"
+    },
+    "data_required": [
+      "reason",
+      "subscriptionId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "subscription.created.v1.json": {
+    "ce_type": "com.deepcommerce.subscription.created",
+    "data_properties": {
+      "customerId": "string",
+      "planId": "string",
+      "startDate": "string",
+      "subscriptionId": "string"
+    },
+    "data_required": [
+      "customerId",
+      "planId",
+      "subscriptionId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  },
+  "subscription.renewal.v1.json": {
+    "ce_type": "com.deepcommerce.subscription.renewal",
+    "data_properties": {
+      "status": "string",
+      "subscriptionId": "string"
+    },
+    "data_required": [
+      "status",
+      "subscriptionId"
+    ],
+    "properties": {
+      "bizkey": "string",
+      "channel": "string",
+      "data": "object",
+      "id": "string",
+      "source": "string",
+      "specversion": "any",
+      "storecode": "string",
+      "subject": "string",
+      "time": "string",
+      "traceid": "string",
+      "type": "any"
+    },
+    "required": [
+      "bizkey",
+      "channel",
+      "data",
+      "id",
+      "source",
+      "specversion",
+      "time",
+      "traceid",
+      "type"
+    ]
+  }
+}

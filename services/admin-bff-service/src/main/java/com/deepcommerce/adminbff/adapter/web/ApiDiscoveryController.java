@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/admin/api/v1/discovery")
 @RequiredArgsConstructor
+@RequirePermission("dp:api:view")
 public class ApiDiscoveryController {
 
     private final WebClient.Builder webClientBuilder;

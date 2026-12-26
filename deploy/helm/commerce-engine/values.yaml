@@ -1,35 +1,72 @@
+# ---------------------------------------------------------------------------
+# Local/dev defaults only. Credentials in this file are placeholders for local
+# clusters; real deployments must override them, supply secrets via existingSecret
+# / cloud secret injection, and enable TLS at the database and broker.
+# All services and Flyway migrations use MySQL.
+# ---------------------------------------------------------------------------
 global:
   namespace: commerce-engine
   imageRegistry: ""
   imagePullSecrets: []
+  imagePullPolicy: IfNotPresent
+  # Production secret containing all sensitive env keys listed in sensitiveEnv.
+  # Local/demo clusters may create this secret from deploy/.env.example or override
+  # existingSecret to point at their own secret manager.
+  existingSecret: commerce-engine-secrets
+  # Keys removed from plain Deployment env and re-injected via secretKeyRef when
+  # global.existingSecret is set.
+  sensitiveEnv:
+    CE_AUTH_HMAC_SECRET: auth-hmac-secret
+    CE_IDENTITY_HMAC_SECRET: identity-hmac-secret
+    CE_INTERNAL_SERVICE_TOKEN: internal-service-token
+    CE_INTEGRATION_CALLBACK_SECRET: integration-callback-secret
+    CE_POLICY_SIGNING_SECRET: policy-signing-secret
+    CE_POLICY_SIGNING_PRIVATE_KEY: policy-signing-private-key
+    CE_ADMIN_DEV_PASSWORD: admin-dev-password
+    SPRING_RABBITMQ_PASSWORD: rabbitmq-password
+  terminationGracePeriodSeconds: 45
+  preStopSleepSeconds: 10
   env:
     SPRING_PROFILES_ACTIVE: prod
+    SERVER_SHUTDOWN: graceful
+    SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
     JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0"
 
-postgresql:
-  enabled: true
-  auth:
-    username: commerce
-    password: commerce_pass
-    database: commerce_engine
+mysql:
+  # External/managed MySQL endpoint used by every service and runtime.
+  host: ce-mysql
+  port: 3306
+  database: commerce_engine
+  username: commerce
+  password: commerce_pass
+  # Reference an existing Kubernetes Secret for the MySQL password. Production must
+  # provide this secret via external secret management; plaintext password is only
+  # used when existingSecret is explicitly cleared for local/demo clusters.
+  existingSecret: commerce-engine-secrets
+  existingSecretPasswordKey: mysql-password
 
 rabbitmq:
   enabled: true
+  host: ce-rabbitmq
+  port: 5672
   auth:
     username: commerce
     password: commerce_pass
 
 redis:
   enabled: true
+  host: ce-redis-master
+  port: 6379
   auth:
     enabled: false
 
 services:
   order-service:
-    enabled: true
+    enabled: false
     image: order-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8081
+    database: order_db
     grpcPort: 9091
     replicas: 2
     resources:
@@ -40,15 +77,16 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   payment-service:
-    enabled: true
+    enabled: false
     image: payment-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8082
+    database: payment_db
     grpcPort: 9092
     replicas: 2
     resources:
@@ -59,15 +97,16 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   inventory-service:
-    enabled: true
+    enabled: false
     image: inventory-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8083
+    database: stock_db
     grpcPort: 9093
     replicas: 2
     resources:
@@ -78,15 +117,16 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   cart-service:
-    enabled: true
+    enabled: false
     image: cart-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8084
+    database: cart_db
     grpcPort: 9094
     replicas: 2
     resources:
@@ -97,15 +137,16 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   customer-service:
-    enabled: true
+    enabled: false
     image: customer-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8085
+    database: customer_db
     grpcPort: 9095
     replicas: 2
     resources:
@@ -116,15 +157,16 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   saga-orchestrator-service:
-    enabled: true
+    enabled: false
     image: saga-orchestrator-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8086
+    database: saga_db
     replicas: 2
     resources:
       requests:
@@ -134,14 +176,18 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
+      ADAPTER_ADMIN_BFF_BASE_URL: "http://admin-bff-service:8104"
 
   compliance-service:
-    enabled: true
+    enabled: false
     image: compliance-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8087
+    database: compliance_db
     grpcPort: 9097
     replicas: 2
     resources:
@@ -152,14 +198,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   detection-service:
-    enabled: true
+    enabled: false
     image: detection-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8088
+    database: detection_db
     grpcPort: 9098
     replicas: 2
     resources:
@@ -170,14 +217,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   notification-service:
-    enabled: true
+    enabled: false
     image: notification-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8089
+    database: notification_db
     replicas: 2
     resources:
       requests:
@@ -187,14 +235,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   configuration-service:
-    enabled: true
+    enabled: false
     image: configuration-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8090
+    database: configuration_db
     replicas: 2
     resources:
       requests:
@@ -204,14 +253,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   scheduler-service:
-    enabled: true
+    enabled: false
     image: scheduler-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8091
+    database: scheduler_db
     replicas: 2
     resources:
       requests:
@@ -221,14 +271,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   store-service:
-    enabled: true
+    enabled: false
     image: store-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8092
+    database: store_db
     replicas: 1
     resources:
       requests:
@@ -238,14 +289,15 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   referential-service:
-    enabled: true
+    enabled: false
     image: referential-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8093
+    database: referential_db
     replicas: 1
     resources:
       requests:
@@ -255,14 +307,15 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   catalog-service:
-    enabled: true
+    enabled: false
     image: catalog-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8094
+    database: catalog_db
     replicas: 2
     resources:
       requests:
@@ -272,14 +325,15 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   campaign-service:
-    enabled: true
+    enabled: false
     image: campaign-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8095
+    database: campaign_db
     replicas: 1
     resources:
       requests:
@@ -289,13 +343,13 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   bff-web:
-    enabled: true
+    enabled: false
     image: bff-web
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8100
     replicas: 2
     resources:
@@ -312,8 +366,9 @@ services:
   admin-bff-service:
     enabled: true
     image: admin-bff-service
-    tag: latest
-    port: 8101
+    tag: "0.1.0-SNAPSHOT"
+    port: 8104
+    database: admin_bff_db
     replicas: 2
     resources:
       requests:
@@ -323,13 +378,33 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      ADMIN_BFF_LEGACY_SEED_ENABLED: "false"
+      CE_ADMIN_DEV_PASSWORD: local-dev
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
+      SERVICE_ORDER_URL: "http://commerce-runtime-api:8080"
+      SERVICE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      SERVICE_INVENTORY_URL: "http://integration-runtime-api:8080"
+      SERVICE_CART_URL: "http://commerce-runtime-api:8080"
+      SERVICE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_ADMIN_RUNTIME_RMA_ENABLED: "false"
+      CE_ADMIN_CARE_TICKET_WRITES_ENABLED: "false"
+      CE_ADMIN_CAMPAIGN_WRITES_ENABLED: "false"
+      CE_ADMIN_MODULES_CHANNELS_EXTENDED_ENABLED: "false"
+      CE_ADMIN_MODULES_NOTIFICATION_ENABLED: "false"
+      CE_ADMIN_MODULES_MYACCESS_ENABLED: "false"
+      CE_ADMIN_MODULES_SOCIAL_LOGIN_ENABLED: "false"
+      CE_ADMIN_MODULES_CUSTOMIZATION_ENABLED: "false"
+      CE_ADMIN_MODULES_PSP_LIVE_ENABLED: "false"
+      CE_ADMIN_MODULES_RISK_LIVE_ENABLED: "false"
+      CE_ADMIN_IDENTITY_REVOCATION_ENABLED: "false"
+      CE_INTERNAL_AUTH_SIGNING_ENABLED: "false"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   adapter-framework:
-    enabled: true
+    enabled: false
     image: adapter-framework
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8200
     replicas: 1
     resources:
@@ -340,8 +415,437 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
+
+# ---------------------------------------------------------------------------
+# Runtime deployment units: four applications, API and Worker roles.
+# API roles expose HTTP; Worker roles set worker=true (no Service, no HTTP port,
+# no HTTP probes). Profiles are mutually exclusive per application.
+# Secrets below are local placeholders; inject real secrets via Kubernetes
+# Secrets / external secret management in real deployments.
+# ---------------------------------------------------------------------------
+  commerce-runtime-api:
+    enabled: true
+    image: commerce-runtime
+    tag: "0.1.0-SNAPSHOT"
+    port: 8080
+    database: commerce_runtime
+    dbUrlEnv: CE_COMMERCE_DB_URL
+    dbUserEnv: CE_COMMERCE_DB_USER
+    dbPasswordEnv: CE_COMMERCE_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_INBOX_ENABLED: "true"
+      CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      CE_RMA_ENABLED: "false"
+      CE_RMA_EXTERNAL_CLOSURE_ENABLED: "false"
+      CE_ORDER_ORCHESTRATION_ENABLED: "false"
+      CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED: "false"
+      CE_ORDER_CARRIER_FULFILLMENT_ENABLED: "false"
+      CE_ORDER_OMS_STATUS_QUERY_ENABLED: "false"
+      CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED: "false"
+      CE_NOTIFICATIONS_EVENTS_ENABLED: "false"
+      CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED: "false"
+      CE_CHANNELS_EXTENDED_ENABLED: "false"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_COMMERCE_ROLE: commerce-api
+      SPRING_PROFILES_ACTIVE: commerce-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      CE_COMMERCE_PORT: "8080"
+      CE_COMMERCE_DIALECT: org.hibernate.dialect.MySQLDialect
+      CE_SPOKES_ANTIFRAUD_MODE: simulated
+      CE_CUSTOMIZATION_ENABLED: "false"
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_IDENTITY_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_IDENTITY_AUDIENCE: commerce-api
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_QUOTE_ENFORCE: "false"
+      CE_QUOTE_EXPIRY_MINUTES: "15"
+      CE_MANAGEMENT_URL: http://management-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  commerce-runtime-worker:
+    enabled: true
+    image: commerce-runtime
+    tag: "0.1.0-SNAPSHOT"
+    worker: true
+    database: commerce_runtime
+    dbUrlEnv: CE_COMMERCE_DB_URL
+    dbUserEnv: CE_COMMERCE_DB_USER
+    dbPasswordEnv: CE_COMMERCE_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      CE_RMA_ENABLED: "false"
+      CE_RMA_EXTERNAL_CLOSURE_ENABLED: "false"
+      CE_ORDER_ORCHESTRATION_ENABLED: "false"
+      CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED: "false"
+      CE_ORDER_CARRIER_FULFILLMENT_ENABLED: "false"
+      CE_ORDER_OMS_STATUS_QUERY_ENABLED: "false"
+      CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED: "false"
+      CE_NOTIFICATIONS_EVENTS_ENABLED: "false"
+      CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_ENABLED: "false"
+      CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED: "false"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_COMMERCE_ROLE: commerce-worker
+      SPRING_PROFILES_ACTIVE: commerce-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      CE_COMMERCE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_IDENTITY_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_IDENTITY_AUDIENCE: commerce-api
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_QUOTE_ENFORCE: "false"
+      CE_QUOTE_EXPIRY_MINUTES: "15"
+      CE_MANAGEMENT_URL: http://management-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  payment-runtime-api:
+    enabled: true
+    image: payment-runtime
+    tag: "0.1.0-SNAPSHOT"
+    port: 8080
+    database: payment_runtime
+    dbUrlEnv: CE_PAYMENT_DB_URL
+    dbUserEnv: CE_PAYMENT_DB_USER
+    dbPasswordEnv: CE_PAYMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      SPRING_PROFILES_ACTIVE: payment-api
+      CE_PAYMENT_ROLE: payment-api
+      CE_SPOKES_PSP_MODE: simulated
+      CE_SPOKES_PSP_TRANSPORT_WIRED: "false"
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_REFUND_ENABLED: "false"
+      CE_RECONCILIATION_ENABLED: "false"
+      CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
+      CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
+      CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT
+      CE_COMMERCE_URL: http://commerce-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  payment-runtime-worker:
+    enabled: true
+    image: payment-runtime
+    tag: "0.1.0-SNAPSHOT"
+    worker: true
+    database: payment_runtime
+    dbUrlEnv: CE_PAYMENT_DB_URL
+    dbUserEnv: CE_PAYMENT_DB_USER
+    dbPasswordEnv: CE_PAYMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      SPRING_PROFILES_ACTIVE: payment-worker
+      CE_PAYMENT_ROLE: payment-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_REFUND_ENABLED: "false"
+      CE_RECONCILIATION_ENABLED: "false"
+      CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
+      CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
+      CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT
+      CE_COMMERCE_URL: http://commerce-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  integration-runtime-api:
+    enabled: true
+    image: integration-runtime
+    tag: "0.1.0-SNAPSHOT"
+    port: 8080
+    database: integration_runtime
+    dbUrlEnv: CE_INTEGRATION_DB_URL
+    dbUserEnv: CE_INTEGRATION_DB_USER
+    dbPasswordEnv: CE_INTEGRATION_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      SPRING_PROFILES_ACTIVE: integration-api
+      CE_INTEGRATION_ROLE: integration-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_INTEGRATION_CALLBACK_VERIFY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_SECRET: local-dev-integration-callback-secret-change-me
+      CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
+      CE_SPOKES_OMS_MODE: simulated
+      CE_SPOKES_CRM_MODE: simulated
+      CE_SPOKES_OCP_MODE: disabled
+      CE_SPOKES_CARRIER_MODE: simulated
+      CE_SPOKES_FAPIAO_MODE: disabled
+      CE_SPOKES_MARKETPLACE2_MODE: disabled
+      CE_SPOKES_ANTIFRAUD_MODE: simulated
+      CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED: "false"
+      CE_SPOKES_OMS_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CRM_TRANSPORT_WIRED: "false"
+      CE_SPOKES_OCP_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CARRIER_TRANSPORT_WIRED: "false"
+      CE_SPOKES_FAPIAO_TRANSPORT_WIRED: "false"
+      CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED: "false"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      CE_INTEGRATION_HEALTH_PROBE_ENABLED: "false"
+      CE_INTEGRATION_CONFIG_APPLY_ENABLED: "false"
+      CE_INTEGRATION_LIFECYCLE_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_OCP_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED: "false"
+      CE_SERVICE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_SERVICE_AUTH_AUDIENCE: commerce-api
+      CE_COMMERCE_URL: "http://commerce-runtime-api:8080"
+      CE_INTEGRATION_DEFAULT_ENVIRONMENT: non-prod
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  integration-runtime-worker:
+    enabled: true
+    image: integration-runtime
+    tag: "0.1.0-SNAPSHOT"
+    worker: true
+    database: integration_runtime
+    dbUrlEnv: CE_INTEGRATION_DB_URL
+    dbUserEnv: CE_INTEGRATION_DB_USER
+    dbPasswordEnv: CE_INTEGRATION_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      SPRING_PROFILES_ACTIVE: integration-worker
+      CE_INTEGRATION_ROLE: integration-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_VERIFY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_SECRET: local-dev-integration-callback-secret-change-me
+      CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      CE_SPOKES_OMS_MODE: simulated
+      CE_SPOKES_CRM_MODE: simulated
+      CE_SPOKES_OCP_MODE: disabled
+      CE_SPOKES_CARRIER_MODE: simulated
+      CE_SPOKES_FAPIAO_MODE: disabled
+      CE_SPOKES_MARKETPLACE2_MODE: disabled
+      CE_SPOKES_ANTIFRAUD_MODE: simulated
+      CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED: "false"
+      CE_SPOKES_OMS_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CRM_TRANSPORT_WIRED: "false"
+      CE_SPOKES_OCP_TRANSPORT_WIRED: "false"
+      CE_SPOKES_CARRIER_TRANSPORT_WIRED: "false"
+      CE_SPOKES_FAPIAO_TRANSPORT_WIRED: "false"
+      CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED: "false"
+      CE_INTEGRATIONS_SYNC_OCP_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED: "false"
+      CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED: "false"
+      CE_SERVICE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_SERVICE_AUTH_AUDIENCE: commerce-api
+      CE_COMMERCE_URL: "http://commerce-runtime-api:8080"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  management-runtime-api:
+    enabled: true
+    image: management-runtime
+    tag: "0.1.0-SNAPSHOT"
+    port: 8080
+    database: management_runtime
+    dbUrlEnv: CE_MANAGEMENT_DB_URL
+    dbUserEnv: CE_MANAGEMENT_DB_USER
+    dbPasswordEnv: CE_MANAGEMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PRIVATE_KEY: "MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      SPRING_PROFILES_ACTIVE: management-api
+      CE_MANAGEMENT_ROLE: management-api
+      CE_NOTIFICATION_ENABLED: "false"
+      CE_NOTIFICATION_TRANSPORT_WIRED: "false"
+      CE_IDENTITY_MYACCESS_ENABLED: "false"
+      CE_IDENTITY_MYACCESS_REVOCATION_ENABLED: "false"
+      CE_IDENTITY_SOCIAL_LOGIN_ENABLED: "false"
+      CE_INTERNAL_AUTH_SIGNING_ENABLED: "false"
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_ADMIN_AUTH_MODE: jwt
+      CE_ADMIN_TRUSTED_HEADERS: "false"
+      CE_ADMIN_REQUIRE_MFA: "true"
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_ADMIN_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_ISSUER: ce-local-dev
+      CE_ADMIN_DEV_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_TENANT: maison-a
+      CE_POLICY_SIGNING_SECRET: local-dev-policy-signing-secret-change-me
+      CE_POLICY_RELEASE_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_AUTH_SESSION_TTL_SECONDS: "3600"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  management-runtime-worker:
+    enabled: true
+    image: management-runtime
+    tag: "0.1.0-SNAPSHOT"
+    worker: true
+    database: management_runtime
+    dbUrlEnv: CE_MANAGEMENT_DB_URL
+    dbUserEnv: CE_MANAGEMENT_DB_USER
+    dbPasswordEnv: CE_MANAGEMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_POLICY_SIGNING_PRIVATE_KEY: "MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
+      SPRING_PROFILES_ACTIVE: management-worker
+      CE_MANAGEMENT_ROLE: management-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_ADMIN_AUTH_MODE: jwt
+      CE_ADMIN_TRUSTED_HEADERS: "false"
+      CE_ADMIN_REQUIRE_MFA: "true"
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_ADMIN_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_ISSUER: ce-local-dev
+      CE_ADMIN_DEV_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_TENANT: maison-a
+      CE_POLICY_SIGNING_SECRET: local-dev-policy-signing-secret-change-me
+      CE_POLICY_RELEASE_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_AUTH_SESSION_TTL_SECONDS: "3600"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+# Service catalog discovery: static (default local/demo) or Kubernetes read-only
+# discovery of Deployments/Services/EndpointSlices. Enable per environment after
+# the admin-bff-service ServiceAccount/Role/RoleBinding are applied.
+serviceCatalog:
+  kubernetesDiscovery:
+    enabled: false
+    namespace: ""
+    serviceAccountName: admin-bff-service
+    timeoutMs: 1500
+    cacheTtlMs: 15000
+    # CIDRs allowed to reach the Kubernetes API server when discovery is enabled
+    # and NetworkPolicy is enforced. Adjust to the cluster's control-plane/service CIDR.
+    kubernetesApiCidrs:
+      - 10.96.0.0/12
+    kubernetesApiPort: 443
 
 istio:
   enabled: true
@@ -351,6 +855,40 @@ istio:
       - "*.deepcommerce.local"
   mtls:
     mode: STRICT
+  # Admin APIs must never be routed through the public gateway. Keep false in
+  # production; set true only for an isolated local/demo cluster.
+  adminPublicEnabled: false
+  # Opt-in canary traffic split for active Runtime APIs. Requires canary pods
+  # labelled app=<service>, version=canary in the same namespace.
+  canary:
+    enabled: false
+    stableWeight: 95
+    canaryWeight: 5
+    services:
+      - commerce-runtime-api
+      - payment-runtime-api
+      - integration-runtime-api
+      - management-runtime-api
+
+# NetworkPolicy: default-deny ingress/egress for the namespace, then allow
+# same-namespace traffic, ingress from the Istio ingress gateway, and DNS.
+# External egress is denied unless explicitly configured (managed MySQL/Redis,
+# webhook/PSP endpoints, object storage, etc. are often outside the namespace).
+networkPolicy:
+  enabled: true
+  allowSameNamespace: true
+  allowIngressGateway: true
+  ingressGatewayNamespace: istio-system
+  ingressGatewayLabels:
+    istio: ingressgateway
+  egress:
+    allowSameNamespace: true
+    allowDns: true
+    dnsNamespace: kube-system
+    allowExternal: false
+    externalCidrs: []
+    externalPorts:
+      - 443
 
 hpa:
   enabled: true
@@ -358,3 +896,51 @@ hpa:
   maxReplicas: 10
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
+
+# Optional KEDA queue/outbox autoscaling for runtime workers; requires KEDA CRDs
+# and a Prometheus reachable from the cluster. Disabled by default.
+keda:
+  enabled: false
+  prometheusAddress: http://ce-prometheus:9090
+  pollingInterval: 30
+  cooldownPeriod: 300
+  targets:
+    - name: commerce-runtime-worker
+      application: commerce-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
+    - name: payment-runtime-worker
+      application: payment-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
+    - name: integration-runtime-worker
+      application: integration-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
+
+# Spread replicas across nodes where possible (soft constraint so single-node local clusters still schedule).
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+# PodDisruptionBudget for multi-replica services to protect availability during node drains.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Pre-install/pre-upgrade database migration jobs; runtime pods skip startup Flyway
+# migration when CE_DB_MIGRATION_ENABLED=false (injected automatically above).
+migrations:
+  enabled: true
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  runtimes:
+    - commerce-runtime-api
+    - payment-runtime-api
+    - integration-runtime-api
+    - management-runtime-api

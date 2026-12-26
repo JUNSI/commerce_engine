@@ -945,7 +945,7 @@ paths:
     get:
       operationId: listFapiao
       summary: 发票列表
-      description: 查询发票列表（OC-FIN-01）
+      description: 只读查询本地发票记录（OC-FIN-01）；支持按 orderNo 或 fapiaoNo 精确查询。发票开具/红冲经 OMS 透传，页面不触发 OMS 调用、不伪造发票数据。
       parameters:
         - name: X-Channel
           in: header
@@ -953,6 +953,16 @@ paths:
           schema:
             type: string
             enum: [ADMIN]
+        - name: orderNo
+          in: query
+          schema:
+            type: string
+          description: 按订单号查询本地发票记录
+        - name: fapiaoNo
+          in: query
+          schema:
+            type: string
+          description: 按发票号精确查询（与 orderNo 同时提供时优先）
         - name: page
           in: query
           schema:

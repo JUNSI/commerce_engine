@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   Inbox,
   ShieldAlert,
@@ -5,6 +6,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import Button from './ui/Button'
 
 interface EmptyStateProps {
   variant: 'empty' | 'unauthorized' | 'loading' | 'error'
@@ -12,70 +14,73 @@ interface EmptyStateProps {
   description?: string
   onRetry?: () => void
   icon?: LucideIcon
+  traceId?: string
+  compact?: boolean
 }
 
-/**
- * Empty state with four semantics (RP-C5):
- * - empty: no data (green healthy)
- * - unauthorized: no permission (shield)
- * - loading: skeleton/spinner
- * - error: red with retry
- */
 export default function EmptyState({
   variant,
   title,
   description,
   onRetry,
   icon: CustomIcon,
+  traceId,
+  compact = false,
 }: EmptyStateProps) {
+  const { t } = useTranslation()
+
   const configs = {
     empty: {
       icon: Inbox,
-      iconColor: 'text-emerald-500',
-      bg: 'bg-emerald-50',
-      title: title || 'No data',
-      desc: description || 'There is no data to display.',
+      iconColor: 'text-surface-muted',
+      bg: 'border-surface-border bg-surface-subtle',
+      title: title || t('common.emptyTitle'),
+      desc: description || t('common.emptyDesc'),
     },
     unauthorized: {
       icon: ShieldAlert,
-      iconColor: 'text-amber-500',
-      bg: 'bg-amber-50',
-      title: title || 'Access restricted',
-      desc: description || 'You do not have permission to view this content.',
+      iconColor: 'text-status-warning',
+      bg: 'border-status-warning-border bg-status-warning-bg',
+      title: title || t('common.unauthorizedTitle'),
+      desc: description || t('common.unauthorizedDesc'),
     },
     loading: {
       icon: Loader2,
-      iconColor: 'text-slate-400',
-      bg: 'bg-slate-50',
-      title: title || 'Loading...',
-      desc: description || 'Please wait while data is being loaded.',
+      iconColor: 'text-surface-muted',
+      bg: 'border-surface-border bg-surface-subtle',
+      title: title || t('common.loadingTitle'),
+      desc: description || t('common.loadingDesc'),
     },
     error: {
       icon: AlertTriangle,
-      iconColor: 'text-rose-500',
-      bg: 'bg-rose-50',
-      title: title || 'Error occurred',
-      desc: description || 'Failed to load data. Please try again.',
+      iconColor: 'text-status-error',
+      bg: 'border-status-error-border bg-status-error-bg',
+      title: title || t('common.errorTitle'),
+      desc: description || t('common.errorDesc'),
     },
   }
 
   const cfg = configs[variant]
   const Icon = CustomIcon || cfg.icon
+  const role = variant === 'error' ? 'alert' : 'status'
 
   return (
-    <div className="flex flex-col items-center justify-center py-12 text-center">
-      <div className={`w-12 h-12 rounded-full ${cfg.bg} flex items-center justify-center mb-3`}>
-        <Icon className={`w-6 h-6 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} />
+    <div
+      className={`flex flex-col items-center justify-center px-4 text-center ${compact ? 'py-6' : 'py-10'}`}
+      role={role}
+      aria-live={variant === 'error' ? 'assertive' : 'polite'}
+      aria-busy={variant === 'loading' || undefined}
+    >
+      <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-md border ${cfg.bg}`}>
+        <Icon className={`h-5 w-5 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-slate-700">{cfg.title}</h3>
-      <p className="text-xs text-slate-500 mt-1 max-w-xs">{cfg.desc}</p>
+      <h3 className="text-[15px] font-semibold text-surface-ink">{cfg.title}</h3>
+      {cfg.desc && <p className="mt-1 max-w-md text-[13px] leading-relaxed text-surface-muted">{cfg.desc}</p>}
+      {traceId && <p className="mt-1 font-mono text-xs text-surface-muted">traceId: {traceId}</p>}
       {variant === 'error' && onRetry && (
-        <button
-          onClick={onRetry}
-          className="mt-3 px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 rounded-md hover:bg-rose-100 border border-rose-200"
-        >
-          Retry
-        </button>
+        <Button variant="secondary" size="sm" onClick={onRetry} className="mt-3">
+          {t('common.retry')}
+        </Button>
       )}
     </div>
   )

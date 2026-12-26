@@ -1,21 +1,64 @@
--- OutboxEvent 扩展字段
-ALTER TABLE outbox_events
-    ADD COLUMN IF NOT EXISTS event_id VARCHAR(64) AFTER id,
-    ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(64) AFTER event_id,
-    ADD COLUMN IF NOT EXISTS source_service VARCHAR(128) AFTER tenant_id,
-    ADD COLUMN IF NOT EXISTS release_id VARCHAR(128) AFTER trace_id,
-    ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(128) AFTER release_id,
-    ADD COLUMN IF NOT EXISTS channel VARCHAR(64) AFTER correlation_id,
-    ADD COLUMN IF NOT EXISTS store_code VARCHAR(64) AFTER channel,
-    ADD COLUMN IF NOT EXISTS biz_key VARCHAR(256) AFTER store_code,
-    ADD COLUMN IF NOT EXISTS lease_token VARCHAR(64) AFTER processed_at,
-    ADD COLUMN IF NOT EXISTS lease_until TIMESTAMP AFTER lease_token;
+-- Outbox, dead-letter, idempotency and inbox aggregate version tables.
+-- Includes lease_token/lease_until and tenant/source/release metadata columns.
 
-CREATE INDEX IF NOT EXISTS idx_outbox_event_id ON outbox_events(event_id);
-CREATE INDEX IF NOT EXISTS idx_outbox_tenant ON outbox_events(tenant_id, source_service);
-CREATE INDEX IF NOT EXISTS idx_outbox_lease ON outbox_events(lease_token, lease_until);
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    event_id VARCHAR(64),
+    tenant_id VARCHAR(64),
+    source_service VARCHAR(128),
+    aggregate_type VARCHAR(64) NOT NULL,
+    aggregate_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(128) NOT NULL,
+    payload TEXT NOT NULL,
+    destination VARCHAR(128),
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    processed_at DATETIME(3),
+    event_version VARCHAR(16) DEFAULT '1.0',
+    aggregate_version BIGINT,
+    trace_id VARCHAR(64),
+    release_id VARCHAR(128),
+    correlation_id VARCHAR(128),
+    channel VARCHAR(64),
+    store_code VARCHAR(64),
+    biz_key VARCHAR(256),
+    lease_token VARCHAR(64),
+    lease_until TIMESTAMP NULL,
+    KEY idx_unprocessed (processed_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- inbox_aggregate_versions 表（InboxProcessor 版本追踪）
+CREATE INDEX idx_outbox_event_id ON outbox_events(event_id);
+CREATE INDEX idx_outbox_tenant ON outbox_events(tenant_id, source_service);
+CREATE INDEX idx_outbox_lease ON outbox_events(lease_token, lease_until);
+
+CREATE TABLE IF NOT EXISTS dead_letter_events (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    event_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(128) NOT NULL,
+    payload TEXT,
+    error_message VARCHAR(2048),
+    stack_trace TEXT,
+    retry_count INT DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    resolved_at DATETIME(3),
+    KEY idx_dlq_unresolved (resolved_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS idempotency_records (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    idempotency_key VARCHAR(64) NOT NULL UNIQUE,
+    business_key VARCHAR(256),
+    request_fingerprint VARCHAR(512),
+    response_payload TEXT,
+    response_status INT,
+    ttl_minutes INT NOT NULL DEFAULT 1440,
+    in_flight BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    expires_at DATETIME(3) NOT NULL,
+    KEY idx_idem_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- inbox_aggregate_versions table (InboxProcessor version tracking)
 CREATE TABLE IF NOT EXISTS inbox_aggregate_versions (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     tenant_id VARCHAR(64) NOT NULL,

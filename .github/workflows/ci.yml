@@ -36,6 +36,7 @@ jobs:
               - 'bff/**'
             openapi:
               - 'contracts/openapi/**'
+              - 'scripts/check_openapi_coverage.py'
               - '.spectral.yaml'
             proto:
               - 'contracts/proto/**'
@@ -95,15 +96,28 @@ jobs:
     if: ${{ needs.changes.outputs.openapi == 'true' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install Spectral
-        run: npm install -g @stoplight/spectral-cli
-      - name: Lint OpenAPI contracts
+      - name: Install validators
         run: |
-          spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
+          python -m pip install pyyaml==6.0.3
+          npm install -g @stoplight/spectral-cli
+      - name: Check active runtime endpoint coverage and contract partition
+        run: python3 scripts/check_openapi_coverage.py
+      - name: Lint active OpenAPI contracts
+        run: |
+          spectral lint contracts/openapi/active/*.yaml contracts/openapi/_common.yaml --fail-severity=error --ruleset .spectral.yaml
+      - name: Check generated Admin Console contract client
+        run: |
+          cd admin-console
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:contracts
 
   lint-proto:
     name: buf Lint
@@ -214,59 +228,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Core services
-          - { module: services/order-service, image: order-service }
-          - { module: services/payment-service, image: payment-service }
-          - { module: services/inventory-service, image: inventory-service }
-          - { module: services/cart-service, image: cart-service }
-          - { module: services/catalog-service, image: catalog-service }
-          - { module: services/customer-service, image: customer-service }
-          - { module: services/campaign-service, image: campaign-service }
-          - { module: services/store-service, image: store-service }
-          - { module: services/compliance-service, image: compliance-service }
-          - { module: services/detection-service, image: detection-service }
-          - { module: services/care-service, image: care-service }
-          - { module: services/fapiao-service, image: fapiao-service }
-          - { module: services/notification-service, image: notification-service }
-          - { module: services/delivery-service, image: delivery-service }
-          - { module: services/address-service, image: address-service }
-          - { module: services/subscription-service, image: subscription-service }
-          - { module: services/referential-service, image: referential-service }
-          - { module: services/retail-document-service, image: retail-document-service }
-          - { module: services/configuration-service, image: configuration-service }
-          - { module: services/import-export-service, image: import-export-service }
-          - { module: services/scheduler-service, image: scheduler-service }
-          - { module: services/saga-orchestrator-service, image: saga-orchestrator-service }
-          - { module: services/auth-forwarder-service, image: auth-forwarder-service }
           - { module: services/admin-bff-service, image: admin-bff-service }
-          # Adapters
-          - { module: adapters/adapter-framework, image: adapter-framework }
-          - { module: adapters/oms-baison-adapter, image: oms-baison-adapter }
-          - { module: adapters/oms-baozun-adapter, image: oms-baozun-adapter }
-          - { module: adapters/oms-sap-adapter, image: oms-sap-adapter }
-          - { module: adapters/oms-custom-adapter, image: oms-custom-adapter }
-          - { module: adapters/oms-wangdiantong-adapter, image: oms-wangdiantong-adapter }
-          - { module: adapters/pay-alipay-adapter, image: pay-alipay-adapter }
-          - { module: adapters/pay-wechat-adapter, image: pay-wechat-adapter }
-          - { module: adapters/pay-unionpay-adapter, image: pay-unionpay-adapter }
-          - { module: adapters/pay-unionpay-ums-adapter, image: pay-unionpay-ums-adapter }
-          - { module: adapters/pay-cod-adapter, image: pay-cod-adapter }
-          - { module: adapters/logi-sf-adapter, image: logi-sf-adapter }
-          - { module: adapters/logi-xforce-adapter, image: logi-xforce-adapter }
-          - { module: adapters/fapiao-xforce-adapter, image: fapiao-xforce-adapter }
-          - { module: adapters/sap-po-adapter, image: sap-po-adapter }
-          - { module: adapters/tmall-adapter, image: tmall-adapter }
-          - { module: adapters/rwf-adapter, image: rwf-adapter }
-          - { module: adapters/swse-adapter, image: swse-adapter }
-          - { module: adapters/addr-tencent-adapter, image: addr-tencent-adapter }
-          - { module: adapters/map-matchbox-adapter, image: map-matchbox-adapter }
-          - { module: adapters/crm-webpower-adapter, image: crm-webpower-adapter }
-          # BFF
-          - { module: bff/bff-web, image: bff-web }
-          - { module: bff/bff-wechat, image: bff-wechat }
-          - { module: bff/bff-tmall, image: bff-tmall }
-          - { module: bff/bff-pos, image: bff-pos }
-          - { module: bff/bff-crc, image: bff-crc }
+          # Runtimes (target architecture)
+          - { module: apps/commerce-runtime, image: commerce-runtime }
+          - { module: apps/payment-runtime, image: payment-runtime }
+          - { module: apps/integration-runtime, image: integration-runtime }
+          - { module: apps/management-runtime, image: management-runtime }
     steps:
       - uses: actions/checkout@v4
       - name: Setup JDK ${{ env.JAVA_VERSION }}
@@ -283,5 +250,6 @@ jobs:
         run: |
           docker build \
             --build-arg MODULE=${{ matrix.module }} \
-            -t deepcommerce/${{ matrix.image }}:latest \
+            -t deepcommerce/${{ matrix.image }}:${{ github.sha }} \
+            -t deepcommerce/${{ matrix.image }}:0.1.0-SNAPSHOT \
             -f Dockerfile.service .

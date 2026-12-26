@@ -6,7 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import reactor.core.publisher.Mono;
 
 import java.util.Collections;
@@ -21,6 +24,9 @@ public class SagaOrchestratorClient {
 
     @Value("${service.saga-orchestrator.url:http://saga-orchestrator-service:8102}")
     private String sagaOrchestratorUrl;
+
+    @Value("${ce.admin.internal-service-token:${CE_INTERNAL_SERVICE_TOKEN:}}")
+    private String internalServiceToken;
 
     private WebClient getClient() {
         return webClientBuilder.baseUrl(sagaOrchestratorUrl).build();
@@ -38,9 +44,39 @@ public class SagaOrchestratorClient {
         return (T) data;
     }
 
+    private WebClient.RequestHeadersSpec<?> withActor(WebClient.RequestHeadersSpec<?> spec) {
+        WebClient.RequestHeadersSpec<?> current = spec;
+        if (internalServiceToken != null && !internalServiceToken.isBlank()) {
+            current = current.header("X-Internal-Service-Token", internalServiceToken);
+        }
+        var attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            String authorization = servletAttrs.getRequest().getHeader("Authorization");
+            if (authorization != null && !authorization.isBlank()) {
+                current = current.header("Authorization", authorization);
+            }
+        }
+        UserContext ctx = UserContext.get();
+        if (ctx != null) {
+            if (ctx.getUserId() != null && !ctx.getUserId().isBlank()) {
+                current = current.header("X-User-Id", ctx.getUserId());
+            }
+            String username = ctx.getUsername() != null && !ctx.getUsername().isBlank()
+                ? ctx.getUsername() : ctx.getUserId();
+            if (username != null && !username.isBlank()) {
+                current = current.header("X-Username", username);
+                current = current.header("X-Operator", username);
+            }
+            if (ctx.getRoles() != null && !ctx.getRoles().isEmpty()) {
+                current = current.header("X-User-Roles", String.join(",", ctx.getRoles()));
+            }
+        }
+        return current;
+    }
+
     public Mono<List<Map<String, Object>>> listDefinitions() {
-        return getClient().get()
-                .uri("/api/v1/sagas/definitions")
+        return withActor(getClient().get()
+                .uri("/api/v1/sagas/definitions"))
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .map(this::<List<Map<String, Object>>>unwrapData)
@@ -48,32 +84,134 @@ public class SagaOrchestratorClient {
     }
 
     public Mono<Map<String, Object>> getDefinition(String type) {
-        return getClient().get()
-                .uri("/api/v1/sagas/definitions/{type}", type)
+        return withActor(getClient().get()
+                .uri("/api/v1/sagas/definitions/{type}", type))
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .map(this::<Map<String, Object>>unwrapData)
-                .map(map -> map != null ? map : Collections.emptyMap());
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) {
+                        throw new IllegalStateException("Saga orchestrator returned no definition data");
+                    }
+                    return data;
+                });
     }
 
-    public Mono<Map<String, Object>> saveDefinition(String type, String yaml) {
-        return getClient().post()
-                .uri("/api/v1/sagas/definitions/{type}", type)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("yaml", yaml, "user", "admin"))
+    public Mono<List<Map<String, Object>>> listDefinitionVersions(String type) {
+        return withActor(getClient().get()
+                .uri("/api/v1/sagas/definitions/{type}/versions", type))
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .map(this::<Map<String, Object>>unwrapData)
-                .map(map -> map != null ? map : Collections.emptyMap());
+                .map(this::<List<Map<String, Object>>>unwrapData)
+                .map(list -> list != null ? list : List.of());
+    }
+
+    public Mono<Map<String, Object>> getDefinitionImpact(String type) {
+        return withActor(getClient().get()
+                .uri("/api/v1/sagas/definitions/{type}/impact", type))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no impact data");
+                    return data;
+                });
+    }
+
+    public Mono<Map<String, Object>> saveDefinition(String type, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}", type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no save result");
+                    return data;
+                });
+    }
+
+    public Mono<Map<String, Object>> discardDefinition(String type, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}/discard", type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload == null ? Map.of() : payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no discard result");
+                    return data;
+                });
     }
 
     public Mono<Map<String, Object>> deleteDefinition(String type) {
-        return getClient().delete()
-                .uri("/api/v1/sagas/definitions/{type}", type)
+        return withActor(getClient().delete()
+                .uri("/api/v1/sagas/definitions/{type}", type))
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .map(this::<Map<String, Object>>unwrapData)
-                .map(map -> map != null ? map : Collections.emptyMap());
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no delete result");
+                    return data;
+                });
+    }
+
+    public Mono<Map<String, Object>> validateDefinition(String type, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}/validate", type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload == null ? Map.of() : payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    return data != null ? data : Map.of();
+                });
+    }
+
+    public Mono<Map<String, Object>> dryRunDefinition(String type, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}/dry-run", type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload == null ? Map.of() : payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    return data != null ? data : Map.of();
+                });
+    }
+
+    public Mono<Map<String, Object>> approveDefinition(String type, Map<String, Object> payload) {
+        return lifecycleAction(type, "approve", payload);
+    }
+
+    public Mono<Map<String, Object>> prepareDefinition(String type, Map<String, Object> payload) {
+        return lifecycleAction(type, "prepare", payload);
+    }
+
+    public Mono<Map<String, Object>> activateDefinition(String type, Map<String, Object> payload) {
+        return lifecycleAction(type, "activate", payload);
+    }
+
+    public Mono<Map<String, Object>> rollbackDefinition(String type, Map<String, Object> payload) {
+        return lifecycleAction(type, "rollback", payload);
+    }
+
+    private Mono<Map<String, Object>> lifecycleAction(String type, String action, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}/{action}", type, action)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload == null ? Map.of() : payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no result for " + action);
+                    return data;
+                });
     }
 
     public Mono<Map<String, Object>> startSaga(String type, Map<String, Object> payload) {

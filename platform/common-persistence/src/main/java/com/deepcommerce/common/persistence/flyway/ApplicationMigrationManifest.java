@@ -2,21 +2,17 @@ package com.deepcommerce.common.persistence.flyway;
 
 /**
  * Manifest that defines required migrations for each runtime application.
- * Validates that legacy service migrations are present or superseded before runtime starts.
+ * Runtime startup verifies that the owner is registered before Flyway runs.
  */
 public class ApplicationMigrationManifest {
 
+    private static final java.util.Set<String> REGISTERED_OWNERS = java.util.Set.of(
+        "commerce", "payment", "integration", "management"
+    );
+
     public void requireRuntimeReady(String application) {
-        // v1.0 logic...
-
-        // v2.0 addition: verify legacy service migrations are present or superseded
-        if (!legacyMigrationsSuperseded(application)) {
-            throw new IllegalStateException("Legacy service migrations must be present or explicitly superseded for: " + application);
+        if (application == null || !REGISTERED_OWNERS.contains(application)) {
+            throw new IllegalStateException("Runtime application is not registered for migrations: " + application);
         }
-    }
-
-    private boolean legacyMigrationsSuperseded(String application) {
-        // TODO: check against contracts/dependencies.yaml
-        return true;
     }
 }

@@ -1,13 +1,12 @@
 /**
  * Design Tokens - Typography
- * 字体与排版定义。
  */
 
 export const typography = {
   // 字体族
   fontFamily: {
-    sans: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-    mono: "'JetBrains Mono', 'Fira Code', monospace",
+    sans: "'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    mono: "'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace",
   },
 
   // 字号

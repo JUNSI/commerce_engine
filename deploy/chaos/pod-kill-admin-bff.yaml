@@ -1,0 +1,13 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-kill-admin-bff
+  namespace: commerce-engine
+spec:
+  action: pod-failure
+  mode: one
+  duration: "45s"
+  selector:
+    namespaces: [commerce-engine]
+    labelSelectors:
+      app: admin-bff-service

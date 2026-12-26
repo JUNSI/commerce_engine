@@ -1,0 +1,1560 @@
+{
+  "info": {
+    "name": "CE Local Verification & External Integration",
+    "_postman_id": "ce-local-verification-v1",
+    "description": "Local/Postman verification for Commerce Engine runtime APIs, callbacks, policy governance, gateway-signed headers and optional mock Vault/SIEM endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "",
+          "// Collection-level pre-request helper. Postman provides CryptoJS in its sandbox.",
+          "// If your Postman version lacks it, set admin_token/service_token/environment vars manually.",
+          "let C = null;",
+          "try { C = pm.require('npm:crypto-js'); } catch (e) { try { C = CryptoJS; } catch (e2) { C = null; } }",
+          "function b64url(s) {",
+          "  return btoa(unescape(encodeURIComponent(s))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+          "}",
+          "function mintJwt(secret, claims) {",
+          "  const header = b64url(JSON.stringify({alg: 'HS256', typ: 'JWT'}));",
+          "  const payload = b64url(JSON.stringify(claims));",
+          "  const sig = C.HmacSHA256(header + '.' + payload, secret).toString(C.enc.Hex);",
+          "  const sigB64 = b64url(sig.match(/\\w{2}/g).map(function (b) { return String.fromCharCode(parseInt(b, 16)); }).join(''));",
+          "  return header + '.' + payload + '.' + sigB64;",
+          "}",
+          "function hmacHex(secret, msg) {",
+          "  return C.HmacSHA256(msg, secret).toString(C.enc.Hex);",
+          "}",
+          "const tenant = pm.collectionVariables.get('tenant_id') || 'maison-a';",
+          "const authSecret = pm.collectionVariables.get('auth_secret') || 'local-dev-hmac-secret-change-me-32bytes';",
+          "const now = Math.floor(Date.now() / 1000);",
+          "if (C) {",
+          "  const adminClaims = {",
+          "    sub: 'dev-admin', preferred_username: 'dev-admin', iss: 'ce-local-dev', aud: 'admin-bff',",
+          "    tenant: tenant, kind: 'SERVICE', roles: ['sys_admin'], realm_access: {roles: ['sys_admin']},",
+          "    scope: 'order:read order:write', acr: 'mfa', iat: now, nbf: now, exp: now + 3600, jti: 'pm-' + now",
+          "  };",
+          "  const serviceClaims = {",
+          "    sub: 'local-order-client', preferred_username: 'local-order-client', iss: 'ce-local-dev', aud: 'commerce-api',",
+          "    tenant: tenant, kind: 'SERVICE', roles: ['ops'], scope: 'order:write', acr: 'mfa',",
+          "    iat: now, nbf: now, exp: now + 3600, jti: 'pm-order-' + now",
+          "  };",
+          "  pm.collectionVariables.set('admin_token', mintJwt(authSecret, adminClaims));",
+          "  pm.collectionVariables.set('service_token', mintJwt(authSecret, serviceClaims));",
+          "  // Gateway-signed header canonical string for the current request.",
+          "  const path = pm.request.url.getPath();",
+          "  const method = pm.request.method;",
+          "  const ts = String(now);",
+          "  const canonical = ['gw-admin', 'gw-admin', 'sys_admin', tenant, '', '', '', '', method, path, ts].join('\\n');",
+          "  const gwSecret = pm.collectionVariables.get('gateway_secret') || 'local-dev-gateway-hmac-secret-change-me';",
+          "  pm.collectionVariables.set('gateway_ts', ts);",
+          "  pm.collectionVariables.set('gateway_sig', 'sha256=' + hmacHex(gwSecret, canonical));",
+          "  // Integration Baison callback signature: HMAC(secret, timestamp + \".\" + rawBody)",
+          "  const intBody = '{\"orderNo\":\"ORD-CB-001\",\"status\":\"SHIPPED\"}';",
+          "  const intTs = String(now);",
+          "  const intSecret = pm.collectionVariables.get('integration_secret') || 'local-dev-integration-callback-secret-change-me';",
+          "  pm.collectionVariables.set('integration_body', intBody);",
+          "  pm.collectionVariables.set('integration_ts', intTs);",
+          "  pm.collectionVariables.set('integration_sig', 'sha256=' + hmacHex(intSecret, intTs + '.' + intBody));",
+          "  // Payment WeChat local HMAC contract: HMAC(secret, provider\\ntimestamp\\nnonce\\npayload)",
+          "  const payBody = '{\"out_trade_no\":\"PAY-NOT-REAL\",\"trade_state\":\"SUCCESS\"}';",
+          "  const payTs = String(now);",
+          "  const payNonce = 'pm-nonce-' + now;",
+          "  const paySecret = pm.collectionVariables.get('payment_wechat_secret') || 'local-dev-wechat-callback-secret-change-me';",
+          "  pm.collectionVariables.set('payment_body', payBody);",
+          "  pm.collectionVariables.set('payment_ts', payTs);",
+          "  pm.collectionVariables.set('payment_nonce', payNonce);",
+          "  pm.collectionVariables.set('payment_sig', hmacHex(paySecret, 'wechat\\n' + payTs + '\\n' + payNonce + '\\n' + payBody));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_admin",
+      "value": "http://127.0.0.1:8104"
+    },
+    {
+      "key": "base_commerce",
+      "value": "http://127.0.0.1:8110"
+    },
+    {
+      "key": "base_payment",
+      "value": "http://127.0.0.1:8111"
+    },
+    {
+      "key": "base_integration",
+      "value": "http://127.0.0.1:8112"
+    },
+    {
+      "key": "base_management",
+      "value": "http://127.0.0.1:8113"
+    },
+    {
+      "key": "tenant_id",
+      "value": "maison-a"
+    },
+    {
+      "key": "auth_secret",
+      "value": "local-dev-hmac-secret-change-me-32bytes"
+    },
+    {
+      "key": "gateway_secret",
+      "value": "local-dev-gateway-hmac-secret-change-me"
+    },
+    {
+      "key": "payment_wechat_secret",
+      "value": "local-dev-wechat-callback-secret-change-me"
+    },
+    {
+      "key": "integration_secret",
+      "value": "local-dev-integration-callback-secret-change-me"
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "service_token",
+      "value": ""
+    },
+    {
+      "key": "release_no",
+      "value": ""
+    },
+    {
+      "key": "payment_id",
+      "value": "1"
+    },
+    {
+      "key": "order_no",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Health & Admin Auth",
+      "item": [
+        {
+          "name": "Admin health (no tenant)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_admin}}/admin/api/v1/health",
+              "host": [
+                "{{base_admin}}/admin/api/v1/health"
+              ],
+              "path": [
+                "admin",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin dev login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_admin}}/admin/api/v1/auth/login",
+              "host": [
+                "{{base_admin}}/admin/api/v1/auth/login"
+              ],
+              "path": [
+                "admin",
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"admin\",\"password\":\"local-dev\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json(); if (j.data && j.data.token) { pm.collectionVariables.set('admin_token', j.data.token); }",
+                  "pm.test('login success', pm.response.code === 200 && j.data && j.data.success === true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin protected without token (expect 401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "spoofed",
+                "type": "text"
+              },
+              {
+                "key": "X-Roles",
+                "value": "sys_admin",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_admin}}/admin/api/v1/orders?page=0&size=5",
+              "host": [
+                "{{base_admin}}/admin/api/v1/orders?page=0&size=5"
+              ],
+              "path": [
+                "admin",
+                "api",
+                "v1",
+                "orders?page=0&size=5"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin protected with token (auth accepted; downstream may be 5xx)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_admin}}/admin/api/v1/orders?page=0&size=5",
+              "host": [
+                "{{base_admin}}/admin/api/v1/orders?page=0&size=5"
+              ],
+              "path": [
+                "admin",
+                "api",
+                "v1",
+                "orders?page=0&size=5"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01 Commerce Runtime",
+      "item": [
+        {
+          "name": "Create order (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{service_token}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-key-1",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_commerce}}/api/v1/orders",
+              "host": [
+                "{{base_commerce}}/api/v1/orders"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channel\":\"WEB\",\"storeCode\":\"S001\",\"currency\":\"CNY\",\"customerId\":\"1001\",\"items\":[{\"sku\":\"SKU-001\",\"quantity\":1,\"price\":199.00}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', pm.response.code === 201); const j = pm.response.json(); if (j.orderNo) pm.collectionVariables.set('order_no', j.orderNo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay same key (idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{service_token}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-key-1",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_commerce}}/api/v1/orders",
+              "host": [
+                "{{base_commerce}}/api/v1/orders"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channel\":\"WEB\",\"storeCode\":\"S001\",\"currency\":\"CNY\",\"customerId\":\"1001\",\"items\":[{\"sku\":\"SKU-001\",\"quantity\":1,\"price\":199.00}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('idempotent orderNo', pm.response.code === 201 && pm.response.json().orderNo === pm.collectionVariables.get('order_no'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing tenant (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{service_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-key-2",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_commerce}}/api/v1/orders",
+              "host": [
+                "{{base_commerce}}/api/v1/orders"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channel\":\"WEB\",\"currency\":\"CNY\",\"items\":[{\"sku\":\"SKU-001\",\"quantity\":1,\"price\":199.00}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tenant required', pm.response.code === 403 && pm.response.text().indexOf('TENANT_SCOPE_REQUIRED') >= 0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant mismatch (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{service_token}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "maison-b",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-key-3",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_commerce}}/api/v1/orders",
+              "host": [
+                "{{base_commerce}}/api/v1/orders"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channel\":\"WEB\",\"currency\":\"CNY\",\"items\":[{\"sku\":\"SKU-001\",\"quantity\":1,\"price\":199.00}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tenant mismatch', pm.response.code === 403 && pm.response.text().indexOf('TENANT_MISMATCH') >= 0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-token",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-key-4",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_commerce}}/api/v1/orders",
+              "host": [
+                "{{base_commerce}}/api/v1/orders"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channel\":\"WEB\",\"currency\":\"CNY\",\"items\":[{\"sku\":\"SKU-001\",\"quantity\":1,\"price\":199.00}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('unauthorized', pm.response.code === 401);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Payment Runtime & Callbacks",
+      "item": [
+        {
+          "name": "Create payment (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments",
+              "host": [
+                "{{base_payment}}/api/v1/payments"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderNo\":\"ORD-PM-001\",\"amount\":199.00,\"currency\":\"CNY\",\"paymentMethod\":\"ALIPAY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('payment created', pm.response.code === 200 && pm.response.json().data.status === 'CREATED'); const d = pm.response.json().data; if (d) { pm.collectionVariables.set('payment_id', d.id); pm.collectionVariables.set('payment_no', d.paymentNo); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing tenant (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments",
+              "host": [
+                "{{base_payment}}/api/v1/payments"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderNo\":\"ORD-PM-002\",\"amount\":1.00,\"currency\":\"CNY\",\"paymentMethod\":\"ALIPAY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tenant required', pm.response.code === 403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Callback missing headers (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments/wechat-pay/callback",
+              "host": [
+                "{{base_payment}}/api/v1/payments/wechat-pay/callback"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "wechat-pay",
+                "callback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"out_trade_no\":\"PAY-NOT-REAL\",\"trade_state\":\"SUCCESS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bad request', pm.response.code === 400);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Callback invalid signature (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Timestamp",
+                "value": "{{payment_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Nonce",
+                "value": "{{payment_nonce}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Signature",
+                "value": "0000000000000000000000000000000000000000000000000000000000000000",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments/wechat-pay/callback",
+              "host": [
+                "{{base_payment}}/api/v1/payments/wechat-pay/callback"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "wechat-pay",
+                "callback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"out_trade_no\":\"PAY-NOT-REAL\",\"trade_state\":\"SUCCESS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('forbidden invalid signature', pm.response.code === 403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Callback valid local HMAC signature (accepted/rejected unknown payment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Timestamp",
+                "value": "{{payment_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Nonce",
+                "value": "{{payment_nonce}}",
+                "type": "text"
+              },
+              {
+                "key": "Wechatpay-Signature",
+                "value": "{{payment_sig}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments/wechat-pay/callback",
+              "host": [
+                "{{base_payment}}/api/v1/payments/wechat-pay/callback"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "wechat-pay",
+                "callback"
+              ]
+            },
+            "description": "Valid signature must pass verification; unknown paymentNo returns a domain error (4xx), never marks a payment paid. To test a real success, set out_trade_no to an existing payment_no and adjust body/secret.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{payment_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark paid without internal token (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_payment}}/api/v1/payments/{{payment_id}}/pay",
+              "host": [
+                "{{base_payment}}/api/v1/payments/{{payment_id}}/pay"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "{{payment_id}}",
+                "pay"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"thirdPartyTxId\":\"FORGED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('internal token required', pm.response.code === 403);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Integration Runtime & Callbacks",
+      "item": [
+        {
+          "name": "Baison callback invalid signature (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Timestamp",
+                "value": "{{integration_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Sign",
+                "value": "sha256=0000000000000000000000000000000000000000000000000000000000000000",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_integration}}/callbacks/baison/status",
+              "host": [
+                "{{base_integration}}/callbacks/baison/status"
+              ],
+              "path": [
+                "callbacks",
+                "baison",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderNo\":\"ORD-CB-001\",\"status\":\"SHIPPED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected', pm.response.code === 403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Baison callback valid signature (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Timestamp",
+                "value": "{{integration_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Sign",
+                "value": "{{integration_sig}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_integration}}/callbacks/baison/status",
+              "host": [
+                "{{base_integration}}/callbacks/baison/status"
+              ],
+              "path": [
+                "callbacks",
+                "baison",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{integration_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted', pm.response.code === 200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Baison callback replay (idempotent 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Timestamp",
+                "value": "{{integration_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Baison-Sign",
+                "value": "{{integration_sig}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_integration}}/callbacks/baison/status",
+              "host": [
+                "{{base_integration}}/callbacks/baison/status"
+              ],
+              "path": [
+                "callbacks",
+                "baison",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{integration_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('replay accepted idempotently', pm.response.code === 200);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Management Policy Governance",
+      "item": [
+        {
+          "name": "Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenantId\":\"{{tenant_id}}\",\"maisonId\":\"{{tenant_id}}\",\"contentJson\":\"{\\\"checkout\\\":{\\\"maxLines\\\":20,\\\"currency\\\":\\\"CNY\\\"}}\",\"actor\":\"alice\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('draft', pm.response.code === 200); const j = pm.response.json(); pm.collectionVariables.set('release_no', j.data.releaseNo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/validate",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/validate"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "validate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"actor\":\"bob\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Self-approve must fail (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/approve",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/approve"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "approve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"actor\":\"alice\",\"comment\":\"self\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('SoD', pm.response.code === 403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Independent approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/approve",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/approve"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "approve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"actor\":\"bob\",\"comment\":\"approved\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Prepare",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/prepare",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/prepare"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "prepare"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"actor\":\"bob\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Activate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/activate",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/activate"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "activate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"actor\":\"bob\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('activated', pm.response.code === 200 && pm.response.json().data.status === 'ACTIVE');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get active release",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/active?tenantId={{tenant_id}}&maisonId={{tenant_id}}",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/active?tenantId={{tenant_id}}&maisonId={{tenant_id}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "active?tenantId={{tenant_id}}&maisonId={{tenant_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify active snapshot signature",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/verify?tenantId={{tenant_id}}&maisonId={{tenant_id}}",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/verify?tenantId={{tenant_id}}&maisonId={{tenant_id}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "verify?tenantId={{tenant_id}}&maisonId={{tenant_id}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('valid signature/hash', pm.response.code === 200 && pm.response.json().data.valid === true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rollback creates new draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_management}}/api/v1/policy-releases/{{release_no}}/rollback",
+              "host": [
+                "{{base_management}}/api/v1/policy-releases/{{release_no}}/rollback"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "policy-releases",
+                "{{release_no}}",
+                "rollback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenantId\":\"{{tenant_id}}\",\"maisonId\":\"{{tenant_id}}\",\"actor\":\"bob\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('new draft returned', pm.response.code === 200 && pm.response.json().data.status === 'DRAFT');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Private Gateway Signed Headers (admin-bff header mode)",
+      "item": [
+        {
+          "name": "Signed gateway headers (requires CE_ADMIN_AUTH_MODE=headers + secret)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "gw-admin",
+                "type": "text"
+              },
+              {
+                "key": "X-Username",
+                "value": "gw-admin",
+                "type": "text"
+              },
+              {
+                "key": "X-Roles",
+                "value": "sys_admin",
+                "type": "text"
+              },
+              {
+                "key": "X-CE-Tenant-Id",
+                "value": "{{tenant_id}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Gateway-Timestamp",
+                "value": "{{gateway_ts}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Gateway-Signature",
+                "value": "{{gateway_sig}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_admin}}/admin/api/v1/orders?page=0&size=5",
+              "host": [
+                "{{base_admin}}/admin/api/v1/orders?page=0&size=5"
+              ],
+              "path": [
+                "admin",
+                "api",
+                "v1",
+                "orders?page=0&size=5"
+              ]
+            },
+            "description": "Start admin-bff with CE_ADMIN_AUTH_MODE=headers, CE_ADMIN_TRUSTED_HEADERS=true and CE_GATEWAY_HMAC_SECRET matching gateway_secret. Spoofing X-Roles/X-User-Id without matching signature fails with 401."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

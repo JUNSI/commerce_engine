@@ -8,9 +8,9 @@ import java.util.regex.Pattern;
 @Component
 public class PiiMasker {
 
-    private static final Pattern PHONE_PATTERN = Pattern.compile("(1\\d{2})\\d{4}(\\d{4})");
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("(^[^@]{2})[^@]*(@.*)");
-    private static final Pattern ID_CARD_PATTERN = Pattern.compile("(\\d{4})\\d{10}(\\d{4})");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("(?<!\\d)(1\\d{2})\\d{4}(\\d{4})(?!\\d)");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("([^@\\s]{1,2})[^@\\s]*(@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+    private static final Pattern ID_CARD_PATTERN = Pattern.compile("(?<!\\d)(\\d{4})\\d{10}(\\d{3}[\\dXx])(?!\\d)");
 
     public String maskPhone(String phone) {
         if (phone == null || phone.length() != 11) return phone;
@@ -34,7 +34,7 @@ public class PiiMasker {
             return maskString(str);
         }
         if (obj instanceof Map<?, ?> map) {
-            Map<Object, Object> result = new java.util.HashMap<>();
+            Map<Object, Object> result = new java.util.LinkedHashMap<>();
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 Object key = entry.getKey();
                 Object value = entry.getValue();
@@ -69,9 +69,9 @@ public class PiiMasker {
     }
 
     private String maskString(String str) {
-        if (str.matches("1\\d{10}")) return maskPhone(str);
-        if (str.matches("\\d{17}[\\dXx]")) return maskIdCard(str);
-        if (str.contains("@")) return maskEmail(str);
-        return str;
+        String masked = PHONE_PATTERN.matcher(str).replaceAll("$1****$2");
+        masked = ID_CARD_PATTERN.matcher(masked).replaceAll("$1**********$2");
+        masked = EMAIL_PATTERN.matcher(masked).replaceAll("$1****$2");
+        return masked;
     }
 }

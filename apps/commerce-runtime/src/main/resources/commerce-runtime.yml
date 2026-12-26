@@ -6,6 +6,31 @@ spring:
   profiles:
     active: ${CE_COMMERCE_ROLE:commerce-api}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
+
+
 ---
 spring:
   config:
@@ -35,24 +60,97 @@ spring:
     activate:
       on-profile: commerce-api,commerce-worker
   datasource:
-    url: ${CE_COMMERCE_DB_URL:jdbc:h2:mem:commerce_db;DB_CLOSE_DELAY=-1}
+    url: ${CE_COMMERCE_DB_URL:jdbc:h2:mem:commerce_db;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_LOWER=TRUE}
     username: ${CE_COMMERCE_DB_USER:sa}
     password: ${CE_COMMERCE_DB_PASSWORD:}
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: ${CE_JPA_DDL_AUTO:none}
     properties:
       hibernate:
         dialect: ${CE_COMMERCE_DIALECT:org.hibernate.dialect.H2Dialect}
   flyway:
     enabled: true
-    locations: classpath:db/migration,classpath:db/ce-application/commerce
+    locations: classpath:db/ce-application/commerce
     baseline-on-migrate: true
 
 # Feature toggles
 ce:
   runtime:
     enabled: true
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+  quote:
+    enforce: ${CE_QUOTE_ENFORCE:false}
+    expiry-minutes: ${CE_QUOTE_EXPIRY_MINUTES:15}
+  spokes:
+    antifraud:
+      mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
+      endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+  channels:
+    extended-enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}
+  dtc:
+    channel-identity-enforcement:
+      enabled: ${CE_DTC_CHANNEL_IDENTITY_ENFORCEMENT_ENABLED:false}
+  customization:
+    enabled: ${CE_CUSTOMIZATION_ENABLED:false}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  management:
+    url: ${CE_MANAGEMENT_URL:}
+  integration:
+    url: ${CE_INTEGRATION_URL:http://integration-runtime:8080}
+  payment:
+    url: ${CE_PAYMENT_URL:http://payment-runtime:8080}
+  rma:
+    enabled: ${CE_RMA_ENABLED:false}
+    external-closure-enabled: ${CE_RMA_EXTERNAL_CLOSURE_ENABLED:false}
+  order:
+    orchestration:
+      enabled: ${CE_ORDER_ORCHESTRATION_ENABLED:false}
+    crm-identity-verify:
+      enabled: ${CE_ORDER_CRM_IDENTITY_VERIFY_ENABLED:false}
+    carrier-fulfillment:
+      enabled: ${CE_ORDER_CARRIER_FULFILLMENT_ENABLED:false}
+    oms-status-query:
+      enabled: ${CE_ORDER_OMS_STATUS_QUERY_ENABLED:false}
+    antifraud:
+      via-integration:
+        enabled: ${CE_ORDER_ANTIFRAUD_VIA_INTEGRATION_ENABLED:false}
+  notifications:
+    events:
+      enabled: ${CE_NOTIFICATIONS_EVENTS_ENABLED:false}
+      timeout-ms: ${CE_NOTIFICATIONS_EVENTS_TIMEOUT_MS:2000}
+  inventory:
+    reservation:
+      enabled: ${CE_INVENTORY_RESERVATION_ENABLED:false}
+      ttl-minutes: ${CE_INVENTORY_RESERVATION_TTL_MINUTES:20}
+      expiry-sweep-enabled: ${CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_ENABLED:false}
+      expiry-sweep-ms: ${CE_INVENTORY_RESERVATION_EXPIRY_SWEEP_MS:60000}
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:enforce}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    store: ${CE_QUOTA_STORE:jdbc}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  outbox:
+    relay:
+      enabled: ${CE_OUTBOX_RELAY_ENABLED:false}
+  identity:
+    jwt:
+      jwks-url: ${KEYCLOAK_JWKS_URL:}
+      issuer: ${KEYCLOAK_ISSUER:}
+      audience: ${CE_IDENTITY_AUDIENCE:}
+      hmac-secret: ${CE_IDENTITY_HMAC_SECRET:}
+      require-mfa: ${CE_IDENTITY_REQUIRE_MFA:false}
+      require-tenant: true
   inbox:
-    enabled: false
-    queue: commerce.inbox
+    enabled: ${CE_INBOX_ENABLED:false}
+    queue: ${CE_INBOX_QUEUE:commerce.inbox}
+    routing-keys: ${CE_INBOX_ROUTING_KEYS:payment.settlement.recorded.v1}

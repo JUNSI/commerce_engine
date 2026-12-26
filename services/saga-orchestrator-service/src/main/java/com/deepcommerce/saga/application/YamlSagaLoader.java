@@ -36,11 +36,11 @@ public class YamlSagaLoader {
                     log.warn("Skipping YAML saga definition with no type in {}", resource.getFilename());
                     continue;
                 }
-                if (def.getSteps() == null) {
+                if (def.getSteps().isEmpty()) {
                     log.warn("Skipping YAML saga definition {} with no steps in {}", def.getType(), resource.getFilename());
                     continue;
                 }
-                registry.register(def);
+                registry.registerBaseline(def);
                 log.info("Loaded YAML saga definition: {} from {} with {} steps", def.getType(), resource.getFilename(), def.getSteps().size());
                 for (SagaDefinition.StepDef step : def.getSteps()) {
                     log.info("  Step: name={}, service={}, action={}, timeout={}, compensation={}, async={}",

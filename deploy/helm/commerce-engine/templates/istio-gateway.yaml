@@ -1,4 +1,7 @@
 {{- if .Values.istio.enabled }}
+# Public ingress gateway. Only public VirtualServices (currently bff-web's
+# /api/web/ route) attach to it; admin-bff-service is never attached to this
+# gateway unless istio.adminPublicEnabled is explicitly enabled (not for prod).
 ---
 apiVersion: networking.istio.io/v1beta1
 kind: Gateway

@@ -20,11 +20,13 @@ public interface SagaDefinition {
     @AllArgsConstructor
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     class StepDef {
+        private String id;
         private String name;
         private String type;
         private String service;
         private String action;
         @com.fasterxml.jackson.annotation.JsonProperty("compensation")
+        @com.fasterxml.jackson.annotation.JsonAlias({"compensateAction"})
         private String compensateAction;
         private String description;
         private Boolean async;
@@ -32,10 +34,15 @@ public interface SagaDefinition {
         private Integer retry;
         private String wait;
         @com.fasterxml.jackson.annotation.JsonProperty("on_result")
+        @com.fasterxml.jackson.annotation.JsonAlias({"onResult"})
         private Map<String, String> onResult;
         @com.fasterxml.jackson.annotation.JsonProperty("timeout_action")
+        @com.fasterxml.jackson.annotation.JsonAlias({"timeoutAction"})
         private String timeoutAction;
         private String input;
         private String output;
+        private String notes;
+        @com.fasterxml.jackson.annotation.JsonProperty("when")
+        private String whenCondition;
     }
 }

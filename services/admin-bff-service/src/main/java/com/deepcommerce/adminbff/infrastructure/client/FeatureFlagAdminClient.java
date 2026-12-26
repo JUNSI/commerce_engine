@@ -24,7 +24,7 @@ public class FeatureFlagAdminClient {
             return featureFlagStub.listFeatureFlags(req).getFlagsList();
         } catch (Exception e) {
             log.warn("Failed to list feature flags: {}", e.getMessage());
-            return List.of();
+            throw new IllegalStateException("Legacy feature flag read service is unavailable");
         }
     }
 

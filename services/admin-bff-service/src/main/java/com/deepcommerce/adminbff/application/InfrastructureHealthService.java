@@ -1,33 +1,88 @@
 package com.deepcommerce.adminbff.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * DC infrastructure health probe service.
- * Checks real connectivity to DB, MQ, Redis, and all 24+ downstream services.
+ *
+ * <p>Probes DB/MQ/Redis and all registered downstream services in parallel using a bounded
+ * thread pool and an overall timeout, then caches the snapshot for a short TTL so DC polling
+ * cannot pile up slow sequential probes. Every probe result is structured with
+ * {@code status/source/reason/checkedAt/responseTimeMs}.</p>
  */
 @Slf4j
 @Service
 public class InfrastructureHealthService {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final JdbcTemplate jdbcTemplate;
     private final RabbitTemplate rabbitTemplate;
     private final StringRedisTemplate redisTemplate;
     private final WebClient.Builder webClientBuilder;
 
-    private static final List<ServiceEndpoint> SERVICES = List.of(
+    @Value("${ce.admin.health.probe-timeout-ms:800}")
+    private long probeTimeoutMs = 800;
+
+    @Value("${ce.admin.health.overall-timeout-ms:2500}")
+    private long overallTimeoutMs = 2500;
+
+    @Value("${ce.admin.health.cache-ttl-ms:15000}")
+    private long cacheTtlMs = 15_000;
+
+    @Value("${ce.admin.health.self-url:http://localhost:${server.port:8104}}")
+    private String selfServiceUrl = "http://localhost:8104";
+
+    /** Legacy services are not deployed by default; keep them out of default health polling. */
+    @Value("${ce.admin.health.probe-legacy-services:false}")
+    private boolean probeLegacyServices = false;
+
+    @Value("${service.order.url:http://commerce-runtime:8080}")
+    private String commerceRuntimeUrl = "http://commerce-runtime:8080";
+
+    @Value("${service.payment.url:http://payment-runtime:8080}")
+    private String paymentRuntimeUrl = "http://payment-runtime:8080";
+
+    @Value("${service.integration.url:http://integration-runtime:8080}")
+    private String integrationRuntimeUrl = "http://integration-runtime:8080";
+
+    @Value("${service.management.url:http://management-runtime:8080}")
+    private String managementRuntimeUrl = "http://management-runtime:8080";
+
+    private final ExecutorService probeExecutor;
+    private final Object cacheLock = new Object();
+    private volatile CachedProbe cached;
+
+    private static final List<ServiceEndpoint> LEGACY_SERVICES = List.of(
         // Core services
         new ServiceEndpoint("order-service", "http://ce-order-service:8081"),
         new ServiceEndpoint("payment-service", "http://ce-payment-service:8082"),
@@ -52,7 +107,6 @@ public class InfrastructureHealthService {
         new ServiceEndpoint("scheduler-service", "http://ce-scheduler-service:8101"),
         new ServiceEndpoint("saga-orchestrator-service", "http://ce-saga-orchestrator-service:8102"),
         new ServiceEndpoint("auth-forwarder-service", "http://ce-auth-forwarder-service:8103"),
-        new ServiceEndpoint("admin-bff-service", "http://ce-admin-bff-service:8104"),
         new ServiceEndpoint("admin-domain-service", "http://ce-admin-domain-service:8080"),
         // BFF layer
         new ServiceEndpoint("bff-crc-service", "http://ce-bff-crc:8305"),
@@ -88,158 +142,344 @@ public class InfrastructureHealthService {
         this.rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
         this.redisTemplate = redisTemplate;
         this.webClientBuilder = webClientBuilder;
+        AtomicInteger threadCounter = new AtomicInteger();
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "dc-health-probe-" + threadCounter.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        this.probeExecutor = Executors.newFixedThreadPool(32, threadFactory);
+    }
+
+    private List<ServiceEndpoint> allEndpoints() {
+        List<ServiceEndpoint> all = new ArrayList<>();
+        all.add(new ServiceEndpoint("admin-bff-service", selfServiceUrl));
+        all.add(new ServiceEndpoint("commerce-runtime", commerceRuntimeUrl));
+        all.add(new ServiceEndpoint("payment-runtime", paymentRuntimeUrl));
+        all.add(new ServiceEndpoint("integration-runtime", integrationRuntimeUrl));
+        all.add(new ServiceEndpoint("management-runtime", managementRuntimeUrl));
+        if (probeLegacyServices) {
+            all.addAll(LEGACY_SERVICES);
+        }
+        return all;
+    }
+
+    @PreDestroy
+    void shutdown() {
+        probeExecutor.shutdownNow();
     }
 
     public Map<String, Object> probeAll() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("database", probeDatabase());
-        result.put("rabbitmq", probeRabbitMQ());
-        result.put("redis", probeRedis());
-        for (ServiceEndpoint svc : SERVICES) {
-            result.put(svc.name, probeService(svc.url, svc.name));
+        long now = System.currentTimeMillis();
+        CachedProbe snapshot = cached;
+        if (snapshot != null && snapshot.expiresAtMillis > now) {
+            return deepCopy(snapshot.data);
         }
-        return result;
+        synchronized (cacheLock) {
+            now = System.currentTimeMillis();
+            snapshot = cached;
+            if (snapshot != null && snapshot.expiresAtMillis > now) {
+                return deepCopy(snapshot.data);
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            Map<String, Future<Map<String, Object>>> futures = new LinkedHashMap<>();
+            futures.put("database", probeExecutor.submit(this::probeDatabase));
+            futures.put("rabbitmq", probeExecutor.submit(this::probeRabbitMQ));
+            futures.put("redis", probeExecutor.submit(this::probeRedis));
+            for (ServiceEndpoint svc : allEndpoints()) {
+                String url = "admin-bff-service".equals(svc.name) ? selfServiceUrl : svc.url;
+                futures.put(svc.name, probeExecutor.submit(() -> probeService(url, svc.name)));
+            }
+            long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(overallTimeoutMs, 1));
+            for (Map.Entry<String, Future<Map<String, Object>>> entry : futures.entrySet()) {
+                String name = entry.getKey();
+                String source = sourceForProbe(name);
+                Future<Map<String, Object>> future = entry.getValue();
+                long remaining = deadlineNanos - System.nanoTime();
+                if (remaining <= 0) {
+                    future.cancel(true);
+                    result.put(name, failureStatus(source, "PROBE_TIMEOUT", "Overall health probe timeout exceeded", 0));
+                    continue;
+                }
+                try {
+                    result.put(name, future.get(remaining, TimeUnit.NANOSECONDS));
+                } catch (TimeoutException e) {
+                    future.cancel(true);
+                    result.put(name, failureStatus(source, "PROBE_TIMEOUT", "Health probe timed out", overallTimeoutMs));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    result.put(name, failureStatus(source, "PROBE_INTERRUPTED", "Health probe interrupted", 0));
+                } catch (ExecutionException e) {
+                    result.put(name, failureStatus(source, classifyFailure(e.getCause()),
+                            "Health probe failed", 0));
+                }
+            }
+            cached = new CachedProbe(deepCopy(result), System.currentTimeMillis() + Math.max(cacheTtlMs, 0));
+            return result;
+        }
+    }
+
+    /** Returns the cached probe snapshot without triggering probes, or null when no fresh snapshot exists. */
+    public Map<String, Object> cachedSnapshot() {
+        CachedProbe snapshot = cached;
+        if (snapshot == null || snapshot.expiresAtMillis <= System.currentTimeMillis()) {
+            return null;
+        }
+        return deepCopy(snapshot.data);
     }
 
     public Map<String, Object> probeServiceByName(String serviceName) {
-        String normalized = serviceName;
-        if (!normalized.endsWith("-service")) {
-            normalized = normalized + "-service";
+        if (serviceName == null || serviceName.isBlank()) {
+            return unknownServiceStatus("unknown");
         }
-        final String lookupName = normalized;
-        return SERVICES.stream()
-                .filter(s -> s.name.equals(lookupName))
-                .findFirst()
-                .map(s -> probeService(s.url, s.name))
-                .orElseGet(() -> {
-                    Map<String, Object> err = new LinkedHashMap<>();
-                    err.put("status", "UNKNOWN");
-                    err.put("detail", "Service not found in registry: " + serviceName);
-                    err.put("responseTimeMs", 0);
-                    return err;
-                });
+        String raw = serviceName.trim();
+        String normalized = raw.endsWith("-service") ? raw : raw + "-service";
+        CachedProbe snapshot = cached;
+        if (snapshot != null && snapshot.expiresAtMillis > System.currentTimeMillis()) {
+            if (snapshot.data.get(raw) instanceof Map<?, ?> cachedRaw) return deepCopyMap(cachedRaw);
+            if (snapshot.data.get(normalized) instanceof Map<?, ?> cachedStatus) return deepCopyMap(cachedStatus);
+        }
+        for (ServiceEndpoint svc : allEndpoints()) {
+            if (svc.name.equals(raw) || svc.name.equals(normalized)) {
+                String url = "admin-bff-service".equals(svc.name) ? selfServiceUrl : svc.url;
+                // Single-service lookups still refresh the bounded shared cache so subsequent
+                // list/detail traffic cannot bypass the TTL cache and multiply probes.
+                Map<String, Object> batch = probeAll();
+                if (batch.get(svc.name) instanceof Map<?, ?> cachedValue) {
+                    return deepCopyMap((Map<String, Object>) cachedValue);
+                }
+                return probeService(url, svc.name);
+            }
+        }
+        return unknownServiceStatus(serviceName);
     }
 
     public List<String> listServiceNames() {
-        return SERVICES.stream().map(s -> s.name).toList();
+        return allEndpoints().stream().map(s -> s.name).toList();
     }
 
     public Map<String, Object> probeDatabase() {
-        Instant start = Instant.now();
-        Map<String, Object> status = new LinkedHashMap<>();
+        long start = System.currentTimeMillis();
         try {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-            status.put("status", "UP");
-            status.put("detail", "Connected");
+            return status("UP", "jdbc", "CONNECTED", "Connected", start);
         } catch (Exception e) {
-            status.put("status", "DOWN");
-            status.put("detail", e.getMessage());
-            log.warn("Database health check failed: {}", e.getMessage());
+            log.warn("Database health check failed: {}", e.getClass().getSimpleName());
+            return status("DOWN", "jdbc", classifyFailure(e), "Database connection failed", start);
         }
-        status.put("responseTimeMs", Duration.between(start, Instant.now()).toMillis());
-        return status;
     }
 
     public Map<String, Object> probeRabbitMQ() {
-        Instant start = Instant.now();
-        Map<String, Object> status = new LinkedHashMap<>();
+        long start = System.currentTimeMillis();
         if (rabbitTemplate == null) {
-            status.put("status", "DISABLED");
-            status.put("detail", "RabbitMQ not configured in this environment");
-            status.put("responseTimeMs", 0);
-            return status;
+            return status("DISABLED", "amqp", "NOT_CONFIGURED",
+                    "RabbitMQ not configured in this environment", start);
         }
         try {
             rabbitTemplate.execute(channel -> {
                 channel.queueDeclarePassive("health.check");
                 return true;
             });
-            status.put("status", "UP");
-            status.put("detail", "Connected");
+            return status("UP", "amqp", "CONNECTED", "Connected", start);
         } catch (Exception e) {
             try {
                 rabbitTemplate.getConnectionFactory().createConnection().close();
-                status.put("status", "UP");
-                status.put("detail", "Connected (queue not declared)");
+                return status("UP", "amqp", "CONNECTED", "Connected (queue not declared)", start);
             } catch (Exception connEx) {
-                status.put("status", "DOWN");
-                status.put("detail", connEx.getMessage());
-                log.warn("RabbitMQ health check failed: {}", connEx.getMessage());
+                log.warn("RabbitMQ health check failed: {}", connEx.getClass().getSimpleName());
+                return status("DOWN", "amqp", classifyFailure(connEx), "RabbitMQ connection failed", start);
             }
         }
-        status.put("responseTimeMs", Duration.between(start, Instant.now()).toMillis());
-        return status;
     }
 
     public Map<String, Object> probeRedis() {
-        Instant start = Instant.now();
-        Map<String, Object> status = new LinkedHashMap<>();
+        long start = System.currentTimeMillis();
         try {
             String pong = redisTemplate.getConnectionFactory()
                     .getConnection()
                     .ping();
             if ("PONG".equalsIgnoreCase(pong)) {
-                status.put("status", "UP");
-                status.put("detail", "PONG");
-            } else {
-                status.put("status", "DOWN");
-                status.put("detail", "Unexpected response: " + pong);
+                return status("UP", "redis", "PONG", "PONG", start);
             }
+            return status("DOWN", "redis", "UNEXPECTED_RESPONSE", "Unexpected Redis response", start);
         } catch (Exception e) {
-            status.put("status", "DOWN");
-            status.put("detail", e.getMessage());
-            log.warn("Redis health check failed: {}", e.getMessage());
+            log.warn("Redis health check failed: {}", e.getClass().getSimpleName());
+            return status("DOWN", "redis", classifyFailure(e), "Redis connection failed", start);
         }
-        status.put("responseTimeMs", Duration.between(start, Instant.now()).toMillis());
-        return status;
     }
 
     public Map<String, Object> probeService(String baseUrl, String serviceName) {
-        Instant start = Instant.now();
-        Map<String, Object> status = new LinkedHashMap<>();
-        // Self-probe: admin-bff's actuator includes grpcChannel which may be TRANSIENT_FAILURE
-        // due to downstream service IP changes. The service itself is healthy.
-        if ("admin-bff-service".equals(serviceName)) {
-            status.put("status", "UP");
-            status.put("detail", "Self probe: service is running");
-            status.put("responseTimeMs", 0);
-            return status;
-        }
+        long start = System.currentTimeMillis();
+        WebClient client = webClientBuilder.build();
+        Duration timeout = Duration.ofMillis(Math.max(probeTimeoutMs, 50));
         try {
-            String response = webClientBuilder.build()
-                    .get()
+            String response = client.get()
                     .uri(baseUrl + "/actuator/health")
                     .retrieve()
                     .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(3))
-                    .block();
-            boolean up = response != null && response.contains("UP");
-            status.put("status", up ? "UP" : "DOWN");
-            status.put("detail", response != null ? response : "Empty response");
-        } catch (org.springframework.web.reactive.function.client.WebClientResponseException.NotFound ex) {
-            // Actuator not available but service is reachable -> fallback to root probe
-            try {
-                webClientBuilder.build()
-                        .get()
-                        .uri(baseUrl + "/")
-                        .retrieve()
-                        .toBodilessEntity()
-                        .timeout(Duration.ofSeconds(2))
-                        .block();
-                status.put("status", "UP");
-                status.put("detail", "Service reachable (no actuator)");
-            } catch (Exception fallbackEx) {
-                status.put("status", "UP");
-                status.put("detail", "Service reachable (no actuator, root probe failed)");
+                    .timeout(timeout)
+                    .block(timeout.plusMillis(100));
+            String actuatorStatus = parseActuatorStatus(response);
+            if ("UP".equalsIgnoreCase(actuatorStatus)) {
+                return status("UP", "http-actuator", "ACTUATOR_UP", "Actuator reported UP", start);
             }
+            String safeStatus = actuatorStatus == null || actuatorStatus.isBlank()
+                    ? "UNKNOWN" : actuatorStatus.toUpperCase();
+            return status("DOWN", "http-actuator", "ACTUATOR_" + safeStatus,
+                    "Actuator reported " + safeStatus, start);
+        } catch (WebClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return probeRootFallback(client, baseUrl, start, timeout);
+            }
+            int code = ex.getStatusCode().value();
+            return status("DOWN", "http-actuator", "ACTUATOR_HTTP_" + code,
+                    "Actuator returned HTTP " + code, start);
         } catch (Exception e) {
-            status.put("status", "DOWN");
-            status.put("detail", e.getMessage());
-            log.warn("{} health check failed: {}", serviceName, e.getMessage());
+            String reason = classifyFailure(e);
+            log.warn("{} health check failed: {}", serviceName, reason);
+            return status("DOWN", "http-actuator", reason, "Health probe failed", start);
         }
-        status.put("responseTimeMs", Duration.between(start, Instant.now()).toMillis());
-        return status;
+    }
+
+    private Map<String, Object> probeRootFallback(WebClient client, String baseUrl, long start, Duration timeout) {
+        try {
+            Integer statusCode = client.get()
+                    .uri(baseUrl + "/")
+                    .exchangeToMono(response -> Mono.just(response.statusCode().value()))
+                    .timeout(timeout)
+                    .block(timeout.plusMillis(100));
+            if (statusCode != null && statusCode < 500) {
+                return status("UP", "http-root", "ROOT_REACHABLE",
+                        "Service reachable (no actuator)", start);
+            }
+            return status("DOWN", "http-root", "ROOT_PROBE_HTTP_ERROR",
+                    "Root probe returned HTTP " + (statusCode == null ? "unknown" : statusCode), start);
+        } catch (Exception fallbackEx) {
+            log.warn("Root fallback probe failed for {}: {}", baseUrl, classifyFailure(fallbackEx));
+            return status("DOWN", "http-root", "ROOT_PROBE_FAILED",
+                    "Service reachability probe failed", start);
+        }
+    }
+
+    private String parseActuatorStatus(String response) {
+        if (response == null || response.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = JSON.readTree(response);
+            JsonNode statusNode = node.get("status");
+            return statusNode != null ? statusNode.asText() : null;
+        } catch (Exception ignored) {
+            String trimmed = response.trim();
+            return trimmed.equalsIgnoreCase("UP") || trimmed.equalsIgnoreCase("DOWN") ? trimmed : null;
+        }
+    }
+
+    private Map<String, Object> status(String status, String source, String reason, String detail, long start) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        long latency = Math.max(0, System.currentTimeMillis() - start);
+        result.put("status", status);
+        result.put("source", source);
+        result.put("reason", reason);
+        result.put("detail", detail);
+        result.put("responseTimeMs", latency);
+        result.put("latencyMs", latency);
+        result.put("checkedAt", Instant.now().toString());
+        return result;
+    }
+
+    private String sourceForProbe(String name) {
+        return switch (name) {
+            case "database" -> "jdbc";
+            case "rabbitmq" -> "amqp";
+            case "redis" -> "redis";
+            default -> "http-actuator";
+        };
+    }
+
+    private Map<String, Object> failureStatus(String source, String reason, String detail, long latency) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "DOWN");
+        result.put("source", source);
+        result.put("reason", reason);
+        result.put("detail", detail);
+        result.put("responseTimeMs", latency);
+        result.put("latencyMs", latency);
+        result.put("checkedAt", Instant.now().toString());
+        return result;
+    }
+
+    private Map<String, Object> unknownServiceStatus(String serviceName) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "UNKNOWN");
+        result.put("source", "service-registry");
+        result.put("reason", "NOT_IN_REGISTRY");
+        result.put("detail", "Service not found in registry: " + serviceName);
+        result.put("responseTimeMs", 0);
+        result.put("latencyMs", 0);
+        result.put("checkedAt", Instant.now().toString());
+        return result;
+    }
+
+    private String classifyFailure(Throwable throwable) {
+        Throwable current = throwable;
+        int depth = 0;
+        while (current != null && depth++ < 8) {
+            if (current instanceof TimeoutException || current instanceof java.util.concurrent.TimeoutException) {
+                return "TIMEOUT";
+            }
+            if (current instanceof UnknownHostException) {
+                return "DNS_NOT_RESOLVED";
+            }
+            if (current instanceof ConnectException) {
+                return "CONNECTION_REFUSED";
+            }
+            String message = current.getMessage() == null ? "" : current.getMessage().toLowerCase(java.util.Locale.ROOT);
+            if (message.contains("timed out") || message.contains("timeout")) {
+                return "TIMEOUT";
+            }
+            if (message.contains("failed to resolve") || message.contains("unknownhost")
+                    || message.contains("name or service not known") || message.contains("nodename nor servname")) {
+                return "DNS_NOT_RESOLVED";
+            }
+            if (message.contains("connection refused")) {
+                return "CONNECTION_REFUSED";
+            }
+            current = current.getCause();
+        }
+        return "PROBE_FAILED";
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> deepCopy(Map<String, Object> source) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            copy.put(entry.getKey(), deepCopyValue(entry.getValue()));
+        }
+        return copy;
+    }
+
+    private Map<String, Object> deepCopyMap(Map<?, ?> source) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            copy.put(String.valueOf(entry.getKey()), deepCopyValue(entry.getValue()));
+        }
+        return copy;
+    }
+
+    private Object deepCopyValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return deepCopyMap(map);
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>();
+            for (Object item : list) copy.add(deepCopyValue(item));
+            return copy;
+        }
+        return value;
     }
 
     private record ServiceEndpoint(String name, String url) {}
+
+    private record CachedProbe(Map<String, Object> data, long expiresAtMillis) {}
 }

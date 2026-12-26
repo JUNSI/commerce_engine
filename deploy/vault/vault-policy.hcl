@@ -1,9 +1,17 @@
 # Vault Policy for Commerce Engine (R1-1501)
 # Applies to the 'commerce-engine' AppRole / Kubernetes auth role.
 
-# Allow reading secrets under secret/data/commerce/*
+# Allow reading secrets and storing PII references under secret/data/commerce/*
 path "secret/data/commerce/*" {
   capabilities = ["read", "list"]
+}
+
+path "secret/data/commerce/pii/*" {
+  capabilities = ["create", "update", "read", "delete", "list"]
+}
+
+path "secret/metadata/commerce/pii/*" {
+  capabilities = ["read", "list", "delete"]
 }
 
 # Allow listing secret metadata under secret/metadata/commerce/*

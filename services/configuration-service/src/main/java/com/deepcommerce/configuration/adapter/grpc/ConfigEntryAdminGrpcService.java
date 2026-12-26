@@ -6,12 +6,14 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.server.service.GrpcService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @GrpcService
+@Profile("legacy-config")
 @RequiredArgsConstructor
 public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.ConfigEntryAdminServiceImplBase {
 
@@ -57,6 +59,10 @@ public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.Con
 
     @Override
     public void createConfigEntry(CreateConfigEntryRequest request, StreamObserver<com.deepcommerce.proto.configuration.ConfigEntry> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy config-entry gRPC write is retired; use governed config API").asRuntimeException());
+        return;
+        /* retired
         try {
             com.deepcommerce.configuration.domain.entity.ConfigEntry entry = new com.deepcommerce.configuration.domain.entity.ConfigEntry();
             entry.setConfigKey(request.getConfigKey());
@@ -70,10 +76,15 @@ public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.Con
             log.error("Failed to create config entry", e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     @Override
     public void updateConfigEntry(UpdateConfigEntryRequest request, StreamObserver<com.deepcommerce.proto.configuration.ConfigEntry> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy config-entry gRPC write is retired; use governed config API").asRuntimeException());
+        return;
+        /* retired
         try {
             com.deepcommerce.configuration.domain.entity.ConfigEntry entry = configEntryRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("ConfigEntry not found: " + request.getId()));
@@ -96,10 +107,15 @@ public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.Con
             log.error("Failed to update config entry {}", request.getId(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     @Override
     public void deleteConfigEntry(DeleteConfigEntryRequest request, StreamObserver<DeleteConfigEntryResponse> responseObserver) {
+        responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+            .withDescription("Legacy config-entry gRPC write is retired; use governed config API").asRuntimeException());
+        return;
+        /* retired
         try {
             configEntryRepository.deleteById(request.getId());
             responseObserver.onNext(DeleteConfigEntryResponse.newBuilder().setSuccess(true).build());
@@ -108,6 +124,7 @@ public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.Con
             log.error("Failed to delete config entry {}", request.getId(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+        */
     }
 
     private com.deepcommerce.proto.configuration.ConfigEntry toProto(com.deepcommerce.configuration.domain.entity.ConfigEntry e) {

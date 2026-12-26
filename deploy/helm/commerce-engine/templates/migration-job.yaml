@@ -1,0 +1,65 @@
+{{- if .Values.migrations.enabled }}
+{{- range $svcName := .Values.migrations.runtimes }}
+{{- $svc := index $.Values.services $svcName }}
+{{- if and $svc $svc.enabled $svc.database }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $svcName }}-migration
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    app: {{ $svcName }}-migration
+    {{- include "commerce-engine.labels" $ | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ $.Values.migrations.backoffLimit | default 0 }}
+  activeDeadlineSeconds: {{ $.Values.migrations.activeDeadlineSeconds | default 300 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svcName }}-migration
+    spec:
+      restartPolicy: Never
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migration
+          image: "{{ $.Values.global.imageRegistry }}{{ $svc.image }}:{{ $svc.tag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "IfNotPresent" }}
+          env:
+            - name: JAVA_OPTS
+              value: {{ $.Values.global.env.JAVA_OPTS | default "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0" | quote }}
+            - name: CE_DB_MIGRATION_ONLY
+              value: "true"
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: com.mysql.cj.jdbc.Driver
+            - name: SPRING_DATASOURCE_URL
+              value: {{ printf "jdbc:mysql://%s:%s/%s?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true" ($.Values.mysql.host | default "ce-mysql" | toString) ($.Values.mysql.port | default 3306 | toString) ($svc.database | toString) | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ $.Values.mysql.username | default "commerce" | quote }}
+            {{- if $.Values.mysql.existingSecret }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mysql.existingSecret }}
+                  key: {{ $.Values.mysql.existingSecretPasswordKey | default "mysql-password" }}
+            {{- else }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: {{ $.Values.mysql.password | default "" | quote }}
+            {{- end }}
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+{{- end }}
+{{- end }}
+{{- end }}

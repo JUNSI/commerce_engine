@@ -56,9 +56,13 @@ public class InboxProcessor {
             throw new IllegalArgumentException(
                 "Event type mismatch: expected=" + eventType + ", actual=" + event.getType());
         }
+        String tenantId = readExtension(event, "tenantid");
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("Event tenantid extension is required");
+        }
         return new Facts(
             event.getId(),
-            readExtension(event, "tenantid"),
+            tenantId,
             eventType,
             readExtension(event, "aggregatetype"),
             readExtension(event, "aggregateid"),

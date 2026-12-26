@@ -1,0 +1,37 @@
+-- Commerce Runtime owned RMA (return / exchange) workflow. Refund execution is delegated
+-- to Payment Runtime; local RMA state never fabricates a successful refund.
+
+CREATE TABLE IF NOT EXISTS commerce_return_requests (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    return_no VARCHAR(64) NOT NULL,
+    tenant_id VARCHAR(64) NOT NULL,
+    maison_id VARCHAR(64),
+    market_id VARCHAR(64),
+    selling_entity_id VARCHAR(64),
+    order_no VARCHAR(64) NOT NULL,
+    order_id BIGINT,
+    customer_id VARCHAR(64),
+    return_type VARCHAR(24) NOT NULL,
+    reason VARCHAR(512),
+    refund_amount DECIMAL(18,2),
+    currency VARCHAR(8),
+    status VARCHAR(32) NOT NULL,
+    pickup_tracking_no VARCHAR(128),
+    warehouse_receipt_at DATETIME(3),
+    inspection_result VARCHAR(24),
+    inspector_note VARCHAR(512),
+    refund_no VARCHAR(64),
+    refund_status VARCHAR(32),
+    refund_failure_reason VARCHAR(512),
+    idempotency_key VARCHAR(128),
+    request_hash VARCHAR(64),
+    created_by VARCHAR(128),
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_commerce_rma_no (return_no),
+    UNIQUE KEY uk_commerce_rma_idem (tenant_id, idempotency_key),
+    KEY idx_commerce_rma_order (tenant_id, order_no),
+    KEY idx_commerce_rma_status (tenant_id, status),
+    KEY idx_commerce_rma_scope (tenant_id, maison_id, market_id, selling_entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

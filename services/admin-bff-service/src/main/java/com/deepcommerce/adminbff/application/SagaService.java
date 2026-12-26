@@ -34,6 +34,7 @@ public class SagaService {
     private final SagaDefinitionRepository sagaDefinitionRepository;
     private final com.deepcommerce.adminbff.infrastructure.client.SagaOrchestratorClient sagaOrchestratorClient;
     private final com.deepcommerce.adminbff.infrastructure.client.PaymentServiceClient paymentServiceClient;
+    private final com.deepcommerce.adminbff.infrastructure.client.OrderServiceClient orderServiceClient;
 
     // Saga definitions
     private static final List<SagaStepDef> ORDER_CHECKOUT_STEPS = List.of(
@@ -68,25 +69,45 @@ public class SagaService {
 
     @Transactional
     public SagaInstance startOrderSaga(Long orderId) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        OrderEntity order = orderRepository.findById(orderId).orElse(null);
+        String orderNo = order != null ? order.getOrderNo() : null;
+        if (orderNo == null || orderNo.isBlank()) {
+            // Orders created by the Commerce Runtime live in the runtime store, not the legacy admin table.
+            Map<String, Object> runtimeOrder = orderServiceClient.getOrder(orderId);
+            Object data = runtimeOrder != null ? runtimeOrder.get("data") : null;
+            if (data instanceof Map<?, ?> runtimeData && runtimeData.get("orderNo") != null) {
+                orderNo = String.valueOf(runtimeData.get("orderNo"));
+            }
+        }
+        if (orderNo == null || orderNo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        final String resolvedOrderNo = orderNo;
 
         // Check if saga already running
-        sagaInstanceRepository.findByOrderNoAndStatusIn(order.getOrderNo(),
+        sagaInstanceRepository.findByOrderNoAndStatusIn(resolvedOrderNo,
                         List.of("PENDING", "RUNNING", "COMPENSATING"))
                 .ifPresent(s -> {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Saga already running for order");
                 });
 
-        // Delegate to orchestrator
-        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo());
-        Map<String, Object> result = sagaOrchestratorClient.startSaga("place-order", payload).block();
+        // Delegate to orchestrator; the orchestrator is a conditional service in the 4-runtime topology.
+        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", resolvedOrderNo);
+        Map<String, Object> result;
+        try {
+            result = sagaOrchestratorClient.startSaga("place-order", payload).block();
+        } catch (Exception e) {
+            log.warn("Saga orchestrator start failed for order {}: {}", resolvedOrderNo, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Saga orchestrator is unavailable. In the default topology checkout is driven by the Sales "
+                            + "Workspace and payment-intent callbacks; enable the saga module only when the orchestrator is deployed.");
+        }
         String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
 
         SagaInstance saga = new SagaInstance();
         saga.setSagaType("place-order");
         saga.setSagaName("Order Checkout Saga");
-        saga.setOrderNo(order.getOrderNo());
+        saga.setOrderNo(resolvedOrderNo);
         saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
         saga.setOrchestratorSagaId(orchestratorSagaId);
         saga.setStartedAt(LocalDateTime.now());

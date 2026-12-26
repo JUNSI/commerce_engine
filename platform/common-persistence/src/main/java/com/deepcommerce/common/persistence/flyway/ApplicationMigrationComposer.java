@@ -7,31 +7,34 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.*;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Composes Flyway migrations for runtime applications.
- * Uses overlay strategy: checks if domain tables already exist (created by legacy per-service Flyway),
- * and skips corresponding ce-application scripts if they do.
+ *
+ * <p>Each runtime application owns its database and a unique migration location
+ * {@code classpath:db/ce-application/<owner>}. Runtime classpaths also contain legacy
+ * service jars with their own {@code db/migration} scripts, so the runtime must never scan
+ * the shared {@code db/migration} location (it would collide on version numbers). Shared
+ * platform DDL needed by a runtime is copied into its owner directory under the owner's
+ * version sequence.</p>
  */
 public class ApplicationMigrationComposer {
 
+    private static final Set<String> SUPPORTED_OWNERS = Set.of("commerce", "payment", "integration", "management");
+
     public Flyway prepare(String owner, DataSource dataSource) {
-        Set<String> existingTables = discoverExistingTables(dataSource);
-        List<String> requiredScripts = resolveRequiredScripts(owner, existingTables);
-
-        if (requiredScripts.isEmpty()) {
-            return Flyway.configure()
-                    .dataSource(dataSource)
-                    .locations("classpath:db/ce-application/" + owner)
-                    .baselineOnMigrate(true)
-                    .load();
+        if (owner == null || !SUPPORTED_OWNERS.contains(owner)) {
+            throw new IllegalArgumentException("Unsupported runtime migration owner: " + owner);
         }
-
+        discoverExistingTables(dataSource);
         return Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/ce-application/" + owner)
                 .baselineOnMigrate(true)
+                .validateOnMigrate(true)
+                .outOfOrder(false)
                 .load();
     }
 
@@ -45,13 +48,9 @@ public class ApplicationMigrationComposer {
                 tables.add(rs.getString(1).toLowerCase());
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("Failed to discover existing tables", e);
+            // Schema discovery is diagnostic only; Flyway itself fails fast on an unavailable database.
+            return tables;
         }
         return tables;
-    }
-
-    List<String> resolveRequiredScripts(String owner, Set<String> existingTables) {
-        // TODO: implement script filtering based on existing tables
-        return Collections.emptyList();
     }
 }

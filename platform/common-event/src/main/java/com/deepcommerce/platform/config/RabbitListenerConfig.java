@@ -14,7 +14,7 @@ public class RabbitListenerConfig {
 
     @Bean
     @ConditionalOnMissingBean(name = "rabbitListenerContainerFactory")
-    @ConditionalOnProperty(name = "deepcommerce.rabbitmq.manual-ack-enabled", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnProperty(name = "deepcommerce.rabbitmq.manual-ack-enabled", havingValue = "true", matchIfMissing = false)
     public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(ConnectionFactory connectionFactory) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);

@@ -1,9 +1,13 @@
 package com.deepcommerce.payment.application.channel;
 
+import com.deepcommerce.payment.application.callback.CallbackPayloadUtils;
+import com.deepcommerce.payment.application.callback.PaymentCallbackResult;
+import com.deepcommerce.payment.application.callback.PaymentCallbackVerifier;
 import com.deepcommerce.payment.domain.entity.Payment;
 import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.entity.Refund;
-import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -14,25 +18,29 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class UnionPayChannel implements PaymentChannel {
-    private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
+    private final PaymentCallbackVerifier callbackVerifier;
 
     @Value("${mock.unionpay.url:http://mock-pay-unionpay:8080}")
     private String mockUrl;
+
+    @Value("${ce.payment.mock.enabled:false}")
+    private boolean mockEnabled;
 
     @Override
     public String getName() { return "unionpay"; }
 
     @Override
     public Map<String, Object> initiate(Payment payment) {
+        requireMockEnabled("initiate");
         log.info("[UnionPay] Initiate payment {} via mock", payment.getPaymentNo());
         try {
             String url = mockUrl + "/gateway/api/appTransReq.do";
@@ -66,55 +74,47 @@ public class UnionPayChannel implements PaymentChannel {
     }
 
     @Override
-    public Payment callback(String payload, Map<String, String> headers) {
-        log.info("[UnionPay] Callback received, payload length={}", payload != null ? payload.length() : 0);
-        try {
-            JsonNode node = objectMapper.readTree(payload);
-            String paymentNo = extractPaymentNo(node);
-            if (paymentNo == null) {
-                log.warn("[UnionPay] Cannot extract paymentNo from callback payload");
-                return null;
-            }
-            Payment payment = paymentRepository.findByPaymentNo(paymentNo).orElse(null);
-            if (payment == null) {
-                log.warn("[UnionPay] Payment not found for paymentNo={}", paymentNo);
-                return null;
-            }
-            String respCode = node.has("respCode") ? node.get("respCode").asText() : null;
-            String respMsg = node.has("respMsg") ? node.get("respMsg").asText() : null;
-            String queryId = node.has("queryId") ? node.get("queryId").asText() : null;
-            updatePaymentStatus(payment, respCode, queryId);
-            return payment;
-        } catch (Exception e) {
-            log.warn("[UnionPay] Callback parse failed: {}", e.getMessage());
-            return null;
+    public PaymentCallbackResult verifyAndParseCallback(String payload, Map<String, String> headers) {
+        PaymentCallbackVerifier.VerifiedCallback verified = callbackVerifier.verify(getName(), payload, headers);
+        JsonNode node = CallbackPayloadUtils.parseObject(objectMapper, getName(), verified.payload());
+        String paymentNo = CallbackPayloadUtils.text(
+            node, "orderId", "order_id", "out_trade_no", "paymentNo", "payment_no");
+        if (paymentNo == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "Missing payment reference in unionpay callback payload");
         }
-    }
-
-    private String extractPaymentNo(JsonNode node) {
-        if (node.has("orderId")) return node.get("orderId").asText();
-        if (node.has("out_trade_no")) return node.get("out_trade_no").asText();
-        if (node.has("paymentNo")) return node.get("paymentNo").asText();
-        return null;
-    }
-
-    private void updatePaymentStatus(Payment payment, String respCode, String queryId) {
-        if (respCode == null) return;
-        if ("00".equals(respCode)) {
-            payment.setStatus(PaymentStatus.SUCCESS.name());
-            payment.setPaidAt(LocalDateTime.now());
-            if (queryId != null) payment.setThirdPartyTxId(queryId);
-            log.info("[UnionPay] Payment {} marked as SUCCESS", payment.getPaymentNo());
-        } else if ("03".equals(respCode) || "04".equals(respCode) || "05".equals(respCode)) {
-            log.info("[UnionPay] Payment {} requires manual query: respCode={}", payment.getPaymentNo(), respCode);
-        } else {
-            payment.setStatus(PaymentStatus.CLOSED.name());
-            log.info("[UnionPay] Payment {} marked as CLOSED, respCode={}", payment.getPaymentNo(), respCode);
+        String respCode = CallbackPayloadUtils.text(node, "respCode", "resp_code");
+        String targetStatus = null;
+        if (respCode != null) {
+            targetStatus = switch (respCode.trim().toUpperCase(Locale.ROOT)) {
+                case "00" -> PaymentStatus.SUCCESS.name();
+                case "03", "04", "05" -> null;
+                default -> PaymentStatus.CLOSED.name();
+            };
         }
+        String queryId = CallbackPayloadUtils.text(node, "queryId", "query_id", "transactionId", "transaction_id");
+        BigDecimal amount = null;
+        if (node.hasNonNull("txnAmt") || node.hasNonNull("txn_amt")) {
+            amount = CallbackPayloadUtils.centsToAmount(
+                CallbackPayloadUtils.decimal(node, "txnAmt", "txn_amt"));
+        }
+        if (amount == null) {
+            amount = CallbackPayloadUtils.decimal(node, "amount", "total_amount");
+        }
+        String currency = CallbackPayloadUtils.normalizeCurrency(
+            CallbackPayloadUtils.text(node, "currencyCode", "currency_code", "currency"));
+        String merchantId = CallbackPayloadUtils.text(
+            node, "merchantId", "merchant_id", "merchantNo", "merchant_no", "mchid");
+        String tenantId = CallbackPayloadUtils.text(node, "tenantId", "tenant_id");
+        String eventKey = CallbackPayloadUtils.eventKey(
+            verified.provider(), paymentNo, targetStatus, queryId, verified.payloadHash());
+        return new PaymentCallbackResult(verified.provider(), paymentNo, targetStatus, queryId,
+            merchantId, amount, currency, tenantId, eventKey, verified.payloadHash());
     }
 
     @Override
     public Refund refund(Payment payment, BigDecimal amount, String reason) {
+        requireMockEnabled("refund");
         log.info("[UnionPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
         try {
             String url = mockUrl + "/gateway/api/refund.do";
@@ -162,5 +162,12 @@ public class UnionPayChannel implements PaymentChannel {
     @Override
     public String generatePblLink(Payment payment) {
         return "https://pay.example.com/pbl/unionpay/" + payment.getPaymentNo();
+    }
+
+    private void requireMockEnabled(String operation) {
+        if (!mockEnabled) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED,
+                "UnionPay live PSP adapter is not configured; " + operation + " is disabled while mock mode is off");
+        }
     }
 }

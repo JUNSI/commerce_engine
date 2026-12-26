@@ -2,22 +2,67 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/alerts/*.rules.yml
+
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
 
-  - job_name: 'commerce-engine-services'
+  # Active Runtime architecture targets (default deployment). Legacy standalone
+  # services are intentionally not scraped by default; enable them only when a
+  # conditional/legacy service is explicitly deployed.
+  - job_name: 'commerce-engine-active-runtimes'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets:
-          - 'order-service:8081'
-          - 'payment-service:8082'
-          - 'catalog-service:8083'
-          - 'customer-service:8084'
-          - 'inventory-service:8085'
-          - 'compliance-service:8086'
-          - 'detection-service:8087'
-          - 'cart-service:8088'
-          - 'saga-orchestrator-service:8102'
-          - 'admin-bff-service:8104'
+      - targets: ['commerce-runtime:8080']
+        labels:
+          application: commerce-runtime
+          runtime: commerce-runtime
+      - targets: ['payment-runtime:8080']
+        labels:
+          application: payment-runtime
+          runtime: payment-runtime
+      - targets: ['integration-runtime:8080']
+        labels:
+          application: integration-runtime
+          runtime: integration-runtime
+      - targets: ['management-runtime:8080']
+        labels:
+          application: management-runtime
+          runtime: management-runtime
+      - targets: ['admin-bff-service:8104']
+        labels:
+          application: admin-bff-service
+          runtime: admin-bff
+
+  # Local host-run smoke/development targets (docker-compose.override or host network).
+  - job_name: 'commerce-engine-local-runtimes'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8110']
+        labels:
+          application: commerce-runtime
+          runtime: commerce-runtime
+          environment: local
+      - targets: ['host.docker.internal:8111']
+        labels:
+          application: payment-runtime
+          runtime: payment-runtime
+          environment: local
+      - targets: ['host.docker.internal:8112']
+        labels:
+          application: integration-runtime
+          runtime: integration-runtime
+          environment: local
+      - targets: ['host.docker.internal:8113']
+        labels:
+          application: management-runtime
+          runtime: management-runtime
+          environment: local
+      - targets: ['host.docker.internal:8104']
+        labels:
+          application: admin-bff-service
+          runtime: admin-bff
+          environment: local

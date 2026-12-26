@@ -26,7 +26,7 @@ public class OrderServiceClient {
     public Map<String, Object> getOrder(Long id) {
         try {
             return getClient().get()
-                    .uri("/api/v1/orders/{id}", id)
+                    .uri("/api/v1/orders/by-id/{id}", id)
                     .retrieve()
                     .bodyToMono(Map.class)
                     .block();
@@ -36,8 +36,12 @@ public class OrderServiceClient {
         }
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, Object> listOrders(int page, int size, String status) {
+        return listOrders(page, size, status, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> listOrders(int page, int size, String status, String search) {
         try {
             return getClient().get()
                     .uri(uriBuilder -> {
@@ -47,13 +51,16 @@ public class OrderServiceClient {
                         if (status != null && !status.isEmpty()) {
                             builder.queryParam("status", status);
                         }
+                        if (search != null && !search.isEmpty()) {
+                            builder.queryParam("search", search);
+                        }
                         return builder.build();
                     })
                     .retrieve()
                     .bodyToMono(Map.class)
                     .block();
         } catch (Exception e) {
-            log.warn("Failed to call order-service listOrders: {}", e.getMessage());
+            log.warn("Failed to call commerce runtime listOrders: {}", e.getMessage());
             return null;
         }
     }
@@ -348,6 +355,20 @@ public class OrderServiceClient {
                     .block();
         } catch (Exception e) {
             log.warn("Failed to call order-service createReship: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> orderSummary() {
+        try {
+            return getClient().get()
+                    .uri("/api/v1/orders/summary")
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call commerce runtime order summary: {}", e.getMessage());
             return null;
         }
     }

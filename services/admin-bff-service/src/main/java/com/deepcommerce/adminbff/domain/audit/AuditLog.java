@@ -54,7 +54,25 @@ public class AuditLog {
     @Column(name = "result", length = 32)
     private String result;
 
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
+    @Column(name = "workspace_id", length = 64)
+    private String workspaceId;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "recorded_at")
+    private LocalDateTime recordedAt;
+
+    @Column(name = "sequence_no")
+    private Long sequenceNo;
+
+    @Column(name = "prev_hash", length = 64)
+    private String prevHash;
+
+    @Column(name = "entry_hash", length = 64)
+    private String entryHash;
 }

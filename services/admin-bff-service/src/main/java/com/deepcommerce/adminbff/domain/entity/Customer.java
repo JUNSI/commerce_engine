@@ -21,10 +21,12 @@ public class Customer {
     @Column(nullable = false, length = 128)
     private String name;
 
-    @Column(length = 32)
+    @Convert(converter = com.deepcommerce.adminbff.infrastructure.mask.EncryptedStringConverter.class)
+    @Column(length = 512)
     private String phone;
 
-    @Column(length = 128)
+    @Convert(converter = com.deepcommerce.adminbff.infrastructure.mask.EncryptedStringConverter.class)
+    @Column(length = 512)
     private String email;
 
     @Column(length = 32)

@@ -80,64 +80,15 @@ public class ImportExportController {
         }
 
         String entityType = job.getEntityType();
-        if (!"REFERENTIAL".equalsIgnoreCase(entityType)) {
-            job.setStatus("FAILED");
-            job.setErrorLog("Import for entity type " + entityType + " is not yet implemented.");
-            job.setCompletedAt(LocalDateTime.now());
-            return Result.ok(toResp(jobRepository.save(job)), TraceContext.getOrCreate());
+        if ("REFERENTIAL".equalsIgnoreCase(entityType)) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Referential import is retired: referential data is external master data and read-only; "
+                            + "use the governed referential sync workflow");
         }
-
-        job.setStatus("RUNNING");
-        jobRepository.save(job);
-
-        int total = 0, success = 0, fail = 0;
-        StringBuilder errors = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String header = reader.readLine();
-            if (header == null) {
-                errors.append("Empty CSV file\n");
-            } else {
-                String line;
-                int lineNum = 1;
-                while ((line = reader.readLine()) != null) {
-                    lineNum++;
-                    if (line.trim().isEmpty()) continue;
-                    total++;
-                    String[] cols = line.split(",", -1);
-                    if (cols.length < 5) {
-                        fail++;
-                        errors.append("Line ").append(lineNum).append(": insufficient columns\n");
-                        continue;
-                    }
-                    try {
-                        Referential ref = new Referential();
-                        ref.setCategory(cols[0].trim());
-                        ref.setCode(cols[1].trim());
-                        ref.setValue(cols[2].trim());
-                        ref.setLocale(cols[3].trim().isEmpty() ? "en" : cols[3].trim());
-                        ref.setSortOrder(Integer.parseInt(cols[4].trim()));
-                        ref.setActive(cols.length < 6 || !"false".equalsIgnoreCase(cols[5].trim()));
-                        referentialRepository.save(ref);
-                        success++;
-                    } catch (Exception e) {
-                        fail++;
-                        errors.append("Line ").append(lineNum).append(": ").append(e.getMessage()).append("\n");
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("Import processing failed", e);
-            errors.append("Processing error: ").append(e.getMessage()).append("\n");
-        }
-
-        job.setStatus(fail > 0 && success == 0 ? "FAILED" : "COMPLETED");
-        job.setTotalRecords(total);
-        job.setSuccessRecords(success);
-        job.setFailRecords(fail);
-        job.setErrorLog(errors.length() > 0 ? errors.toString() : null);
+        job.setStatus("FAILED");
+        job.setErrorLog("Import for entity type " + entityType + " is not yet implemented.");
         job.setCompletedAt(LocalDateTime.now());
-        ImportExportJob saved = jobRepository.save(job);
-        return Result.ok(toResp(saved), TraceContext.getOrCreate());
+        return Result.ok(toResp(jobRepository.save(job)), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")

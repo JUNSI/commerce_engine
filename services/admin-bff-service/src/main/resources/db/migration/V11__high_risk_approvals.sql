@@ -1,0 +1,25 @@
+-- C-05: central high-risk operation approval requests with threshold, maker-checker and break-glass.
+CREATE TABLE IF NOT EXISTS high_risk_approvals (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    request_no VARCHAR(64) NOT NULL,
+    action_type VARCHAR(64) NOT NULL,
+    target_type VARCHAR(64) NOT NULL,
+    target_id VARCHAR(128) NOT NULL,
+    amount DECIMAL(18,2),
+    currency VARCHAR(8),
+    reason VARCHAR(512),
+    threshold_amount DECIMAL(18,2),
+    requester VARCHAR(64) NOT NULL,
+    approver VARCHAR(64),
+    status VARCHAR(24) NOT NULL,
+    break_glass BOOLEAN NOT NULL DEFAULT FALSE,
+    metadata_json TEXT,
+    requested_at DATETIME(3),
+    decided_at DATETIME(3),
+    expires_at DATETIME(3),
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_high_risk_approval_no (request_no),
+    KEY idx_high_risk_target (action_type, target_type, target_id),
+    KEY idx_high_risk_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

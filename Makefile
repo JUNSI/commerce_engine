@@ -32,6 +32,14 @@ clean:
 
 harness-check:
 	python3 scripts/check_task_ledgers.py
+	python3 scripts/check_permission_catalog.py
+	python3 scripts/check_transformation_governance.py
+	python3 scripts/check_openapi_coverage.py
+	python3 scripts/check_contract_compatibility.py
+	python3 scripts/check_event_compatibility.py
+	node scripts/check-sdk.mjs
+	python3 scripts/check_runtime_governance_assets.py
+	python3 scripts/check_platform_schema_consistency.py
 	python3 scripts/ce_harness.py validate
 	python3 scripts/ce_harness.py migrations
 	python3 scripts/ce_harness.py doctor

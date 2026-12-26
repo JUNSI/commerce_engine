@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.domain.adapter.CrmSyncRecord;
 import com.deepcommerce.adminbff.domain.adapter.CrmSyncRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class CrmSyncRetryScheduler {
     private final CrmSyncRecordRepository crmSyncRecordRepository;
     private final Random random = new Random();
 
+    @SchedulerLock(name = "adminBffCrmSyncRetry", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     @Scheduled(fixedDelay = 60000)
     @Transactional
     public void retryPendingCrmSyncs() {

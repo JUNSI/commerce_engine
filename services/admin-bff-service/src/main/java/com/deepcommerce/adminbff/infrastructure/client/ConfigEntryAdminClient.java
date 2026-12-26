@@ -23,7 +23,7 @@ public class ConfigEntryAdminClient {
             return configEntryStub.listConfigEntries(builder.build()).getEntriesList();
         } catch (Exception e) {
             log.warn("Failed to list config entries: {}", e.getMessage());
-            return List.of();
+            throw new IllegalStateException("Legacy config entry read service is unavailable");
         }
     }
 

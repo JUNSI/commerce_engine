@@ -1,12 +1,12 @@
 package com.deepcommerce.cart.application.action;
 
 import com.deepcommerce.cart.domain.entity.Cart;
-import lombok.extern.slf4j.Slf4j;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
-@Slf4j
 @Component
 public class AddDiscountCodeAction implements CartAction {
     @Override
@@ -16,9 +16,7 @@ public class AddDiscountCodeAction implements CartAction {
 
     @Override
     public void execute(Cart cart, Map<String, Object> payload) {
-        String code = (String) payload.get("code");
-        if (code == null) return;
-        // TODO(P2): integrate with promotion-service to validate and apply discount
-        log.info("Discount code {} applied to cart {} (stub)", code, cart.getCartNo());
+        throw new DcException(DcErrorCode.INVALID_REQUEST,
+            "Promotion validation is not integrated; discount code was not applied");
     }
 }

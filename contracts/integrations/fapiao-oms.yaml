@@ -1,0 +1,16 @@
+vendor: fapiao-oms
+direction: CE_TO_OMS
+channel: api          # fapiao service request is relayed/passed through to OMS
+protocol: http-json
+idempotency_key: header Idempotency-Key (caller supplied; OMS must be idempotent per request)
+timeout: 5s
+retry: {policy: retryable-only, backoff: exp+jitter, budget: 10%}
+sla_assumptions: []    # TODO: fill after sandbox measurements
+failure_assumptions: [timeout, duplicate-callback, out-of-order]
+reconciliation: TODO
+adapter: fapiao-service -> OMS passthrough
+notes: >
+  Fapiao application/query/red-flush requests are designed to be passed through to OMS;
+  the platform retains a read-only invoice query page over local fapiao records (no OMS call
+  from the query page). Transport is not wired yet; fail closed, never fabricate issuance.
+status: skeleton

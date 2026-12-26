@@ -1,0 +1,185 @@
+# Integration Runtime Configuration
+
+spring:
+  application:
+    name: integration-runtime
+  profiles:
+    active: ${CE_INTEGRATION_ROLE:integration-api}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_INTEGRATION_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-worker
+  main:
+    web-application-type: none
+
+# gRPC server disabled in worker mode
+grpc:
+  server:
+    port: -1
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-api,integration-worker
+  datasource:
+    url: ${CE_INTEGRATION_DB_URL:jdbc:h2:mem:integration_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
+    username: ${CE_INTEGRATION_DB_USER:sa}
+    password: ${CE_INTEGRATION_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: false
+
+# Feature toggles
+ce:
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+
+  integration:
+    auth:
+      mode: ${CE_INTEGRATION_AUTH_MODE:jwt}
+      hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+      issuer: ${CE_AUTH_ISSUER:${KEYCLOAK_ISSUER:ce-local-dev}}
+      audience: ${CE_INTEGRATION_AUDIENCE:}
+      jwks-url: ${KEYCLOAK_JWKS_URL:}
+      require-mfa: ${CE_INTEGRATION_REQUIRE_MFA:false}
+    simulator:
+      allowed: ${CE_INTEGRATION_SIMULATOR_ALLOWED:false}
+    health-probe:
+      enabled: ${CE_INTEGRATION_HEALTH_PROBE_ENABLED:false}
+      interval-ms: ${CE_INTEGRATION_HEALTH_PROBE_INTERVAL_MS:60000}
+      initial-delay-ms: ${CE_INTEGRATION_HEALTH_PROBE_INITIAL_DELAY_MS:30000}
+    config-apply:
+      enabled: ${CE_INTEGRATION_CONFIG_APPLY_ENABLED:false}
+    default-environment: ${CE_INTEGRATION_DEFAULT_ENVIRONMENT:non-prod}
+    callback:
+      verify:
+        enabled: ${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:true}
+      secret: ${CE_INTEGRATION_CALLBACK_SECRET:}
+      timestamp-window-seconds: ${CE_INTEGRATION_CALLBACK_TIMESTAMP_WINDOW_SECONDS:300}
+      tenant:
+        enforce: ${CE_INTEGRATION_CALLBACK_TENANT_ENFORCE:true}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    outbound:
+      secret: ${CE_SERVICE_AUTH_HMAC_SECRET:${CE_AUTH_HMAC_SECRET:}}
+      issuer: ${CE_SERVICE_AUTH_ISSUER:${KEYCLOAK_ISSUER:}}
+      audience: ${CE_SERVICE_AUTH_AUDIENCE:commerce-api}
+      subject: ${CE_SERVICE_AUTH_SUBJECT:integration-runtime-sync}
+      roles: ${CE_SERVICE_AUTH_ROLES:ops}
+      scope: ${CE_SERVICE_AUTH_SCOPE:sync:write}
+      ttl-seconds: ${CE_SERVICE_AUTH_TTL_SECONDS:120}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:enforce}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    store: ${CE_QUOTA_STORE:jdbc}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  # External spoke readiness: mode = disabled | simulated | live (default non-live).
+  # A live spoke requires endpoint + non-secret credential-ref (env:/config:/secret:);
+  # otherwise it is fail-closed (503) and never falls back to simulation.
+  channels:
+    extended-enabled: ${CE_CHANNELS_EXTENDED_ENABLED:false}
+  commerce:
+    url: ${CE_COMMERCE_URL:}
+  spokes:
+    transport:
+      timeout-ms: ${CE_SPOKES_TRANSPORT_TIMEOUT_MS:2500}
+      max-retries: ${CE_SPOKES_TRANSPORT_MAX_RETRIES:1}
+      circuit-failure-threshold: ${CE_SPOKES_TRANSPORT_CIRCUIT_THRESHOLD:5}
+      circuit-open-seconds: ${CE_SPOKES_TRANSPORT_CIRCUIT_OPEN_SECONDS:30}
+    oms:
+      mode: ${CE_SPOKES_OMS_MODE:simulated}
+      endpoint: ${CE_SPOKES_OMS_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_OMS_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_OMS_TRANSPORT_WIRED:false}
+    crm:
+      mode: ${CE_SPOKES_CRM_MODE:simulated}
+      endpoint: ${CE_SPOKES_CRM_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_CRM_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_CRM_TRANSPORT_WIRED:false}
+    ocp:
+      mode: ${CE_SPOKES_OCP_MODE:disabled}
+      endpoint: ${CE_SPOKES_OCP_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_OCP_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_OCP_TRANSPORT_WIRED:false}
+    carrier:
+      mode: ${CE_SPOKES_CARRIER_MODE:simulated}
+      endpoint: ${CE_SPOKES_CARRIER_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_CARRIER_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_CARRIER_TRANSPORT_WIRED:false}
+    fapiao:
+      mode: ${CE_SPOKES_FAPIAO_MODE:disabled}
+      endpoint: ${CE_SPOKES_FAPIAO_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_FAPIAO_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_FAPIAO_TRANSPORT_WIRED:false}
+    marketplace2:
+      mode: ${CE_SPOKES_MARKETPLACE2_MODE:disabled}
+      endpoint: ${CE_SPOKES_MARKETPLACE2_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_MARKETPLACE2_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED:false}
+    antifraud:
+      mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
+      endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_ANTIFRAUD_TRANSPORT_WIRED:false}
+  integrations:
+    sync:
+      marketplace2:
+        enabled: ${CE_INTEGRATIONS_SYNC_MARKETPLACE2_ENABLED:false}
+      ocp:
+        enabled: ${CE_INTEGRATIONS_SYNC_OCP_ENABLED:false}
+      oms-inventory:
+        enabled: ${CE_INTEGRATIONS_SYNC_OMS_INVENTORY_ENABLED:false}
+      scheduler:
+        enabled: ${CE_INTEGRATIONS_SYNC_SCHEDULER_ENABLED:false}
+        tenant-id: ${CE_INTEGRATIONS_SYNC_SCHEDULER_TENANT_ID:}
+        maison-id: ${CE_INTEGRATIONS_SYNC_SCHEDULER_MAISON_ID:}
+        interval-ms: ${CE_INTEGRATIONS_SYNC_SCHEDULER_INTERVAL_MS:300000}
+        initial-delay-ms: ${CE_INTEGRATIONS_SYNC_SCHEDULER_INITIAL_DELAY_MS:60000}

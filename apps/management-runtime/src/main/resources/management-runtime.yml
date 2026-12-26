@@ -1,0 +1,147 @@
+# Management Runtime Configuration
+
+spring:
+  application:
+    name: management-runtime
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration
+
+  profiles:
+    active: ${CE_MANAGEMENT_ROLE:management-api}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: management-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_MANAGEMENT_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: management-worker
+  main:
+    web-application-type: none
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "management-api | management-worker"
+  datasource:
+    url: ${CE_MANAGEMENT_DB_URL:jdbc:h2:mem:management_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
+    driver-class-name: ${CE_MANAGEMENT_DB_DRIVER:org.h2.Driver}
+    username: ${CE_MANAGEMENT_DB_USER:sa}
+    password: ${CE_MANAGEMENT_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never
+  rabbitmq:
+    host: ${CE_MANAGEMENT_MQ_HOST:localhost}
+    port: ${CE_MANAGEMENT_MQ_PORT:5672}
+    username: ${CE_MANAGEMENT_MQ_USER:guest}
+    password: ${CE_MANAGEMENT_MQ_PASSWORD:guest}
+    dynamic: false
+    listener:
+      simple:
+        auto-startup: false
+
+grpc:
+  server:
+    port: ${CE_MANAGEMENT_GRPC_PORT:-1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
+
+ce:
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+
+  auth:
+    hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+    issuer: ${CE_AUTH_ISSUER:ce-local-dev}
+    session-ttl-seconds: ${CE_AUTH_SESSION_TTL_SECONDS:3600}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:enforce}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    store: ${CE_QUOTA_STORE:jdbc}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  policy:
+    signing-secret: ${CE_POLICY_SIGNING_SECRET:}
+    release-ttl-hours: ${CE_POLICY_RELEASE_TTL_HOURS:720}
+  notification:
+    enabled: ${CE_NOTIFICATION_ENABLED:false}
+    endpoint: ${CE_NOTIFICATION_ENDPOINT:}
+    transport-wired: ${CE_NOTIFICATION_TRANSPORT_WIRED:false}
+    credential-ref: ${CE_NOTIFICATION_CREDENTIAL_REF:}
+    timeout-ms: ${CE_NOTIFICATION_TIMEOUT_MS:2500}
+    max-retries: ${CE_NOTIFICATION_MAX_RETRIES:1}
+    from: ${CE_NOTIFICATION_FROM:no-reply@commerce-engine.local}
+    webhook-secret-ref: ${CE_NOTIFICATION_WEBHOOK_SECRET_REF:}
+    webhook-tolerance-seconds: ${CE_NOTIFICATION_WEBHOOK_TOLERANCE_SECONDS:300}
+  identity:
+    myaccess:
+      enabled: ${CE_IDENTITY_MYACCESS_ENABLED:false}
+      webhook:
+        secret: ${CE_MYACCESS_WEBHOOK_SECRET:}
+        tolerance-seconds: ${CE_MYACCESS_WEBHOOK_TOLERANCE_SECONDS:300}
+      revocation:
+        enabled: ${CE_IDENTITY_MYACCESS_REVOCATION_ENABLED:false}
+        admin-bff-url: ${CE_ADMIN_BFF_URL:}
+    social-login:
+      enabled: ${CE_IDENTITY_SOCIAL_LOGIN_ENABLED:false}
+      provider: ${CE_SOCIAL_PROVIDER:keycloak}
+      authorization-endpoint: ${CE_SOCIAL_AUTH_ENDPOINT:}
+      token-endpoint: ${CE_SOCIAL_TOKEN_ENDPOINT:}
+      userinfo-endpoint: ${CE_SOCIAL_USERINFO_ENDPOINT:}
+      client-id: ${CE_SOCIAL_CLIENT_ID:}
+      client-secret-ref: ${CE_SOCIAL_CLIENT_SECRET_REF:}
+      redirect-uri: ${CE_SOCIAL_REDIRECT_URI:}
+      scopes: ${CE_SOCIAL_SCOPES:openid profile email}
+      timeout-ms: ${CE_SOCIAL_TIMEOUT_MS:2500}
+      state-ttl-seconds: ${CE_SOCIAL_STATE_TTL_SECONDS:300}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    auth:
+      signing-enabled: ${CE_INTERNAL_AUTH_SIGNING_ENABLED:false}
+      signing-secret: ${CE_INTERNAL_SIGNING_SECRET:}

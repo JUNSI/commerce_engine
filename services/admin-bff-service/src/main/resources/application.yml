@@ -2,8 +2,6 @@ server:
   port: 8104
 
 spring:
-  main:
-    allow-bean-definition-overriding: true
   autoconfigure:
     exclude:
       - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration
@@ -35,22 +33,14 @@ spring:
       host: localhost
       port: 6382
 
-  cloud:
-    consul:
-      host: localhost
-      port: 8500
-      enabled: false
-      discovery:
-        enabled: false
-        register: false
-        service-name: ${spring.application.name}
-        health-check-path: /actuator/health
-        health-check-interval: 15s
-        tags:
-          - bff
-          - admin
+
+grpc:
+  server:
+    port: ${CE_ADMIN_GRPC_PORT:9090}
 
 service:
+  registry:
+    path: ${SERVICE_REGISTRY_PATH:contracts/dependencies.yaml}
   order:
     url: http://localhost:8081
   payment:
@@ -65,11 +55,111 @@ service:
     url: http://customer-service:8086
   saga-orchestrator:
     url: http://localhost:8102
+  integration:
+    url: ${SERVICE_INTEGRATION_URL:http://integration-runtime:8080}
+  management:
+    url: ${SERVICE_MANAGEMENT_URL:http://management-runtime:8080}
 
 admin:
   bff:
     mock-fallback:
       enabled: false
+
+ce:
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:observe}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    auth:
+      signing-enabled: ${CE_INTERNAL_AUTH_SIGNING_ENABLED:false}
+      signing-secret: ${CE_INTERNAL_SIGNING_SECRET:}
+      tolerance-seconds: ${CE_INTERNAL_AUTH_TOLERANCE_SECONDS:300}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  pii:
+    encryption:
+      key: ${CE_PII_ENCRYPTION_KEY:}
+      previous-key: ${CE_PII_ENCRYPTION_KEY_PREVIOUS:}
+      required: ${CE_PII_ENCRYPTION_REQUIRED:false}
+  admin:
+    legacy-local-domain-writes:
+      enabled: ${CE_ADMIN_LEGACY_LOCAL_WRITES_ENABLED:false}
+    modules:
+      approvals-enabled: ${CE_ADMIN_MODULES_APPROVALS_ENABLED:false}
+      compliance-enabled: ${CE_ADMIN_MODULES_COMPLIANCE_ENABLED:false}
+      referentials-enabled: ${CE_ADMIN_MODULES_REFERENTIALS_ENABLED:false}
+      saga-enabled: ${CE_ADMIN_MODULES_SAGA_ENABLED:false}
+      channels-extended-enabled: ${CE_ADMIN_MODULES_CHANNELS_EXTENDED_ENABLED:false}
+      notification-enabled: ${CE_ADMIN_MODULES_NOTIFICATION_ENABLED:false}
+      myaccess-enabled: ${CE_ADMIN_MODULES_MYACCESS_ENABLED:false}
+      social-login-enabled: ${CE_ADMIN_MODULES_SOCIAL_LOGIN_ENABLED:false}
+      customization-enabled: ${CE_ADMIN_MODULES_CUSTOMIZATION_ENABLED:false}
+      psp-live-enabled: ${CE_ADMIN_MODULES_PSP_LIVE_ENABLED:false}
+      risk-live-enabled: ${CE_ADMIN_MODULES_RISK_LIVE_ENABLED:false}
+    integration-audit:
+      pull-enabled: ${CE_ADMIN_INTEGRATION_AUDIT_PULL_ENABLED:true}
+      timeout-ms: ${CE_ADMIN_INTEGRATION_AUDIT_TIMEOUT_MS:800}
+    auth:
+      oidc:
+        enabled: ${CE_ADMIN_OIDC_ENABLED:false}
+        authorization-endpoint: ${CE_ADMIN_OIDC_AUTHORIZATION_ENDPOINT:}
+        token-endpoint: ${CE_ADMIN_OIDC_TOKEN_ENDPOINT:}
+        userinfo-endpoint: ${CE_ADMIN_OIDC_USERINFO_ENDPOINT:}
+        client-id: ${CE_ADMIN_OIDC_CLIENT_ID:}
+        client-secret-ref: ${CE_ADMIN_OIDC_CLIENT_SECRET_REF:}
+        redirect-uri: ${CE_ADMIN_OIDC_REDIRECT_URI:}
+        timeout-ms: ${CE_ADMIN_OIDC_TIMEOUT_MS:2500}
+        state-ttl-seconds: ${CE_ADMIN_OIDC_STATE_TTL_SECONDS:300}
+        refresh-ttl-seconds: ${CE_ADMIN_OIDC_REFRESH_TTL_SECONDS:28800}
+      mode: ${CE_ADMIN_AUTH_MODE:jwt}
+      trusted-headers: ${CE_ADMIN_TRUSTED_HEADERS:false}
+      jwks-url: ${KEYCLOAK_JWKS_URL:}
+      issuer: ${KEYCLOAK_ISSUER:}
+      audience: ${CE_ADMIN_AUDIENCE:}
+      hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+      require-mfa: ${CE_ADMIN_REQUIRE_MFA:true}
+      gateway-secret: ${CE_GATEWAY_HMAC_SECRET:}
+      gateway-max-skew-seconds: ${CE_GATEWAY_MAX_SKEW_SECONDS:300}
+      dev-issuer: ${CE_ADMIN_DEV_ISSUER:ce-local-dev}
+    service-registry:
+      direct-save-enabled: ${CE_REGISTRY_DIRECT_SAVE_ENABLED:false}
+      writes-enabled: ${CE_REGISTRY_WRITES_ENABLED:false}
+      max-yaml-bytes: ${CE_REGISTRY_MAX_YAML_BYTES:1048576}
+      discovery:
+        mode: ${CE_SERVICE_DISCOVERY_MODE:static}
+      kubernetes:
+        enabled: ${CE_KUBERNETES_DISCOVERY_ENABLED:false}
+        namespace: ${CE_KUBERNETES_NAMESPACE:}
+        api-url: ${CE_KUBERNETES_API_URL:}
+        token-file: ${CE_KUBERNETES_TOKEN_FILE:/var/run/secrets/kubernetes.io/serviceaccount/token}
+        ca-file: ${CE_KUBERNETES_CA_FILE:/var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+        namespace-file: ${CE_KUBERNETES_NAMESPACE_FILE:/var/run/secrets/kubernetes.io/serviceaccount/namespace}
+        timeout-ms: ${CE_KUBERNETES_TIMEOUT_MS:1500}
+        cache-ttl-ms: ${CE_KUBERNETES_CACHE_TTL_MS:15000}
+
+    audit:
+      export-alert-threshold: ${CE_ADMIN_AUDIT_EXPORT_ALERT_THRESHOLD:100}
+    risk-review:
+      sla-hours: ${CE_ADMIN_RISK_REVIEW_SLA_HOURS:24}
+    dlq:
+      replay-url: ${CE_ADMIN_DLQ_REPLAY_URL:}
+      replay-timeout-ms: ${CE_ADMIN_DLQ_REPLAY_TIMEOUT_MS:2000}
+    high-risk-approval:
+      enforcement-enabled: ${CE_HIGH_RISK_APPROVAL_ENFORCEMENT_ENABLED:false}
+      break-glass-enabled: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_ENABLED:false}
+      break-glass-minutes: ${CE_ADMIN_HIGH_RISK_BREAK_GLASS_MINUTES:15}
+      expiry-hours: ${CE_ADMIN_HIGH_RISK_EXPIRY_HOURS:24}
+    identity:
+      revocation:
+        enabled: ${CE_ADMIN_IDENTITY_REVOCATION_ENABLED:false}
+    internal:
+      service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
+    ops-control:
+      enabled: ${CE_ADMIN_OPS_CONTROL_ENABLED:false}
+      dev-audience: ${CE_ADMIN_DEV_AUDIENCE:admin-bff}
+      tenant: ${CE_ADMIN_DEV_TENANT:maison-a}
 
 management:
   endpoints:
@@ -79,9 +169,23 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+    grpcChannel:
+      enabled: ${CE_HEALTH_GRPC_CHANNEL_ENABLED:false}
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
   tracing:
     sampling:
       probability: 1.0
