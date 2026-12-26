@@ -73,7 +73,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Price'
+                type: object
+                properties:
+                  traceId: {type: string}
+                  data:
+                    $ref: '#/components/schemas/Price'
   /api/v1/product-projections/search:
     get:
       operationId: searchProducts

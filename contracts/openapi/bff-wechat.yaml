@@ -27,7 +27,7 @@ paths:
           application/json:
             schema: {type: object, required: [code], properties: {code: {type: string}, appId: {type: string}}}
       responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {token: {type: string}, customerId: {type: string}, isNewUser: {type: boolean}}}}}}
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {token: {type: string}, customerId: {type: string}, isNewUser: {type: boolean}}}, traceId: {type: string}}}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
@@ -78,7 +78,7 @@ paths:
           application/json:
             schema: {type: object, required: [orderId, openid], properties: {orderId: {type: string}, openid: {type: string}, tradeType: {type: string, enum: [JSAPI, NATIVE, APP, H5], default: JSAPI}}}
       responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {prepayId: {type: string}, paySign: {type: string}, nonceStr: {type: string}, timeStamp: {type: string}, package: {type: string}, signType: {type: string}}}}}}
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {prepayId: {type: string}, paySign: {type: string}, nonceStr: {type: string}, timeStamp: {type: string}, package: {type: string}, signType: {type: string}}}, traceId: {type: string}}}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}

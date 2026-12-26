@@ -55,7 +55,7 @@ paths:
         - {name: sort, in: query, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: customerId, in: query, required: true, schema: {type: string}}
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Address'}}}}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Address'}}, traceId: {type: string}}}}}}}
   /api/v1/addresses/{id}:
     get:
       operationId: getAddress
@@ -110,7 +110,7 @@ paths:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {valid: {type: boolean}, suggestions: {type: array, items: {type: string}}}}}}}
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {valid: {type: boolean}, suggestions: {type: array, items: {type: string}}}}, traceId: {type: string}}}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}

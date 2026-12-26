@@ -111,7 +111,7 @@ paths:
           application/json:
             schema: {type: object, required: [type, payload], properties: {type: {type: string}, payload: {type: object}}}
       responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {canProceed: {type: boolean}, predictedSteps: {type: array, items: {type: object}}, risks: {type: array, items: {type: object}}}}}}}
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {canProceed: {type: boolean}, predictedSteps: {type: array, items: {type: object}}, risks: {type: array, items: {type: object}}}}, traceId: {type: string}}}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}

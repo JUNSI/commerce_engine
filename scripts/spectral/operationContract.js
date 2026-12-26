@@ -1,3 +1,14 @@
+// These GET contracts return a file, never a JSON object. Bind all three
+// dimensions so changing a content type on a regular operation cannot pass.
+const fileResponses = new Map([
+  ['/api/v1/fapiao/{id}/download', ['downloadInvoice', 'application/pdf']],
+  ['/api/v1/imports/{id}/errors', ['downloadImportErrors', 'application/octet-stream']],
+  ['/api/v1/exports/{id}/download', ['downloadExport', 'application/octet-stream']],
+  ['/api/v1/import-templates/{type}', ['downloadImportTemplate', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']],
+  ['/api/v1/documents/{id}/print', ['printRetailDocument', 'application/pdf']],
+  ['/api/v1/sf/labels/{waybillNo}', ['getSfLabel', 'application/pdf']],
+]);
+
 // OpenAPI allOf contributes properties to the same object, including inherited envelope fields.
 function properties(schema, seen = new Set()) {
   if (!schema || seen.has(schema)) return {};
@@ -42,6 +53,20 @@ export default function operationContract(operation, options, context) {
   }
 
   const errors = [];
+  const file = method === 'get' && fileResponses.get(route);
+  if (file) {
+    const [id, media] = file;
+    const content = responses['200']?.content;
+    const schema = content?.[media]?.schema;
+    if (operation.operationId !== id || Object.keys(content ?? {}).length !== 1 ||
+        schema?.type !== 'string' || schema.format !== 'binary' || '201' in responses) {
+      errors.push({
+        path: [root, route, method, 'responses'],
+        message: 'Expected ' + id + ' to return only ' + media + ' (string/binary) at 200',
+      });
+    }
+    return errors;
+  }
   for (const status of ['200', '201']) {
     if (!(status in responses)) continue;
     const schema = responses[status]?.content?.['application/json']?.schema;

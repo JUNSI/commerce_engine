@@ -62,6 +62,22 @@ const dir = mkdtempSync(join(tmpdir(), 'ce-spectral-'));
 try {
   const input = join(dir, 'fixture.json');
   const output = join(dir, 'result.json');
+  const file = (id, media, schema = { type: 'string', format: 'binary' }) => ({
+    get: { operationId: id, parameters: [channel], responses: {
+      200: { description: 'Download', content: { [media]: { schema } } },
+    } },
+  });
+  // Use real paths so the negative cases exercise the file contract itself.
+  Object.assign(doc.paths, {
+    '/api/v1/fapiao/{id}/download': file('downloadInvoice', 'application/pdf'),
+    '/api/v1/imports/{id}/errors': file('downloadImportErrors', 'application/pdf'),
+    '/api/v1/exports/{id}/download': file('downloadExport', 'application/octet-stream', string),
+    '/api/v1/import-templates/{type}': file('downloadImportTemplate', 'application/json', envelope(string)),
+    '/api/v1/documents/{id}/print': file('other', 'application/pdf'),
+    '/api/v1/sf/labels/{waybillNo}': file('getSfLabel', 'application/pdf'),
+    '/unregistered-file': file('downloadInvoice', 'application/pdf'),
+  });
+  doc.paths['/api/v1/sf/labels/{waybillNo}'].get.responses[200].content['application/json'] = { schema: string };
   writeFileSync(input, JSON.stringify(doc));
   const args = ['lint', input, '--ruleset', '.spectral.yaml', '--fail-severity=warn', '-f', 'json', '-o', output];
   const command = process.argv[2];
@@ -78,7 +94,9 @@ try {
   }
   check('money-schema', ['BrokenMoney', 'NumericPrice', 'OptionalPrice']);
   check('paging-params', ['/cursor-list', '/composed', '/bare', '/missing-sort', '/wrong-location', '/nested']);
-  check('no-bare-response', ['/created-bare', '/bare', '/unwrapped', '/missing-body']);
+  check('no-bare-response', ['/created-bare', '/bare', '/unwrapped', '/missing-body',
+    '/api/v1/imports/{id}/errors', '/api/v1/exports/{id}/download', '/api/v1/import-templates/{type}',
+    '/api/v1/documents/{id}/print', '/api/v1/sf/labels/{waybillNo}', '/unregistered-file']);
   check('x-channel-required', ['/wrong-header']);
   check('idempotency-key-required', ['/wrong-header', '/optional-header', '/override']);
   check('error-responses', ['/created-bare', '/write', '/wrong-header', '/optional-header', '/inherited', '/override']);

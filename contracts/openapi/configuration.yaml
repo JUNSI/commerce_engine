@@ -109,7 +109,7 @@ paths:
         - {name: channel, in: query, schema: {type: string}}
         - {name: storeCode, in: query, schema: {type: string}}
         - {name: boutiqueCode, in: query, schema: {type: string}}
-      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigItem'}}}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/ConfigItem'}, traceId: {type: string}}}}}}}
   /api/v1/flags:
     post:
       operationId: createFeatureFlag

@@ -53,7 +53,7 @@ rules:
 
   # 禁止使用裸对象返回（必须信封）
   no-bare-response:
-    description: 200/201 响应必须使用 Result/PageResult/Envelope 信封
+    description: 200/201 JSON responses require a Result/PageResult/Envelope. File downloads require the exact operation, media type and binary schema.
     given: "$.paths.*[?(@property.match(/^(get|post|put|patch|delete|head|options|trace)$/))]"
     then:
       function: operationContract

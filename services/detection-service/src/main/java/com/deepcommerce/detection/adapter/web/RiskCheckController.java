@@ -10,6 +10,8 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +23,13 @@ public class RiskCheckController {
 
     @PostMapping("/evaluate")
     public Result<RiskCheck> evaluate(@RequestBody Map<String, Object> request) {
-        RiskCheck check = service.evaluate(request);
+        if (!(request.get("amount") instanceof String amount) || !amount.matches("-?\\d+(\\.\\d{1,2})?")
+                || !(request.get("currency") instanceof String currency) || !currency.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Expected a decimal amount string and three-letter currency code");
+        }
+        var input = new HashMap<>(request);
+        input.put("amount", new BigDecimal(amount));
+        RiskCheck check = service.evaluate(input);
         return Result.ok(check, TraceContext.getOrCreate());
     }
 

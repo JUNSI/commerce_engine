@@ -27,12 +27,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [orderId, customerId, amount, channel]
+              required: [orderId, customerId, amount, currency, channel]
               properties:
                 orderId: {type: string}
                 customerId: {type: string}
-                amount: {type: number}
-                currency: {type: string, default: CNY}
+                amount: {type: string, pattern: '^-?\d+(\.\d{1,2})?$', example: "100.00"}
+                currency: {type: string, pattern: '^[A-Z]{3}$', example: CNY}
                 channel: {type: string}
                 paymentType: {type: string}
                 deviceFingerprint: {type: string}
@@ -46,10 +46,18 @@ paths:
               schema:
                 type: object
                 properties:
-                  riskScore: {type: integer, minimum: 0, maximum: 100}
-                  decision: {type: string, enum: [PASS, REVIEW, REJECT]}
-                  rulesTriggered: {type: array, items: {type: object, properties: {ruleId: {type: string}, ruleName: {type: string}, score: {type: integer}}}}
-                  deviceTrustLevel: {type: string, enum: [trusted, neutral, suspicious, blocked]}
+                  traceId: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      checkNo: {type: string}
+                      orderId: {type: string}
+                      customerId: {type: string}
+                      channel: {type: string}
+                      riskScore: {type: integer, minimum: 0, maximum: 100}
+                      decision: {type: string, enum: [PASS, REVIEW, REJECT]}
+                      triggeredRulesJson: {type: string, description: JSON-encoded array of triggered rules}
+                      deviceTrustLevel: {type: string, enum: [trusted, neutral, suspicious, blocked]}
         '400': {description: 参数错误}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}

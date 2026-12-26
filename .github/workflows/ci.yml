@@ -45,6 +45,7 @@ jobs:
               - '.spectral.yaml'
               - 'scripts/spectral/**'
               - 'scripts/tests/test_spectral.mjs'
+              - 'scripts/tests/test_openapi_components.cjs'
               - '.github/workflows/ci.yml'
             proto:
               - 'contracts/proto/**'
@@ -143,12 +144,15 @@ jobs:
         with:
           node-version: '20'
       - name: Install Spectral
-        run: npm install -g @stoplight/spectral-cli
+        run: npm install -g @stoplight/spectral-cli @stoplight/yaml@4.3.0
       - name: Verify Spectral rules with valid and invalid contracts
-        run: node scripts/tests/test_spectral.mjs
+        run: |
+          node scripts/tests/test_spectral.mjs
+          NODE_PATH="$(npm root -g)" node scripts/tests/test_openapi_components.cjs
       - name: Lint OpenAPI contracts
         run: |
-          spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
+          NODE_PATH="$(npm root -g)" node scripts/spectral/prepare.cjs contracts/openapi lint-input
+          spectral lint lint-input/*.yaml --fail-severity=warn --ruleset .spectral.yaml
 
   lint-proto:
     name: buf Lint

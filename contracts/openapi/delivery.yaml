@@ -77,7 +77,7 @@ paths:
           description: 物流轨迹
           content:
             application/json:
-              schema: {type: object, properties: {trackingNumber: {type: string}, carrier: {type: string}, events: {type: array, items: {type: object, properties: {timestamp: {type: string}, location: {type: string}, status: {type: string}, description: {type: string}}}}}}
+              schema: {type: object, properties: {data: {type: object, properties: {trackingNumber: {type: string}, carrier: {type: string}, events: {type: array, items: {type: object, properties: {timestamp: {type: string}, location: {type: string}, status: {type: string}, description: {type: string}}}}}}, traceId: {type: string}}}
   /api/v1/deliveries/{id}/confirm:
     post:
       operationId: confirmDelivery

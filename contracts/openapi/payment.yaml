@@ -468,15 +468,6 @@ components:
       properties:
         data: {$ref: '#/components/schemas/Payment'}
         traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
-    PaymentListEnvelope:
-      type: object
-      properties:
-        data:
-          example: {"items": []}
-          type: object
-          properties:
-            items: {type: array, items: {$ref: '#/components/schemas/Payment'}}
-        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Refund:
       example: {"refundId": "REF-20241120-001", "paymentId": "PAY-20241120-001"}
       type: object
