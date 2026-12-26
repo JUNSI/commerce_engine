@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { Menu, ShoppingBag } from 'lucide-react'
 import { colors } from '@/tokens'
@@ -46,7 +45,6 @@ function EnvBadge({ env }: { env: string }) {
 }
 
 export default function TopBar({ onMenuToggle }: TopBarProps) {
-  const { t, i18n } = useTranslation()
   const location = useLocation()
   const { state } = useConsole()
   const header = getPageHeader(location.pathname)
@@ -60,7 +58,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
       <button
         onClick={onMenuToggle}
         className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        aria-label={t('menu.toggleMenu')}
+        aria-label="Toggle menu"
       >
         <Menu className="w-5 h-5 text-slate-600 dark:text-slate-400" />
       </button>
@@ -83,18 +81,6 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">
           {header.title}
         </h2>
-      </div>
-
-      {/* Right Actions */}
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {/* Language Switcher */}
-        <button
-          onClick={() => i18n.changeLanguage(i18n.language === 'zh' ? 'en' : 'zh')}
-          className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          aria-label={t('language.switch')}
-        >
-          {i18n.language === 'zh' ? 'EN' : '中文'}
-        </button>
       </div>
     </header>
   )

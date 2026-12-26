@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Search, Globe } from 'lucide-react'
+import { Activity, Search, PackageOpen } from 'lucide-react'
 import TraceTimeline, { type TraceEvent } from '@/components/business/trace/TraceTimeline'
 import OutcomePanel, { type OutcomeData } from '@/components/business/trace/OutcomePanel'
 
@@ -8,46 +8,46 @@ import OutcomePanel, { type OutcomeData } from '@/components/business/trace/Outc
 const demoEvents: TraceEvent[] = [
   {
     id: 'evt-1',
-    stage: 'Quote',
+    stage: '报价',
     stageKey: 'quote',
     status: 'success',
     timestamp: '2024-12-01 10:23:15',
-    message: 'Price quote generated successfully',
-    details: { sku: 'RING-001', qty: '1', unitPrice: '128000.00' },
+    message: '价格报价生成成功',
+    details: { SKU: 'RING-001', 数量: '1', 单价: '128000.00' },
   },
   {
     id: 'evt-2',
-    stage: 'Policy Check',
+    stage: '政策校验',
     stageKey: 'policy',
     status: 'success',
     timestamp: '2024-12-01 10:23:16',
-    message: 'Gold member discount applied (10%)',
-    details: { discountRate: '0.10', finalPrice: '115200.00' },
+    message: '金牌会员折扣已应用（10%）',
+    details: { 折扣率: '0.10', 最终价格: '115200.00' },
   },
   {
     id: 'evt-3',
-    stage: 'Connection',
+    stage: '支付连接',
     stageKey: 'connection',
     status: 'pending',
     timestamp: '2024-12-01 10:23:17',
-    message: 'Awaiting payment gateway response',
-    details: { gateway: 'alipay', timeout: '30s' },
+    message: '等待支付网关响应',
+    details: { 网关: '支付宝', 超时: '30秒' },
   },
   {
     id: 'evt-4',
-    stage: 'Outcome',
+    stage: '交易结果',
     stageKey: 'outcome',
     status: 'success',
     timestamp: '2024-12-01 10:23:45',
-    message: 'Payment confirmed, order created',
-    details: { orderNo: 'ORD20241201001', transactionId: 'TXN-883921' },
+    message: '支付已确认，订单已创建',
+    details: { 订单号: 'ORD20241201001', 交易ID: 'TXN-883921' },
   },
 ]
 
 const demoOutcome: OutcomeData = {
   type: 'success',
-  message: 'Transaction completed successfully. Order has been created and inventory reserved.',
-  allowedActions: ['View Order', 'Print Receipt', 'Send Confirmation Email', 'Track Shipment'],
+  message: '交易已成功完成。订单已创建，库存已预留。',
+  allowedActions: ['查看订单', '打印收据', '发送确认邮件', '追踪物流'],
   orderNo: 'ORD20241201001',
   traceId: 'trace-a1b2c3d4-e5f6-7890-abcd-ef1234567890',
   totalAmount: 115200.00,
@@ -70,7 +70,7 @@ export default function TracePage() {
             {t('trace.title')}
           </h1>
           <p className="text-sm text-slate-500">
-            Trace transaction lifecycle across quote, policy, connection and outcome stages
+            {t('trace.subtitle')}
           </p>
         </div>
       </div>
@@ -82,52 +82,66 @@ export default function TracePage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t('common.searchTrace')}
+          placeholder={t('trace.searchTracePlaceholder')}
+          data-testid="trace-search-input"
           className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500"
         />
       </div>
 
-      {/* Outcome Panel */}
-      <section>
-        <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
-          {t('trace.outcome')}
-        </h2>
-        <OutcomePanel outcome={demoOutcome} />
-      </section>
+      {/* Filtered results or all */}
+      {(() => {
+        const filteredEvents = searchQuery.trim()
+          ? demoEvents.filter(
+              (e) =>
+                e.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                e.stage.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (e.message && e.message.toLowerCase().includes(searchQuery.toLowerCase()))
+            )
+          : demoEvents
 
-      {/* Timeline */}
-      <section>
-        <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
-          {t('trace.timeline')}
-        </h2>
-        <TraceTimeline events={demoEvents} currentEventId="evt-3" />
-      </section>
+        const hasOutcomeMatch = searchQuery.trim()
+          ? demoOutcome.orderNo?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            demoOutcome.traceId?.toLowerCase().includes(searchQuery.toLowerCase())
+          : true
 
-      {/* Bilingual evidence */}
-      <section className="border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Globe className="w-4 h-4 text-slate-400" />
-          <h3 className="text-sm font-medium text-slate-600 dark:text-slate-300">
-            {t('trace.localization')}
-          </h3>
-        </div>
-        <div className="flex gap-3 text-sm">
-          <a
-            href="/trace?lang=en"
-            className="text-primary-600 hover:underline"
-            data-testid="lang-link-en"
-          >
-            English
-          </a>
-          <a
-            href="/trace?lang=zh"
-            className="text-primary-600 hover:underline"
-            data-testid="lang-link-zh"
-          >
-            中文
-          </a>
-        </div>
-      </section>
+        const isEmpty = filteredEvents.length === 0 && !hasOutcomeMatch
+
+        if (isEmpty) {
+          return (
+            <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-8 text-center" data-testid="trace-empty-state">
+              <PackageOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-sm text-slate-500 font-medium">{t('trace.noResults')}</p>
+              <p className="text-xs text-slate-400 mt-1">{t('trace.searchHint')}</p>
+            </div>
+          )
+        }
+
+        return (
+          <>
+            {/* Outcome Panel */}
+            {hasOutcomeMatch && (
+              <section>
+                <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
+                  {t('trace.outcome')}
+                </h2>
+                <OutcomePanel outcome={demoOutcome} />
+              </section>
+            )}
+
+            {/* Timeline */}
+            <section>
+              <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
+                {t('trace.timeline')}
+              </h2>
+              <TraceTimeline
+                events={filteredEvents}
+                currentEventId={filteredEvents.find((e) => e.status === 'pending')?.id || undefined}
+              />
+            </section>
+          </>
+        )
+      })()}
+
     </div>
   )
 }

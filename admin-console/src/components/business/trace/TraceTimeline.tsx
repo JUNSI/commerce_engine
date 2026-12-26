@@ -52,7 +52,7 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
 
   if (events.length === 0) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center">
+      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center" data-testid="trace-timeline-empty">
         <p className="text-sm text-slate-400">{t('trace.noEvents')}</p>
       </div>
     )
@@ -63,6 +63,7 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
       className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-5"
       role="list"
       aria-label={t('trace.timeline')}
+      data-testid="trace-timeline"
     >
       <div className="space-y-0">
         {events.map((event, index) => {

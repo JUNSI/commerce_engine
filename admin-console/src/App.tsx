@@ -17,6 +17,7 @@ import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
+import TradingWorkbench from './pages/trading/TradingWorkbench'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
 import { useState, useEffect } from 'react'
@@ -149,6 +150,9 @@ function AppLayout() {
         } />
         <Route path="/av/*" element={
           <PermissionGuard permission="av:view"><AVPage /></PermissionGuard>
+        } />
+        <Route path="/trading" element={
+          <PermissionGuard permission="oc:order:create"><TradingWorkbench /></PermissionGuard>
         } />
       </Routes>
     </ConsoleLayout>

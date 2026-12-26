@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, XCircle, Clock, Package, AlertTriangle, CreditCard } from 'lucide-react'
+import { CheckCircle2, XCircle, Clock, Package, AlertTriangle, CreditCard, ExternalLink } from 'lucide-react'
+import Button from '@/components/ui/Button'
 import { colors } from '@/tokens/colors'
 // TraceStatus reserved for future use
 
@@ -72,7 +73,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
   const config = outcomeConfig[outcome.type]
 
   return (
-    <div className={`rounded-xl border p-5 space-y-4 ${config.bg}`}>
+    <div className={`rounded-xl border p-5 space-y-4 ${config.bg}`} data-testid="trace-outcome-panel">
       {/* Header */}
       <div className="flex items-center gap-3">
         <span style={{ color: config.color }}>{config.icon}</span>
@@ -89,25 +90,25 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
         <div className="grid grid-cols-2 gap-3 text-xs">
           {outcome.orderNo && (
             <div>
-              <span className="text-slate-400 block">Order No</span>
+              <span className="text-slate-400 block">{t('trace.orderNo')}</span>
               <span className="text-slate-700 dark:text-slate-200 font-mono">{outcome.orderNo}</span>
             </div>
           )}
           {outcome.traceId && (
             <div>
-              <span className="text-slate-400 block">Trace ID</span>
+              <span className="text-slate-400 block">{t('trace.traceId')}</span>
               <span className="text-slate-700 dark:text-slate-200 font-mono truncate">{outcome.traceId}</span>
             </div>
           )}
           {outcome.totalAmount !== undefined && (
             <div>
-              <span className="text-slate-400 block">Total</span>
+              <span className="text-slate-400 block">{t('trace.total')}</span>
               <span className="text-slate-700 dark:text-slate-200 font-medium">¥{outcome.totalAmount.toFixed(2)}</span>
             </div>
           )}
           {outcome.createdAt && (
             <div>
-              <span className="text-slate-400 block">Created</span>
+              <span className="text-slate-400 block">{t('trace.created')}</span>
               <span className="text-slate-700 dark:text-slate-200">{outcome.createdAt}</span>
             </div>
           )}
@@ -116,16 +117,25 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
 
       {/* Allowed Actions */}
       {outcome.allowedActions.length > 0 && (
-        <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-700" data-testid="trace-allowed-actions">
           <h4 className="text-xs font-medium text-slate-500 mb-2">{t('trace.allowedActions')}</h4>
           <div className="flex flex-wrap gap-2">
             {outcome.allowedActions.map((action) => (
-              <span
+              <Button
                 key={action}
-                className="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-xs rounded-full"
+                variant="secondary"
+                size="sm"
+                className="text-xs rounded-full h-7 px-3"
+                onClick={() => {
+                  // Demo action: show toast or navigate
+                  window.dispatchEvent(
+                    new CustomEvent('trace-action', { detail: { action, orderNo: outcome.orderNo } })
+                  )
+                }}
               >
                 {action}
-              </span>
+                <ExternalLink className="w-3 h-3 ml-1" />
+              </Button>
             ))}
           </div>
         </div>
