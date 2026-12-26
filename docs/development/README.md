@@ -1,8 +1,10 @@
 # Commerce Engine 开发总入口
 
-**main 执行版 · 2026-12-19**　[仓库首页](../../README.md) · [集成检查点 #5](https://github.com/JUNSI/commerce_engine/issues/5) · [待审 PR](https://github.com/JUNSI/commerce_engine/pulls?q=is%3Apr+is%3Aopen+base%3Amain)
+**main 功能冻结版 · 2026-12-26**　[仓库首页](../../README.md) · [集成检查点 #5](https://github.com/JUNSI/commerce_engine/issues/5) · [待审 PR](https://github.com/JUNSI/commerce_engine/pulls?q=is%3Apr+is%3Aopen+base%3Amain)
 
-当前交付 **Version S**。2026-12-30 验收完整稳定的前端，2027-01-04 在同一最终 main 提交上连续三轮通过 S-AC01～12。首次参与先看下表，恢复工作先看 #5、本人 Issue 和 PR 的最新证据。
+**立即冻结所有非必要开发。** 四人共用一个临时联调候选，正式集成只进 main。先读[缩减范围](VERSION-S.md#冻结范围)、[集成顺序](EXECUTION.md#候选整合)和[四人交接](#角色与协作)，再从 #5 和本人 Issue 的最新证据恢复。
+
+[12/30 验核心前端，1/4 验完整交易及治理](VERSION-S.md#交付节点)。保留全部 12 项 S-AC、真实 CE、部分结账、双 OMS 和同一最终 main SHA 三轮验证。联调通过、已合入、已启用、正式验收分别记录。
 
 ## 当前执行依据
 
@@ -28,21 +30,16 @@
 
 ## 当前范围
 
-只实现 CE。优先保证真实前端业务可操作。S0 必交，S1 仅在关键路径稳定且有余量时按已确认范围处理。M 和客户实联另列。S 通过只说明本次入口通过，完整 P0 仍逐项验收，P0-32 依赖其余 31 项。
+只实现 CE。仅处理运行、接线、核心业务、隔离、数据与资金正确性、严重体验缺陷及必要验证。S1 全停。M、真实客户实联和其他非核心扩展不进入本轮。详见[七组页面和八个场景](VERSION-S.md#冻结范围)及[后移项与保留门禁](EXECUTION.md#验证与后移项)。
 
-已批准延后的工作限于以下五类尚未实现的内容。已有能力保留并回归，其他缩减须另行确认。
-
-- Developer Portal 的非核心扩展
-- 非核心列表页面翻新
-- 批量操作、复制配置
-- 高级政策编辑与复杂模拟场景
-- 额外 Adapter 和外部系统扩展
+12/26 版本取代上版的开发优先级和时间安排。原 24 个 VS 工作包、32 项 P0 的需求、依赖及 AC 继续保留。独立计划或候选中的新增设计须经过评审。超出冻结范围不自动开工。
 
 ## 历史版本
 
 | 资料 | 保留用途 |
 |---|---|
-| [上版四人计划](https://github.com/JUNSI/commerce_engine/tree/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s) · [上版仓库首页](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/README.md) | 按提交追溯原分工和首批 PR 顺序。后续执行使用上方当前版本。 |
+| [12/19 四人计划及执行依据](https://github.com/JUNSI/commerce_engine/tree/819859ff80ba5404314167a4277fd35906a1fa23/docs/development) | 冻结前的完整版本。旧顺序与旧日期仅供追溯。 |
+| [更早四人计划](https://github.com/JUNSI/commerce_engine/tree/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s) · [上版仓库首页](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/README.md) | 按提交追溯原分工和首批 PR 顺序。后续执行使用上方当前版本。 |
 | [Version S V2.1](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/VERSION-S.md) · [旧执行规则](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/EXECUTION.md) · [旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) | 查历史决策、估算、失败及验证来源。原分支目标、旧日期、Core 实现职责和旧 Inbox 分工已被本版取代。 |
 | [原始 32 项台账](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json) | 保留原任务状态、分支与历史证据。当前台账只提取任务定义。原文件路径用于定位调用链，按 main 实际归属核实后实施。 |
 | [旧 8 项工程清单](tasks.json) · [旧前端方案](FE-00_FE-06_Detailed_Plan.md) · [早期方案目录](../) | 供历史回查及既有 CI 校验。8 项完成状态不能用来判断 32 项 P0 或本次验收。 |
