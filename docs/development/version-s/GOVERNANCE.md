@@ -2,17 +2,21 @@
 
 [CORE](CORE.md) · [PLATFORM](PLATFORM.md) · **GOVERNANCE** · [FRONTEND](FRONTEND.md)
 
-2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/GOVERNANCE.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
+2026-12-26 冻结版 · [总入口](../README.md) · [Goal 与整合顺序](../EXECUTION.md#候选整合) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/819859ff80ba5404314167a4277fd35906a1fa23/docs/development/version-s/GOVERNANCE.md)
 
-**2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
+**立即冻结非必要开发。** 仅补[八个场景与七组页面](../VERSION-S.md#冻结范围)的启动、接入、关键缺陷及验收。S1 和外围扩展暂停。下文保留旧候选与 P0 的依赖及验收要求，禁止重开已被替代的工作。
 
-只延后尚未实现的五类工作，包括 Developer Portal 非核心扩展、非核心列表翻新、批量操作与复制配置、高级政策编辑与复杂模拟、额外 Adapter 与外部系统扩展。已实现能力保留并回归。构建修复、基础政策比较、独立审批、双 OMS、三渠道矩阵、受控 PSP 和故障恢复仍须交付。
+[交付节点](../VERSION-S.md#交付节点)为 12/30 真实前端，1/4 同一最终 main SHA 连续三轮 S-AC01～12。保留部分结账、双 OMS、原始依赖与安全门禁。
 
 **Astra B 接管原 Core 的公共身份、Admin BFF、Inbox 消费和搜索恢复。** 本人负责代码、测试、冲突与缺陷修复。Platform 复核事件、事务和发布安全，Frontend 以授权用户执行消费端回归。Core 终审、合并及复验。
 
 ## 直接启动
 
-> 先核对最新 main 和已有证据。按 [#2](https://github.com/JUNSI/commerce_engine/issues/2)、[#3](https://github.com/JUNSI/commerce_engine/issues/3)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 恢复。核对 [#32](https://github.com/JUNSI/commerce_engine/pull/32)、[#33](https://github.com/JUNSI/commerce_engine/pull/33) 授权及审批依赖，继续身份、Inbox 和治理。已合入或被替代的步骤只核对证据，按实际差异补测。
+从 [#2](https://github.com/JUNSI/commerce_engine/issues/2)、[#3](https://github.com/JUNSI/commerce_engine/issues/3)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 恢复。优先独立复核 #31 工程与安全边界，暂停新增治理模型和扩展审批能力。
+
+1. **12/26～27** 交付 Admin BFF、授权工作空间与测试身份。与 Platform 验证完整主体和同号隔离，给 Frontend 登录、切换、迟到响应、直访与权限拒绝样例。复核 #32 的会话和审批。
+2. **12/28～29** 对齐 #31、#12、#40 组合的旧 gRPC 测试与事务接线。保留旧写入口拒绝。接入 #44/#47，限一套支付资格政策和固定独立审批链，验证发布、旧单固定与新版本回滚。接 #50 及真实故障事实，提供允许动作和脱敏追踪。
+3. **12/30～1/4** 优先验证 S-AC01～06、11～12。#29/#30 复用已有证据，受影响部分补真实并发、回滚重试及搜索恢复，保留完整 P0-10 门禁。角色与工作负载夹具单列，不计实际授权通过。
 
 ## 同步 main 与交审
 
@@ -33,11 +37,9 @@ git diff --stat HEAD...origin/main
 
 保留已有分支 `governance/vs03-main-scope`。常规 Medium / Standard，身份、事件并发、发布及关键审核 High。按需读 [旧治理交接证据](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/GOVERNANCE-HANDOFF.md)。原候选不直接变更 PR 目标。
 
-## 积压 PR 的处理顺序
+## 协作
 
-1. **授权回归参考 [#14](https://github.com/JUNSI/commerce_engine/pull/14)。** 以 [Platform 补充说明](https://github.com/JUNSI/commerce_engine/pull/14#issuecomment-7790489146) 为线索。该 PR 已合入，后续授权变更在新 HEAD 独立复验主体与方法、HTTP 路径、RPC、支付边界、默认拒绝、八对未授权关系（含三对 auth-forwarder）和 bff-web 实际路径。未启用项列前置，[#37](https://github.com/JUNSI/commerce_engine/pull/37) 新调用另行核准。通过请正式 Approve，有阻塞请 Request changes，列出位置、影响和复验条件。将完整 SHA 与结论告知 [#5](https://github.com/JUNSI/commerce_engine/issues/5)，旧版 COMMENTED 不算批准。
-2. **解除前端阻塞。** 在 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 提供服务端工作区授权的接口、请求、响应和拒绝样例，说明哪些尚未启用。复核 [#32](https://github.com/JUNSI/commerce_engine/pull/32) 审批、拒绝、升级及激活的区分，[#33](https://github.com/JUNSI/commerce_engine/pull/33) 要求身份和目标范围精确匹配，缺失拒绝，切换、退出和迟到响应无残留。
-3. **收口既有分支。** [#14](https://github.com/JUNSI/commerce_engine/pull/14) 合入后同步受影响分支。[#7](https://github.com/JUNSI/commerce_engine/pull/7)、[#8](https://github.com/JUNSI/commerce_engine/pull/8)、[#28](https://github.com/JUNSI/commerce_engine/pull/28) 与 [#16](https://github.com/JUNSI/commerce_engine/issues/16)、[#25](https://github.com/JUNSI/commerce_engine/pull/25) 联验。[#3](https://github.com/JUNSI/commerce_engine/issues/3) 对照 [#26](https://github.com/JUNSI/commerce_engine/pull/26)、[#29](https://github.com/JUNSI/commerce_engine/pull/29) 的最新组合复核已有证据，[#30](https://github.com/JUNSI/commerce_engine/pull/30) 单独验证真实搜索恢复。按原依赖推进 [#9](https://github.com/JUNSI/commerce_engine/pull/9)、[#15](https://github.com/JUNSI/commerce_engine/pull/15)、[#10](https://github.com/JUNSI/commerce_engine/pull/10)、[#12](https://github.com/JUNSI/commerce_engine/pull/12)、[#40](https://github.com/JUNSI/commerce_engine/pull/40)，核对准备、激活、回滚及原版本恢复。
+[#7](https://github.com/JUNSI/commerce_engine/pull/7)、[#8](https://github.com/JUNSI/commerce_engine/pull/8)、[#9](https://github.com/JUNSI/commerce_engine/pull/9) 与 #16 联验。按真实差异对照 #32、#33，给 #4 交服务端访问范围与拒绝样例。已合入的 #14 作为授权回归基线。
 
 ## 先核对候选和接口
 
@@ -47,11 +49,7 @@ git diff --stat HEAD...origin/main
 
 ## 本轮交付
 
-- **12/16～18** 核对 #7/#8 与 #25 的完整授权元组和跨范围负例，交付测试身份、工作空间及拒绝样例。并行检查 Inbox，待 P0-09 就绪再验收。
-- **12/18～21** 在 [#3](https://github.com/JUNSI/commerce_engine/issues/3) 对照[组合复验证据](https://github.com/JUNSI/commerce_engine/pull/29#issuecomment-7790349858)。原 79/79 对应 [#26](https://github.com/JUNSI/commerce_engine/pull/26) 的 `2e9fe467` 和 [#29](https://github.com/JUNSI/commerce_engine/pull/29) 的 `baf690c6`，先比较最新差异。核准已批 HEAD、真实 MySQL 业务副作用、游标、RabbitMQ 重试回程和死信原 ID。按影响运行 `./mvnw -B -ntp -pl platform/common-event -am verify`，列出实际执行与跳过数。保留 P0-09 前置与 AC3 真实 Elasticsearch 停机、恢复验收。
-- **12/21～25** 收口 #9/#10/#12/#15 的依赖与授权来源。CK-12/13 保留金额上限、按品牌与渠道判断资格、同篮比较及拒绝原因。比较无副作用，发布后历史订单保持原条件。
-- **12/25～30** 12/28 前联调审批、策略、故障分类、追踪与允许动作。Governance 负责管理端查询和聚合，按 NFR-S-16 检查 API、记录、审计与追踪在后端已脱敏，不依赖前端掩码。向 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 提供按权限可回查的结果。
-- **12/31～01/04** 复验同号隔离、审批并发、离线固定版本、回滚与搜索恢复，向 Core 交三轮证据。
+日程见[当前节点](../VERSION-S.md#交付节点)。按以下原工作包查依赖与验收，独立扩展暂停。
 
 ## 工作包和验证
 

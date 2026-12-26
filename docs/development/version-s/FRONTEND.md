@@ -2,17 +2,22 @@
 
 [CORE](CORE.md) · [PLATFORM](PLATFORM.md) · [GOVERNANCE](GOVERNANCE.md) · **FRONTEND**
 
-2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/FRONTEND.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
+2026-12-26 冻结版 · [总入口](../README.md) · [Goal 与整合顺序](../EXECUTION.md#候选整合) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/819859ff80ba5404314167a4277fd35906a1fa23/docs/development/version-s/FRONTEND.md)
 
-**2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
+**立即冻结非必要开发。** 仅补[八个场景与七组页面](../VERSION-S.md#冻结范围)的启动、接入、关键缺陷及验收。S1 和外围扩展暂停。下文保留旧候选与 P0 的依赖及验收要求，禁止重开已被替代的工作。
 
-只延后尚未实现的五类工作，包括 Developer Portal 非核心扩展、非核心列表翻新、批量操作与复制配置、高级政策编辑与复杂模拟、额外 Adapter 与外部系统扩展。已实现能力保留并回归。构建修复、基础政策比较、独立审批、双 OMS、三渠道矩阵、受控 PSP 和故障恢复仍须交付。
+[交付节点](../VERSION-S.md#交付节点)为 12/30 真实前端，1/4 同一最终 main SHA 连续三轮 S-AC01～12。保留部分结账、双 OMS、原始依赖与安全门禁。
 
 **第一优先级是 12 月 30 日前端交付。** 保留 FE-01B、Console、VS-05 合成数据、VS-06 购物篮和 VS-08 交易界面。Java 和 UI 分 PR。原 FE-01A Inbox 测试全部转给 Governance，仅交接已有证据。Platform 审核购物篮事务，Governance 审核授权与审批，Core 终审、合并和复验。
 
 ## 直接启动
 
-> 先核对最新 main 和已有证据。从 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 恢复。先对照 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 与 [#22](https://github.com/JUNSI/commerce_engine/pull/22) 核对公共构建，避免重复修复。复核 [#36](https://github.com/JUNSI/commerce_engine/pull/36) 归属、gRPC 和组合，推进审批、会话、安全数据与真实交易。Inbox 由 [Governance](https://github.com/JUNSI/commerce_engine/issues/3) 接手。已合入或被替代的步骤只核对证据，按实际差异补测。
+从 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 恢复。固定 #32 产品表现和流程，暂停新增页面、公共后端和非核心视觉调整。
+
+1. **12/26～27** 逐项比对 #33～36，向 Core 报告采用路径、已包含及缺口。分别交 Console 与篮的可验证增量。把公共契约、装配、订单、支付交 Platform，身份和治理交 Governance。交可重复初始化、真实工作区和无权限验证。
+2. **12/28** 只用 Retail 销售工作台跑注册客户、多行部分结账、可信报价、下单、原单回读。Web、CRC 用同一工作台或真实接口比较。模拟服务器已提交但响应丢失，刷新后先恢复原引用，同一操作不能因版本变化再次拆篮。核实实际余量、订单及事件一次。
+3. **12/29～30** 接真实规则与审批、支付查询、OMS 异常恢复和追踪。按七组页面逐项提供真实 API、生产构建和 Chrome 证据。区分浏览器合成响应与受控外部模拟。非核心详情复用现有控件，暂停新移动端适配，不删除既有测试。
+4. **12/31～1/4** 补关键缺陷并参与同一最终 main 三轮验收。逐项交截图、交易引用、失败摘要和限制。
 
 ## 同步 main 与交审
 
@@ -33,30 +38,21 @@ git diff --stat HEAD...origin/main
 
 仅对缺失的构建修复另提小 PR，已有同类修复分支则复用。其余五单已转 main，沿用原 PR。遇到 Java 环境或 API 未就绪，明确交给哪位负责人解决，同时推进可独立验收的组件。参考 [UX 规范](../UX.md) 和 [旧用例明细](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/COLLEAGUE-HANDOFF.md)，只复用尚未覆盖部分。
 
-## 积压 PR 的整改与验收
-
-下表保留首轮依赖顺序。先对照最新组合，等待上游时并行处理不相互依赖的项。[#32](https://github.com/JUNSI/commerce_engine/pull/32)、[#33](https://github.com/JUNSI/commerce_engine/pull/33)、[#35](https://github.com/JUNSI/commerce_engine/pull/35) 都改 `App.tsx`，后两者还改 `api.ts`。前项合入后同步 main、解决冲突并重新验证。转目标分支后逐单查 CI，若作业未触发请在 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 联系 Platform 核实工作流。
-
-| 顺序 | 工作 | 退出条件 |
-|---|---|---|
-| 1 | 复核 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 的公共修复，仅补缺失的[构建和测试发现](https://github.com/JUNSI/commerce_engine/issues/4#issuecomment-7769628616)，联验 [#22](https://github.com/JUNSI/commerce_engine/pull/22) | 真实契约生成或纳管 apiData，不放宽全库忽略规则。6 条 TS2307、8 条 TS7006 清零。分离 Vitest 和 Playwright，真实执行单测和组件测试，保留构建失败检测 |
-| 2 | [#36](https://github.com/JUNSI/commerce_engine/pull/36) [购物篮复审](https://github.com/JUNSI/commerce_engine/pull/36#pullrequestreview-6382941630) | 与 [#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39) 最新 SHA 组合编译。修复失效的 findByCartId 调用，禁止恢复裸 ID 查询。缺完整归属默认拒绝。核对 V40 主子行、版本、报价及余量。订单事务确认前不得提前关篮、重复计价或缺价按零。真实 MySQL 验并发和回滚，恢复原 JaCoCo 和安全异常映射，Platform 独立审 |
-| 3 | [#32](https://github.com/JUNSI/commerce_engine/pull/32) 审批、[#33](https://github.com/JUNSI/commerce_engine/pull/33) 会话 | 去除固定端口依赖，用同一实例切输入替代 reload，五项实跑，正常生产包无测试入口。服务端身份和 workspace 精确匹配，缺失拒绝，旧请求不能污染新会话。Governance 独立审 |
-| 4 | [#34](https://github.com/JUNSI/commerce_engine/pull/34) 合成数据 | 安全整改前禁止执行。首次写入前核验隔离实例和全部目标库，异常立即中止。按本批归属及父子 ID 清理，禁止仅按 SKU 删除，保留外键。隔离库验重复初始化、失败回滚、非目标行不变，移除生成的 HTML 报告 |
-| 5 | [#35](https://github.com/JUNSI/commerce_engine/pull/35) 交易工作台 | 与 [#36](https://github.com/JUNSI/commerce_engine/pull/36)、[#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39) 对齐 skuId、门店、选行版本、可信报价和订单回执。会话按用户、租户和工作区重新载入。同一命令初次生成 UUIDv7，刷新或超时重试复用原键和参数。可信回执前保留篮，按原号回读，入口未就绪时禁用确认 |
-
 ## 前端交付清单
 
-| 时间 | 要交付的结果 |
+| 页面组合 | 必查实联结果 |
 |---|---|
-| 12/16～18 | 在干净副本复现 #22 的 14 条 TypeScript 诊断，核对缺失的 `@/data/apiData`。可复用[契约生成脚本](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/admin-console/scripts/generate-api-data.mjs)，按 main 的真实契约适配导入及类型。禁止空数据、关校验或跳过页面。恢复五项审批组件测试，解除 #36 组合编译阻塞 |
-| 12/17～20 | 交付登录、权限、工作空间、导航、中英文、缓存隔离和失败状态。优先提供篮与原单回读的字段、并发和超时样例 |
-| 12/19～25 | 12/22 前交付合成数据、购物篮及部分结账，Java 与 UI 分 PR。按原依赖完成报价、订单、刷新及重复提交。12/25 验证真实 Basket、Quote、Order 引用 |
-| 12/24～28 | 接支付与订单详情、授权和渠道矩阵、审批发布、连接、故障恢复与追踪。12/28 停止新增功能，转入回归 |
-| 12/29～30 | 修复阻断及严重缺陷，提交同一候选的构建、浏览器用例、视口截图、已知缺陷及 API 接入表 |
-| 12/31～01/04 | 与后端联调修复、按同一 main SHA 完成三轮 S-AC01～12，保留每轮证据 |
+| Group 总览 | 仅显示授权技术和资源范围，实际分配能力。 |
+| Maison 工作空间 | 登录和切换安全，旧响应不串写，未授权直访拒绝。 |
+| 渠道矩阵 | 同条件比较三个渠道，返回实际值、来源和原因。 |
+| 政策与审批 | 草稿隔离、无副作用比较、自批拒绝、独立审批、激活与回滚。 |
+| 销售工作台 | 真实选客选品、部分结账、报价、下单与重放。 |
+| 订单与支付 | 原号查询，已付不重付，UNKNOWN 查原支付，非法回调无效果。 |
+| 集成与追踪 | 两个 OMS 来源与故障分支可辨，恢复可查原交易和允许动作。 |
 
-**12/30 验收要求**　生产构建、TypeScript 和关键浏览器测试通过，零阻断和严重缺陷。登录、工作空间、配置、审批、销售、支付、订单、连接、故障与追踪的主要操作可完成，不得有白屏、死按钮、明显错位或遮挡、未捕获错误、跨品牌残留。按下文四个视口及双语验证刷新、重试、空数据、拒绝和服务不可用。逐页记录真实 CE 接入与组件样本。关键路径只有样本时保留失败项。
+优先 Chrome，覆盖中英文和 1440/1366/1280/1024px。逐页在 #4 记录实联、仅组件、失败或未执行。
+
+**12/30 验收要求**　生产构建、TypeScript 和关键浏览器测试通过，零阻断和严重缺陷。登录、工作空间、配置、审批、销售、支付、订单、连接、故障与追踪的主要操作可完成，不得有白屏、死按钮、明显错位或遮挡、未捕获错误、跨品牌残留。按上述四个视口及双语验证刷新、重试、空数据、拒绝和服务不可用。逐页记录真实 CE 接入与组件样本。关键路径只有样本时保留失败项。
 
 ## 首批交付
 

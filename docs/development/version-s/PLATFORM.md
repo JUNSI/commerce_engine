@@ -2,17 +2,22 @@
 
 [CORE](CORE.md) · **PLATFORM** · [GOVERNANCE](GOVERNANCE.md) · [FRONTEND](FRONTEND.md)
 
-2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/PLATFORM.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
+2026-12-26 冻结版 · [总入口](../README.md) · [Goal 与整合顺序](../EXECUTION.md#候选整合) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/819859ff80ba5404314167a4277fd35906a1fa23/docs/development/version-s/PLATFORM.md)
 
-**2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
+**立即冻结非必要开发。** 仅补[八个场景与七组页面](../VERSION-S.md#冻结范围)的启动、接入、关键缺陷及验收。S1 和外围扩展暂停。下文保留旧候选与 P0 的依赖及验收要求，禁止重开已被替代的工作。
 
-只延后尚未实现的五类工作，包括 Developer Portal 非核心扩展、非核心列表翻新、批量操作与复制配置、高级政策编辑与复杂模拟、额外 Adapter 与外部系统扩展。已实现能力保留并回归。构建修复、基础政策比较、独立审批、双 OMS、三渠道矩阵、受控 PSP 和故障恢复仍须交付。
+[交付节点](../VERSION-S.md#交付节点)为 12/30 真实前端，1/4 同一最终 main SHA 连续三轮 S-AC01～12。保留部分结账、双 OMS、原始依赖与安全门禁。
 
 **Astra A 从 Core 接管交易命令和服务端写入。** 本人负责从候选提取、实现、编写测试、修复及解决本分支冲突。Governance 复核安全、幂等和政策边界，Frontend 验证交易契约。Core 只审查、合并和复验。
 
 ## 直接启动
 
-> 先核对最新 main 和已有证据。按 [#1](https://github.com/JUNSI/commerce_engine/issues/1)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 和本人 PR 最新状态恢复。核对 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 组合与各独立 PR 的重叠和回归，联验 [#36](https://github.com/JUNSI/commerce_engine/pull/36) 与报价订单，复核旧入口。已合入或被替代的步骤只核对证据，按实际差异补测。
+从 [#1](https://github.com/JUNSI/commerce_engine/issues/1)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 恢复，先发布可复现的 #31 工程基线。暂停独立服务、退款、Saga 和外围扩展。保留必要的一致性与现有消费者修复。
+
+1. **12/26～27** 核实 #31 剩余检查和审批。向 Governance 请求独立审核，处理阻断合入的 Spectral 项，不放宽规则。公布真实打包迁移清单、版本归属、启动与回退步骤。整合 #32 必需表和字段，核对重复与漏载、SQL 语法和主体归属，实测空库、升级、重启。
+2. **12/27～28** 与 Frontend 核定真实拆篮字段及重试样例，与 Governance 核定可信主体。对照 #39 接通报价、订单、Outbox 和原号回读。验跨协议同键、并发、丢响应、回滚和异主体拒绝。禁止测试手插关联代替接线。
+3. **12/29～30** 只接一种 CNY 全额方式、一个受控 PSP、两个 OMS 模拟实例。验金额与结算绑定、非法和重复回调、未知查原引用、拒绝与恢复，交治理决策及追踪所需事实。复核篮和治理增量。
+4. **12/31～1/4** 仅补阻断、合后回归和最终三轮证据，重点 S-AC07～12。
 
 ## 同步 main 与交审
 
@@ -33,26 +38,9 @@ git diff --stat HEAD...origin/main
 
 保留已有工程分支。后续按迁移、CI、装配、幂等、报价、支付逐项建 PR。常规工作 Medium / Standard。隔离、P0-07、P0-12、资金一致性使用 High，需人工切换时在开始核心实现前提示。按调用链读取 [旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) 和 [工程交接证据](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/PLATFORM-HANDOFF.md)。
 
-## 近期顺序与交接
+## 工程交接与复验
 
-1. **首轮公共依赖已合入。** [#14](https://github.com/JUNSI/commerce_engine/pull/14)、[#18](https://github.com/JUNSI/commerce_engine/pull/18)、[#21](https://github.com/JUNSI/commerce_engine/pull/21) 作为授权、台账及 64 个事件 Schema 的回归基线。同步受影响分支，按差异复验。[#37](https://github.com/JUNSI/commerce_engine/pull/37) 风控调用单列核准，未启用调用保持拒绝。
-2. **等待审核期间并行推进。** 按下表处理工程和交易阻塞。12/18 给 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 登录、交易、错误及重试样例。12/22 支持选行及购物篮联验。12/25 验证报价、订单和原号回读。
-
-| 顺序 | 工作 | 复验要求 |
-|---|---|---|
-| 工程 | [#11](https://github.com/JUNSI/commerce_engine/pull/11) → [#13](https://github.com/JUNSI/commerce_engine/pull/13)、[#17](https://github.com/JUNSI/commerce_engine/pull/17)、[#19](https://github.com/JUNSI/commerce_engine/pull/19) → [#20](https://github.com/JUNSI/commerce_engine/pull/20)、[#31](https://github.com/JUNSI/commerce_engine/pull/31) | 干净构建、根 Maven Test 和原 JaCoCo、真实 MySQL 升级与重启、RabbitMQ 拓扑、工程检查、Docker 装配与漂移检查。列出 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 与单项 PR 的重合补丁，避免重复合并 |
-| 真实交易 | [#16](https://github.com/JUNSI/commerce_engine/issues/16)、[#25](https://github.com/JUNSI/commerce_engine/pull/25) 与 [#28](https://github.com/JUNSI/commerce_engine/pull/28) 联验，[#27](https://github.com/JUNSI/commerce_engine/pull/27)、[#31](https://github.com/JUNSI/commerce_engine/pull/31) 旧入口及 [#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39) 新链路 | 按原依赖验证 HTTP/gRPC 下单、原号回读、跨协议同键和 100 并发只写一次，身份隔离、失败回滚。单列夹具、未启用入口和待验支付金额 |
-| 解除前端阻塞 | [#36](https://github.com/JUNSI/commerce_engine/pull/36) 联验 [#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39)，向 [#35](https://github.com/JUNSI/commerce_engine/pull/35) 交契约 | 独立复核组合编译、完整归属、V40 主子行、报价与版本、部分结账余量、并发冲突和失败回滚。保留共享异常安全映射与原覆盖率 |
-| 消息及 CI | [#26](https://github.com/JUNSI/commerce_engine/pull/26) 与 [#29](https://github.com/JUNSI/commerce_engine/pull/29)、[#3](https://github.com/JUNSI/commerce_engine/issues/3)，[#22](https://github.com/JUNSI/commerce_engine/pull/22)～[#24](https://github.com/JUNSI/commerce_engine/pull/24) | 核对现有批准是否覆盖当前 HEAD，补验重试绑定与消息边界。复跑 Frontend 修复后的真实构建与失败反例。密钥、依赖扫描按模块整改，保留原门禁 |
-
-- **12/25～30** 先交受控 PSP 及回调，再完成两个 OMS 的授权切换、拒绝/超时/恢复。12/28 核对前端联调，不等待 12/30 才交接口。Platform 持久化订单、策略版本、商户、操作与外部结果，Governance 聚合查询并在服务端脱敏。
-- **12/31～01/04** 复跑迁移、重启、幂等、支付未知、重投和故障恢复，交 Core 同一候选的三轮验收证据。
-
-## 首个复现点 · main@acea2802
-
-JDK 17、Maven 3.10.1 下，用隔离的依赖仓库复现。先核对四个 apps 的父 POM 解析。预装根父 POM 后，根构建中前 59 个模块编译成功，第 60 个 commerce-runtime 因缺少本仓库的 contracts-java 失败。根 [pom.xml](../../../pom.xml) 逐个列出 common 模块，却没有聚合 [platform/contracts-java](../../../platform/contracts-java/pom.xml)，该模块列在 [platform/pom.xml](../../../platform/pom.xml) 中。
-
-在 #1 记录根构建与单独安装父 POM、contracts-java 后的结果差异。用没有预装任何项目 SNAPSHOT 的临时 Maven 本地仓库验证修复。要求从根目录执行标准构建可以解析全部运行时依赖，CI 也要复现。预装内部依赖只能用于诊断，不能据此关闭 P0-02/03。
+#31 和其他候选逐项去重。历史构建与复现命令见上版。验证干净根构建，预装内部依赖只作诊断。旧入口 HTTP/gRPC、真实数据库、RabbitMQ 和有效检查按实际增量复验，保留原负例与覆盖率。
 
 ## 先解除其他两人的阻塞
 
