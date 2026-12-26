@@ -78,6 +78,14 @@ try {
     '/unregistered-file': file('downloadInvoice', 'application/pdf'),
   });
   doc.paths['/api/v1/sf/labels/{waybillNo}'].get.responses[200].content['application/json'] = { schema: string };
+  const risk = '/api/v1/detection/evaluate';
+  doc.paths[risk] = write([channel, key]);
+  doc.paths[risk].post.requestBody = { content: { 'application/json': { schema: {
+    oneOf: [money, { ...money, deprecated: true, required: ['amount'], properties: {
+      amount: { type: 'number', multipleOf: 0.01 }, currency: { type: 'string', default: 'USD' },
+    } }],
+  } } } };
+  doc.components.schemas.HiddenNumeric = { oneOf: [money, doc.components.schemas.NumericPrice] };
   writeFileSync(input, JSON.stringify(doc));
   const args = ['lint', input, '--ruleset', '.spectral.yaml', '--fail-severity=warn', '-f', 'json', '-o', output];
   const command = process.argv[2];
@@ -92,14 +100,14 @@ try {
       .map(item => item.path[0] === 'paths' ? item.path[1] : item.path[2]);
     assert.deepEqual([...new Set(actual)].sort(), expected.sort(), code);
   }
-  check('money-schema', ['BrokenMoney', 'NumericPrice', 'OptionalPrice']);
+  check('money-schema', ['BrokenMoney', 'NumericPrice', 'OptionalPrice', 'HiddenNumeric', risk]);
   check('paging-params', ['/cursor-list', '/composed', '/bare', '/missing-sort', '/wrong-location', '/nested']);
   check('no-bare-response', ['/created-bare', '/bare', '/unwrapped', '/missing-body',
     '/api/v1/imports/{id}/errors', '/api/v1/exports/{id}/download', '/api/v1/import-templates/{type}',
     '/api/v1/documents/{id}/print', '/api/v1/sf/labels/{waybillNo}', '/unregistered-file']);
   check('x-channel-required', ['/wrong-header']);
   check('idempotency-key-required', ['/wrong-header', '/optional-header', '/override']);
-  check('error-responses', ['/created-bare', '/write', '/wrong-header', '/optional-header', '/inherited', '/override']);
+  check('error-responses', [risk, '/created-bare', '/write', '/wrong-header', '/optional-header', '/inherited', '/override']);
   console.log('Spectral regression checks passed');
 } finally {
   rmSync(dir, { recursive: true, force: true });

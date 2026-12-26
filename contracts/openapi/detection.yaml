@@ -27,12 +27,23 @@ paths:
           application/json:
             schema:
               type: object
-              required: [orderId, customerId, amount, currency, channel]
+              required: [orderId, customerId, channel]
+              oneOf:
+                - type: object
+                  required: [amount, currency]
+                  properties:
+                    amount: {type: string, pattern: '^-?\d+(\.\d{1,2})?$', example: "100.20"}
+                    currency: {type: string, pattern: '^[A-Z]{3}$', example: CNY}
+                - type: object
+                  deprecated: true
+                  description: Legacy v1 numeric amount. Omitted currency defaults to CNY. Migrate to a decimal string and explicit ISO currency.
+                  required: [amount]
+                  properties:
+                    amount: {type: number, multipleOf: 0.01, example: 100.20}
+                    currency: {type: string, pattern: '^[A-Z]{3}$', default: CNY}
               properties:
                 orderId: {type: string}
                 customerId: {type: string}
-                amount: {type: string, pattern: '^-?\d+(\.\d{1,2})?$', example: "100.00"}
-                currency: {type: string, pattern: '^[A-Z]{3}$', example: CNY}
                 channel: {type: string}
                 paymentType: {type: string}
                 deviceFingerprint: {type: string}

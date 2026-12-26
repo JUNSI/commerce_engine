@@ -38,10 +38,30 @@ class RiskCheckHttpTest {
     }
 
     @Test
+    void legacyNumberHonorsExplicitCurrencyAndDefaultsOnlyWhenAbsent() throws Exception {
+        var risk = new RiskCheck();
+        risk.setDecision("PASS");
+        when(service.evaluate(anyMap())).thenReturn(risk);
+        for (String tail : java.util.List.of("", ",\"currency\":\"CNY\"", ",\"currency\":\"USD\"")) {
+            mvc.perform(post("/api/v1/detection/evaluate").contentType("application/json")
+                    .content("{\"orderId\":\"o\",\"customerId\":\"c\",\"channel\":\"WEB\",\"amount\":100.20" + tail + "}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("PASS"));
+        }
+        verify(service, times(2)).evaluate(org.mockito.ArgumentMatchers.argThat(input ->
+                "CNY".equals(input.get("currency")) && new BigDecimal("100.20").equals(input.get("amount"))));
+        verify(service).evaluate(org.mockito.ArgumentMatchers.argThat(input ->
+                "USD".equals(input.get("currency")) && new BigDecimal("100.20").equals(input.get("amount"))));
+    }
+
+    @Test
     void rejectsInvalidMoneyBeforeCallingRiskService() throws Exception {
         for (var payload : java.util.List.of(
                 "{\"amount\":\"1.234\",\"currency\":\"CNY\"}",
-                "{\"amount\":1.20,\"currency\":\"CNY\"}",
+                "{\"amount\":1.234,\"currency\":\"CNY\"}",
+                "{\"amount\":1.20,\"currency\":null}",
+                "{\"amount\":1.20,\"currency\":\"ZZZ\"}",
+                "{\"amount\":1.20,\"currency\":\"\"}",
+                "{\"amount\":\"1.20\",\"currency\":\"ZZZ\"}",
                 "{\"amount\":\"1.00\"}",
                 "{\"amount\":\"1.00\",\"currency\":\"cn\"}",
                 "{\"currency\":\"CNY\"}")) {
