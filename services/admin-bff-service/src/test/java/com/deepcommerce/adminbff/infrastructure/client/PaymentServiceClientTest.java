@@ -237,4 +237,32 @@ class PaymentServiceClientTest {
         page = PAGE.replace(PAYMENT, "");
         rejected(503, () -> controller.listPayments(0, 1, null));
     }
+
+    private void returnPayment() {
+        client.refundForReturn(31L, "PAY-31", "ORD-31", new java.math.BigDecimal(REQUEST.get("amount")),
+                "EUR", "return");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ORD-31", "PAY-31", "EUR", "SUCCESS", "9007199254740991.99"})
+    void staleReturnBindingStopsBeforePayout(String changed) {
+        payment = PAYMENT.replace(changed, changed.startsWith("9") ? "9007199254740991.98" : "other");
+        rejected(409, this::returnPayment);
+        assertThat(calls).containsExactly("GET /api/v1/payments/31");
+    }
+
+    @Test
+    void partialSettlementCannotCompleteReturn() {
+        after = PAYMENT.replace("SUCCESS", "PARTIAL_REFUNDED");
+        rejected(503, this::returnPayment);
+        assertThat(calls).containsExactly("GET /api/v1/payments/31", "POST /api/v1/payments/31/refund",
+                "GET /api/v1/payments/31");
+    }
+
+    @Test
+    void returnWaitsForMatchingPaymentReadback() {
+        returnPayment();
+        assertThat(calls).containsExactly("GET /api/v1/payments/31", "POST /api/v1/payments/31/refund",
+                "GET /api/v1/payments/31");
+    }
 }

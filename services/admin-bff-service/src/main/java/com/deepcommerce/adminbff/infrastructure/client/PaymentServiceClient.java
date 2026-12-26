@@ -191,6 +191,30 @@ public class PaymentServiceClient {
         if (amount.compareTo(paid) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Refund exceeds payment");
         }
+        return submitRefund(id, amount, reason, original);
+    }
+
+    // A return must match the local order and the entire original payment before submitting.
+    public void refundForReturn(Long id, String paymentNo, String orderNo, BigDecimal amount,
+                                String currency, String reason) {
+        if (id == null || id <= 0 || paymentNo == null || paymentNo.isBlank()
+                || orderNo == null || orderNo.isBlank() || currency == null || currency.isBlank()
+                || amount == null || amount.signum() <= 0 || reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Incomplete return payment");
+        }
+        var original = payment(id);
+        if (!paymentNo.equals(original.get("paymentNo")) || !orderNo.equals(original.get("orderNo"))
+                || !currency.equals(original.get("currency")) || !"SUCCESS".equals(original.get("status"))
+                || amount.compareTo(decimal(original.get("amount"))) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Return payment mismatch");
+        }
+        submitRefund(id, amount, reason, original);
+    }
+
+    private Map<String, Object> submitRefund(Long id, BigDecimal amount, String reason,
+                                             Map<String, Object> original) {
+        String previous = text(original.get("status"));
+        BigDecimal paid = decimal(original.get("amount"));
         var refund = data(getClient().post().uri("/api/v1/payments/{id}/refund", id)
                 .bodyValue(Map.of("amount", amount, "reason", reason)));
         if (integer(refund.get("id")) <= 0 || integer(refund.get("paymentId")) != id

@@ -670,45 +670,59 @@ public class SagaService {
         advanceReturnSaga(saga, order, reason, 2);
     }
 
+    private void requireActiveReturn(SagaInstance saga, OrderEntity order) {
+        if (saga.getId() == null || !"RUNNING".equals(saga.getStatus())
+                || !("ORDER_RETURN".equals(saga.getSagaType()) || "return-refund".equals(saga.getSagaType()))
+                || order.getOrderNo() == null || order.getOrderNo().isBlank()
+                || !order.getOrderNo().equals(saga.getOrderNo())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid return context");
+        }
+    }
+
     @Transactional
     public void executeRefundPayment(SagaInstance saga, OrderEntity order, String reason) {
+        requireActiveReturn(saga, order);
         logStepStart(saga, 2, "REFUND_PAYMENT", "ACTION");
-        List<Payment> payments = paymentRepository.findAll().stream()
-                .filter(p -> p.getOrderNo().equals(order.getOrderNo()) && "SUCCESS".equals(p.getStatus()))
+        List<Payment> payments = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
+                .filter(p -> "SUCCESS".equals(p.getStatus()))
                 .toList();
+        if (payments.isEmpty() || payments.stream().map(Payment::getExternalPaymentId).distinct().count() != payments.size()
+                || payments.stream().anyMatch(p -> p.getExternalPaymentId() == null
+                || p.getExternalPaymentId() <= 0 || !java.util.Objects.equals(order.getOrderNo(), p.getOrderNo()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Unverified return payment");
+        }
 
         for (Payment p : payments) {
-            boolean refunded = false;
-            if (p.getExternalPaymentId() != null) {
-                Map<String, Object> remoteResult = paymentServiceClient.refundPayment(p.getExternalPaymentId(), p.getAmount(), reason);
-                if (remoteResult != null && remoteResult.get("data") != null) {
-                    refunded = true;
-                    log.info("[Saga] Refund processed in payment-service: externalId={}", p.getExternalPaymentId());
-                } else {
-                    log.warn("[Saga] Failed to refund in payment-service for externalId={}, falling back to local", p.getExternalPaymentId());
-                }
-            }
-
-            p.setStatus(refunded ? "REFUNDED" : "REFUNDING");
+            paymentServiceClient.refundForReturn(p.getExternalPaymentId(), p.getPaymentNo(),
+                    order.getOrderNo(), p.getAmount(), p.getCurrency(), reason);
+            p.setStatus("REFUNDED");
             paymentRepository.save(p);
 
             PaymentTransaction tx = new PaymentTransaction();
             tx.setPaymentId(p.getId());
             tx.setTxNo(p.getPaymentNo() + "-REFUND");
             tx.setType("REFUND");
-            tx.setStatus(refunded ? "SUCCESS" : "PENDING");
+            tx.setStatus("SUCCESS");
             tx.setAmount(p.getAmount());
             tx.setCurrency(p.getCurrency());
-            tx.setGatewayResponse(refunded ? "Refund processed via payment-service (mock)" : "Refund initiated in return saga (local)");
+            tx.setGatewayResponse("Refund confirmed by payment-service");
             paymentTransactionRepository.save(tx);
         }
 
-        logStepSuccess(saga, 2, "Refund initiated" + (payments.stream().anyMatch(p -> p.getExternalPaymentId() != null) ? " via payment-service" : ""));
+        logStepSuccess(saga, 2, "Refund confirmed by payment-service");
         advanceReturnSaga(saga, order, reason, 3);
     }
 
     @Transactional
     public void executeCloseOrderForReturn(SagaInstance saga, OrderEntity order, String reason) {
+        requireActiveReturn(saga, order);
+        var receipts = sagaStepLogRepository.findBySagaInstanceIdOrderBySequenceAsc(saga.getId()).stream()
+                .filter(row -> Integer.valueOf(2).equals(row.getSequence()))
+                .toList();
+        if (receipts.size() != 1 || !"REFUND_PAYMENT".equals(receipts.get(0).getStepName())
+                || !"SUCCESS".equals(receipts.get(0).getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund not confirmed");
+        }
         logStepStart(saga, 3, "CLOSE_ORDER", "ACTION");
         String fromStatus = order.getStatus();
         order.setStatus("RETURNED");
