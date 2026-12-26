@@ -122,7 +122,10 @@ class CheckoutReplayTest {
 
     @Test
     void retryRestoresTheDeclaredCartAndOriginalTraceWithoutExecutingAgain() {
+        request.addHeader("Authorization", "Bearer before-refresh");
         var first = checkout.split(42L, line, request);
+        request.removeHeader("Authorization");
+        request.addHeader("Authorization", "Bearer after-refresh");
         assertThat(response.getHeader("Idempotent-Replay")).isNull();
         var replay = checkout.split(42L, line, request);
         assertThat(replay.getData().getCartNo()).isEqualTo(first.getData().getCartNo());

@@ -68,11 +68,11 @@ public class IdempotentAspect {
     private String fingerprint(ProceedingJoinPoint pjp, String key) throws Exception {
         var attrs = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         var request = attrs.getRequest();
-        var scope = TransactionScopeContext.get().orElseThrow(() ->
+        var scope = TransactionScopeContext.get().filter(value -> value.isValid()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing verified scope"));
         var principal = request.getUserPrincipal();
-        String authorization = request.getHeader("Authorization");
-        if (principal == null && (authorization == null || authorization.isBlank())) {
+        String subject = principal == null ? null : principal.getName();
+        if (subject == null || subject.isBlank()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing caller binding");
         }
         // Scope comes from the upstream identity filter. Header values only restrict reuse further.
@@ -81,7 +81,7 @@ public class IdempotentAspect {
                 .toList();
         byte[] encoded = objectMapper.writeValueAsBytes(Arrays.asList(
                 key, request.getMethod(), request.getRequestURI(), request.getQueryString(), scope,
-                principal == null ? null : principal.getName(), authorization,
+                subject,
                 request.getHeader("X-Channel"), request.getHeader("X-CE-Customer-Id"),
                 request.getHeader("X-CE-Session-Id"), request.getHeader("X-CE-Store-Id"), args));
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));

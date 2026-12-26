@@ -16,6 +16,7 @@ public class TransactionScope {
     String sellingEntityId;
 
     public boolean isValid() {
-        return tenantId != null && !tenantId.isBlank();
+        return ScopeIdentifier.isTenant(tenantId) && ScopeIdentifier.isExact(maisonId)
+                && ScopeIdentifier.isExact(marketId) && ScopeIdentifier.isExact(sellingEntityId);
     }
 }
