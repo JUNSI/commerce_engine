@@ -9,7 +9,10 @@ async function fulfill(route: Route, data: unknown, status = 200) {
   })
 }
 
-async function installSplitAndOrderBackend(page: Page) {
+async function installSplitAndOrderBackend(page: Page, options: { loseSplitResponse?: boolean; loseOrderResponse?: boolean } = {}) {
+  const loseSplitResponse = options.loseSplitResponse ?? true
+  const loseOrderResponse = options.loseOrderResponse ?? true
+  let nextLineNo = 1
   const state = {
     masterCart: { id: 101, cartNo: 'CRT-M-1', type: 'OnlineSales', channel: 'retail', store: 'SH001', customerId: 'SYN-CUST-REG-1001', guest: false, version: 0, cartStatus: 'InPreparation', currency: 'CNY', totalAmount: '0.00' },
     masterItems: [] as any[],
@@ -38,10 +41,11 @@ async function installSplitAndOrderBackend(page: Page) {
       for (const action of body.actions || []) {
         if (action.action === 'addLineItem') {
           state.masterItems.push({
-            id: 1001, cartId: 101, lineId: 'L1', skuId: action.skuId, qty: Number(action.qty || 1),
+            id: 1000 + nextLineNo, cartId: 101, lineId: `L${nextLineNo}`, skuId: action.skuId, qty: Number(action.qty || 1),
             lineStatus: 'Open', version: 0, transactionType: action.lineServices || null,
             unitPriceAmount: action.unitPriceAmount || '25000.00', unitPriceCurrency: action.unitPriceCurrency || 'CNY',
           })
+          nextLineNo += 1
         }
       }
       state.masterCart.version += 1
@@ -51,6 +55,20 @@ async function installSplitAndOrderBackend(page: Page) {
     await fulfill(route, { ...state.masterCart, items: state.masterItems })
   })
   await page.route(/\/api\/v1\/carts\/101\/items$/, async (route) => fulfill(route, state.masterItems))
+  await page.route(/\/api\/v1\/carts\/CRT-M-1\/items\/L\d+$/, async (route) => {
+    if (route.request().method() === 'PUT') {
+      const lineId = route.request().url().split('/').pop() || ''
+      const body = route.request().postDataJSON() || {}
+      const item = state.masterItems.find((line: any) => line.lineId === lineId)
+      if (item) {
+        item.qty = Number(body.qty || 0)
+        item.version = (item.version || 0) + 1
+      }
+      await fulfill(route, { ...state.masterCart, items: state.masterItems })
+      return
+    }
+    await route.fallback()
+  })
   await page.route(/\/api\/v1\/carts\/101\/line-links$/, async (route) => fulfill(route, state.links))
   await page.route(/\/api\/v1\/carts\/101\/split-checkout$/, async (route) => {
     const key = route.request().headers()['idempotency-key'] || ''
@@ -74,7 +92,7 @@ async function installSplitAndOrderBackend(page: Page) {
     state.checkoutItems = [{ id: 2001, cartId: 202, lineId: 'CL1', masterCartLineId: 'L1', skuId: 'RING-001', qty: splitQty, lineStatus: 'Open', version: 0, unitPriceAmount: '25000.00', unitPriceCurrency: 'CNY' }]
     state.links = [{ id: 1, masterCartId: 'CRT-M-1', masterLineId: 'L1', checkoutCartId: 'CRT-C-1', checkoutLineId: 'CL1', qty: splitQty, checkoutCartDbId: 202 }]
     state.splitResponses.set(key, state.checkoutCart)
-    if (state.splitMutations === 1) {
+    if (loseSplitResponse && state.splitMutations === 1) {
       // Simulate a committed split whose HTTP response is lost.
       await route.abort('failed')
       return
@@ -113,7 +131,7 @@ async function installSplitAndOrderBackend(page: Page) {
       totalAmount: 25000, currency: 'CNY', channel: 'RETAIL', quoteNo: 'QTE-REC-1',
     }
     state.orderResponses.set(key, order)
-    if (state.orderMutations === 1) {
+    if (loseOrderResponse && state.orderMutations === 1) {
       await route.abort('failed')
       return
     }
@@ -208,5 +226,62 @@ test.describe('P0-2 Retail split checkout and idempotency recovery', () => {
     expect(second.channel).toBe('RETAIL')
     expect(JSON.stringify(second.body)).toBe(JSON.stringify(first.body))
     expect(first.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+  })
+
+
+  test('normal split success keeps un-split lines intact and syncs the split line draft before direct quantity confirm', async ({ page }) => {
+    await installMockPlatform(page)
+    const state = await installSplitAndOrderBackend(page, { loseSplitResponse: false, loseOrderResponse: false })
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.waitForURL(/\/dashboard/, { timeout: 10000 })
+    await page.goto('/commerce')
+    await expect(page.locator('#sales-channel')).toHaveValue('retail')
+    await page.locator('#sales-create-basket').click()
+    await expect(page.getByTestId('basket-id')).toContainText('CRT-M-1')
+
+    // Add split candidate RING-001 x3
+    await page.locator('#sales-qty').fill('3')
+    await page.locator('#sales-add-line').click()
+    const ringRow = page.locator('tr', { hasText: 'RING-001' }).first()
+    await expect(ringRow.locator('input[type="number"]').first()).toHaveValue('3')
+
+    // Add unaffected line BAG-001 x4
+    await page.locator('#sales-sku').click()
+    await page.locator('#sales-sku-search').fill('BAG-001')
+    const bagOption = page.locator('#sales-sku-listbox').getByRole('option', { name: /BAG-001/ }).first()
+    await expect(bagOption).toBeVisible({ timeout: 10000 })
+    await bagOption.click()
+    await expect(page.locator('#sales-sku')).toContainText('BAG-001')
+    await page.locator('#sales-qty').fill('4')
+    await page.locator('#sales-add-line').click()
+    const bagRow = page.locator('tr', { hasText: 'BAG-001' }).first()
+    await expect(bagRow.locator('input[type="number"]').first()).toHaveValue('4')
+
+    // Select only RING-001 x1 for partial checkout.
+    await bagRow.getByRole('checkbox').uncheck()
+    await ringRow.getByRole('checkbox').check()
+    await ringRow.locator('[data-testid^="checkout-qty-"]').fill('1')
+    await expect(ringRow).toContainText('Remaining 2')
+    await page.getByTestId('split-checkout-button').click()
+    await expect(page.getByTestId('checkout-id')).toContainText('CRT-C-1', { timeout: 10000 })
+    await expect(ringRow.locator('input[type="number"]').first()).toHaveValue('2')
+    await expect(bagRow.locator('input[type="number"]').first()).toHaveValue('4')
+    expect(state.splitMutations).toBe(1)
+    expect(state.masterItems.find((i: any) => i.skuId === 'RING-001').qty).toBe(2)
+    expect(state.masterItems.find((i: any) => i.skuId === 'BAG-001').qty).toBe(4)
+
+    // Directly confirm RING-001 quantity without editing: must send 2, not stale 3.
+    const updateRequests: any[] = []
+    page.on('request', (req) => {
+      if (req.method() === 'PUT' && /\/api\/v1\/carts\/CRT-M-1\/items\/L1$/.test(req.url())) updateRequests.push(req.postDataJSON())
+    })
+    await ringRow.getByRole('button', { name: 'Update basket quantity L1' }).click()
+    await expect.poll(() => updateRequests.length).toBe(1)
+    expect(Number(updateRequests[0].qty)).toBe(2)
+    await expect.poll(() => state.masterItems.find((i: any) => i.skuId === 'RING-001').version).toBeGreaterThan(1)
+    expect(state.masterItems.find((i: any) => i.skuId === 'RING-001').qty).toBe(2)
+    await expect(ringRow.locator('input[type="number"]').first()).toHaveValue('2')
+    await expect(bagRow.locator('input[type="number"]').first()).toHaveValue('4')
+    expect(state.masterItems.find((i: any) => i.skuId === 'BAG-001').qty).toBe(4)
   })
 })

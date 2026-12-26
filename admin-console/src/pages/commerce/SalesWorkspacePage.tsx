@@ -404,7 +404,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     retry: false,
   })
 
-  const refreshBasket = useCallback(async (masterId: number | string, headers: Record<string, string>) => {
+  const refreshBasket = useCallback(async (masterId: number | string, headers: Record<string, string>, options: { syncDrafts?: boolean } = {}) => {
     const [cart, items, linkRows] = await Promise.all([
       cartApi.get(masterId, headers),
       cartApi.items(masterId, headers),
@@ -426,7 +426,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setLineQtyDraft((prev) => {
       const next: Record<string, string> = {}
       for (const item of items || []) {
-        next[item.lineId] = prev[item.lineId] ?? String(item.qty ?? 1)
+        next[item.lineId] = options.syncDrafts
+          ? String(item.qty ?? 1)
+          : (prev[item.lineId] ?? String(item.qty ?? 1))
       }
       return next
     })
@@ -635,6 +637,21 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               const refreshedItems = await cartApi.items(savedState.masterId, headers)
               if (!cancelled) {
                 setMasterItems(refreshedItems || [])
+                setLineSelection((prev) => {
+                  const next: Record<string, LineSelection> = {}
+                  for (const item of refreshedItems || []) {
+                    const existing = prev[item.lineId]
+                    next[item.lineId] = existing
+                      ? { selected: existing.selected, qty: Math.min(Math.max(existing.qty, 1), item.qty || 1) }
+                      : { selected: true, qty: item.qty || 1 }
+                  }
+                  return next
+                })
+                setLineQtyDraft(() => {
+                  const next: Record<string, string> = {}
+                  for (const item of refreshedItems || []) next[item.lineId] = String(item.qty ?? 1)
+                  return next
+                })
                 restoredParts.push(t('commerce.checkoutId'))
                 setBasketNotice(t('commerce.splitSuccess') + ': ' + recoveredCheckout.cartNo)
               }
@@ -1035,7 +1052,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         localStorage.setItem(splitKey, JSON.stringify(pendingRecord))
       }
       const createdCheckout = await cartApi.splitCheckout(master.id, payloadLines, currentHeaders, key)
-      await refreshBasket(master.id, currentHeaders)
+      await refreshBasket(master.id, currentHeaders, { syncDrafts: true })
       await refreshCheckout(createdCheckout.id, currentHeaders)
       localStorage.removeItem(splitKey)
       setCheckout(createdCheckout)
@@ -1046,7 +1063,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     } catch (err: any) {
       if (!isStaleError(err)) {
         setBasketError(apiErrorMessage(err, t, 'commerce.splitFailed'))
-        await refreshBasket(master.id, currentHeaders).catch(() => undefined)
+        await refreshBasket(master.id, currentHeaders, { syncDrafts: true }).catch(() => undefined)
       }
     } finally {
       setBasketBusy(false)
