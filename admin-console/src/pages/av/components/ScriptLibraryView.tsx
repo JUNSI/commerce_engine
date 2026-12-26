@@ -1,87 +1,154 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileCode, Copy, CheckCircle, Play, Construction } from 'lucide-react'
+import { CheckCircle, Copy, FileCode, Play } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
-import Button from '@/components/ui/Button'
+import { copyTextToClipboard } from '@/components/business/trace/CopyButton'
+import { LabNotice, SampleDataBadge } from './SampleData'
 
 interface Script {
   id: string
-  name: string
+  nameKey: string
+  nameFallback: string
   language: string
-  description: string
+  descriptionKey: string
+  descriptionFallback: string
   tags: string[]
   code: string
 }
 
+// Safe, read-only illustrative references. No destructive SQL, wildcard
+// deletes or unauthenticated internal curl commands are provided.
 const MOCK_SCRIPTS: Script[] = [
   {
     id: 'SC-001',
-    name: 'Check order consistency',
-    language: 'bash',
-    description: 'Verifies order totals match line items across services',
-    tags: ['order', 'validation'],
-    code: '#!/bin/bash\ncurl -s http://order-service:8080/api/v1/orders | jq ".data[] | {no,total,lines}"',
+    nameKey: 'av.labData.script001',
+    nameFallback: 'Inspect order through admin gateway',
+    language: 'http',
+    descriptionKey: 'av.labData.script001Desc',
+    descriptionFallback: 'Illustrative authenticated request through the console gateway; token and workspace scope entry required.',
+    tags: ['order', 'read-only'],
+    code: 'GET /admin/api/v1/orders?page=0&size=20\nAuthorization: Bearer <session-token>\nX-CE-Workspace-Id: <workspace-id>',
   },
   {
     id: 'SC-002',
-    name: 'Reset inventory cache',
-    language: 'python',
-    description: 'Clears Redis inventory cache and warms from DB',
-    tags: ['inventory', 'cache'],
-    code: 'import redis\nr = redis.Redis()\nr.delete("inventory:*")\nprint("Cache cleared")',
+    nameKey: 'av.labData.script002',
+    nameFallback: 'Preview inventory cache keys (staging only)',
+    language: 'redis',
+    descriptionKey: 'av.labData.script002Desc',
+    descriptionFallback: 'Read-only cursor scan example for staging. Never run wildcard DELETE or KEYS in production.',
+    tags: ['inventory', 'read-only'],
+    code: 'SCAN 0 MATCH inventory:* COUNT 100\n# Read-only preview. Do not use wildcard DELETE in production.',
   },
   {
     id: 'SC-003',
-    name: 'Replay outbox events',
+    nameKey: 'av.labData.script003',
+    nameFallback: 'Inspect unprocessed outbox events',
     language: 'sql',
-    description: 'Marks stuck outbox events for reprocessing',
-    tags: ['outbox', 'recovery'],
-    code: "UPDATE outbox_events SET processed_at = NULL WHERE processed_at IS NOT NULL AND created_at < NOW() - INTERVAL 1 DAY;",
+    descriptionKey: 'av.labData.script003Desc',
+    descriptionFallback: 'Bounded read-only query. Do not reset already processed outbox rows in bulk.',
+    tags: ['outbox', 'read-only'],
+    code: 'SELECT id, event_type, created_at\nFROM outbox_events\nWHERE processed_at IS NULL\nORDER BY created_at ASC\nLIMIT 20;',
   },
 ]
 
 export default function ScriptLibraryView() {
   const { t } = useTranslation()
-  const [scripts] = useState<Script[]>(MOCK_SCRIPTS)
   const [copied, setCopied] = useState<string | null>(null)
+  const [copyFailed, setCopyFailed] = useState<string | null>(null)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+  }, [])
 
   const handleCopy = (id: string, code: string) => {
-    navigator.clipboard.writeText(code)
-    setCopied(id)
-    setTimeout(() => setCopied(null), 2000)
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    void copyTextToClipboard(code)
+      .then(() => {
+        setCopyFailed(null)
+        setCopied(id)
+        timerRef.current = window.setTimeout(() => setCopied(null), 2000)
+      })
+      .catch(() => {
+        setCopied(null)
+        setCopyFailed(id)
+        timerRef.current = window.setTimeout(() => setCopyFailed(null), 2000)
+      })
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
-        <Construction className="w-4 h-4 flex-shrink-0" />
-        <span>Script library is a read-only reference. Remote execution requires a secure job runner (e.g., Argo Workflows). Planned for Phase 2.</span>
-      </div>
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <LabNotice
+        description={t('av.lab.scriptsNotice', {
+          defaultValue: 'Script library is a read-only reference of safe sample snippets. Remote execution requires a secure job runner and is not connected; the Run action stays disabled.',
+        })}
+      />
 
-      <Card title={t('av.scriptsTitle') || 'Script Library'}>
+      <Card
+        title={t('av.scriptsTitle', { defaultValue: 'Script Library' })}
+        extra={<SampleDataBadge />}
+      >
         <div className="space-y-4">
-          {scripts.map(script => (
-            <div key={script.id} className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <FileCode className="w-4 h-4 text-slate-500" />
-                  <span className="font-medium text-slate-800">{script.name}</span>
-                  <Badge tone="default">{script.language}</Badge>
+          {MOCK_SCRIPTS.map((script) => (
+            <div key={script.id} className="p-3 sm:p-4 bg-surface-subtle rounded-md border border-surface-border">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FileCode className="w-4 h-4 text-surface-muted shrink-0" aria-hidden="true" />
+                    <span className="text-sm font-medium text-surface-ink break-words">
+                      {t(script.nameKey, { defaultValue: script.nameFallback })}
+                    </span>
+                    <Badge tone="default" size="sm">{script.language}</Badge>
+                    <SampleDataBadge />
+                  </div>
+                  <p className="text-xs text-surface-secondary mt-1 break-words">
+                    {t(script.descriptionKey, { defaultValue: script.descriptionFallback })}
+                  </p>
                 </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => handleCopy(script.id, script.code)}>
-                    {copied === script.id ? <CheckCircle className="w-3 h-3 mr-1 text-emerald-600" /> : <Copy className="w-3 h-3 mr-1" />}
-                    {copied === script.id ? 'Copied' : 'Copy'}
-                  </Button>
-                  <Button size="sm" disabled title="Remote execution not available"><Play className="w-3 h-3 mr-1" />Run</Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(script.id, script.code)}
+                    aria-label={t('av.lab.copySample', { defaultValue: 'Copy sample snippet' })}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {copied === script.id ? (
+                      <CheckCircle className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    {copied === script.id
+                      ? t('common.copied')
+                      : copyFailed === script.id
+                        ? t('trace.copyFailed', { defaultValue: 'Copy failed' })
+                        : t('common.copy')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    title={t('av.lab.scriptsRunDisabled', { defaultValue: 'Remote script execution is not available' })}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                  >
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('av.lab.runDisabled', { defaultValue: 'Run (disabled)' })}
+                  </button>
+                  <span className="text-xs text-surface-muted sm:max-w-[180px]">
+                    {t('av.lab.scriptsRunDisabled', { defaultValue: 'Remote script execution is not available' })}
+                  </span>
                 </div>
               </div>
-              <p className="text-sm text-slate-500 mb-2">{script.description}</p>
-              <div className="flex gap-1 mb-2">
-                {script.tags.map(tag => <Badge key={tag} tone="default" size="sm">{tag}</Badge>)}
+              <span className="sr-only" role="status" aria-live="polite">
+                {copied === script.id ? t('common.copied') : ''}
+              </span>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {script.tags.map((tag) => (
+                  <Badge key={tag} tone="default" size="sm">{tag}</Badge>
+                ))}
               </div>
-              <pre className="bg-slate-800 text-slate-200 p-3 rounded text-xs overflow-x-auto font-mono">{script.code}</pre>
+              <pre className="mt-2 bg-surface-card border border-surface-border text-surface-ink p-3 rounded-md text-xs overflow-x-auto font-mono whitespace-pre">
+                {script.code}
+              </pre>
             </div>
           ))}
         </div>

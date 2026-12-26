@@ -1,48 +1,121 @@
 import { test, expect } from '@playwright/test'
-const BASE_URL = 'http://localhost:5173'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('Workspace & Capability Matrix', () => {
-  test('renders workspace page with 6 status types', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/workspace`)
-    await page.waitForTimeout(1000)
-
-    // Page title visible
-    await expect(page.locator('h1:has-text("Workspace")')).toBeVisible()
-
-    // Workspace cards visible
-    await expect(page.locator('text=Richemont Group').first()).toBeVisible()
+  test('group workspace redirects Channels & Boutiques to governance-only Platform Capabilities', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/workspace')
+    await expect(page).toHaveURL(/\/capabilities$/)
+    await expect(page.getByRole('heading', { name: 'Platform Capabilities', level: 1 })).toBeVisible()
+    await expect(page.getByText('No technical capabilities are exposed in the Group workspace.')).toBeVisible()
+    await expect(page.locator('main').getByText('Cartier Maison')).toHaveCount(0)
+    await expect(page.locator('main').getByRole('button', { name: /Switch to/ })).toHaveCount(0)
+    await expect(page.getByText('Order Creation').first()).toHaveCount(0)
+    await expect(page.getByText('payment.currency').first()).toHaveCount(0)
+    await expect(page.locator('#brand-filter')).toHaveCount(0)
   })
 
-  test('drawer opens and closes with focus restoration', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/workspace`)
-    await page.waitForTimeout(1000)
+  test('maison workspace redirects Platform Capabilities to the dedicated workspace capabilities anchor', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/capabilities')
+    await expect(page).toHaveURL(/\/workspace#capabilities$/)
+    await expect(page.getByRole('heading', { name: 'Channels & Boutiques' }).first()).toBeVisible()
+    await expect(page.locator('#capabilities')).toBeVisible()
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
+  })
 
-    // Workspace page loaded
-    await expect(page.locator('h1:has-text("Workspace")')).toBeVisible()
+  test('maison capability matrix keeps localized reasons and effective config after brand/channel changes', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/workspace')
+    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page.getByRole('heading', { name: 'Channels & Boutiques' }).first()).toBeVisible()
+    await expect(page.locator('main').getByText('Cartier Maison').first()).toBeVisible()
+    await expect(page.locator('main').getByText('Richemont Group')).toHaveCount(0)
+    await expect(page.locator('main').getByRole('button', { name: /Switch to/ })).toHaveCount(0)
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
+    const capabilityRow = page.locator('tr', { hasText: 'Order Creation' }).first()
+    await capabilityRow.getByRole('button', { name: /Details & source/ }).click()
+    await expect(page.getByText('Retail assisted sale requires store scope').first()).toBeVisible()
+    await expect(page.getByText('payment.currency').first()).toBeVisible()
+    const brandFilter = page.locator('#brand-filter')
+    await expect(brandFilter).toBeVisible()
+    await brandFilter.selectOption('cartier')
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
+    const configChannel = page.locator('#config-channel')
+    await configChannel.selectOption('retail')
+    await expect(page.getByText('security.require_mfa').first()).toBeVisible()
+  })
 
-    // Open drawer by clicking a brand row if present
-    const brandRow = page.locator('text=Richemont').first()
-    if (await brandRow.isVisible().catch(() => false)) {
-      await brandRow.click()
-      await page.waitForTimeout(300)
+  test('switching workspace refreshes scope data and preserves workspace-scoped sales state', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/workspace')
+    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page.locator('#brand-filter')).toBeVisible()
+    await page.evaluate(() => localStorage.setItem('ce:sales:state:maison-cartier', JSON.stringify({ masterId: 42 })))
 
-      // Check for any expanded detail panel
-      const detailPanel = page.locator('.bg-slate-50, .bg-white').filter({ hasText: /Group|Maison|Channel/ }).first()
-      await expect(detailPanel).toBeVisible()
-    }
+    const trigger = page.locator('#workspace-switcher').locator('xpath=preceding-sibling::button')
+    await trigger.click()
+    await page.getByRole('listbox').getByRole('option', { name: 'Richemont Group' }).click()
+    const switchDialog = page.getByRole('dialog')
+    await expect(switchDialog).toBeVisible()
+    await expect(switchDialog.getByText('Switch workspace?')).toBeVisible()
+    await switchDialog.getByRole('button', { name: 'Switch workspace' }).click()
+    await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
+    await expect(page.locator('#brand-filter')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Platform Capabilities' }).first()).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('group-richemont')
+    expect(await page.evaluate(() => localStorage.getItem('ce:sales:state:maison-cartier'))).toContain('42')
+
+    await trigger.click()
+    await page.getByRole('listbox').getByRole('option', { name: 'Cartier Maison' }).click()
+    await expect(page.locator('#workspace-switcher')).toHaveValue('maison-cartier')
+    await expect(page.locator('#brand-filter')).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('maison-cartier')
+    expect(await page.evaluate(() => localStorage.getItem('ce:sales:state:maison-cartier'))).toContain('42')
+  })
+
+  test('group governance Maisons page uses explicit switch actions', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/maisons')
+    await expect(page.getByRole('heading', { name: 'Maisons', level: 1 })).toBeVisible()
+    await expect(page.getByText('Switchable workspaces').first()).toBeVisible()
+    const card = page.locator('[data-workspace-id="maison-cartier"]')
+    await expect(card).toBeVisible()
+    await card.getByRole('button', { name: 'Switch to Cartier Maison' }).click()
+    await expect(page.locator('#workspace-switcher')).toHaveValue('maison-cartier')
+  })
+
+  test('capability matrix keeps base channels when channelsExtended gate is closed', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/workspace')
+    const header = page.locator('#capabilities thead')
+    await expect(header.getByRole('columnheader', { name: 'Web', exact: true })).toBeVisible()
+    await expect(header.getByRole('columnheader', { name: 'CRC', exact: true })).toBeVisible()
+    await expect(header.getByRole('columnheader', { name: 'Retail', exact: true })).toBeVisible()
+    await expect(header.getByRole('columnheader', { name: 'Mini Program' })).toHaveCount(0)
+    await expect(header.getByRole('columnheader', { name: 'Pop-up Store' })).toHaveCount(0)
+    await expect(header.getByRole('columnheader', { name: 'Family Sale' })).toHaveCount(0)
+    await expect(page.locator('#config-channel option')).toHaveCount(3)
+  })
+
+  test('capability matrix exposes extended channels when channelsExtended gate is open', async ({ page }) => {
+    await installMockPlatform(page, { moduleOverrides: { channelsExtended: true } })
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/workspace')
+    const header = page.locator('#capabilities thead')
+    await expect(header.getByRole('columnheader', { name: 'Mini Program', exact: true })).toBeVisible()
+    await expect(header.getByRole('columnheader', { name: 'Pop-up Store', exact: true })).toBeVisible()
+    await expect(header.getByRole('columnheader', { name: 'Family Sale', exact: true })).toBeVisible()
+    await expect(page.locator('#config-channel option')).toHaveCount(6)
+    const capabilityRow = page.locator('#capabilities tbody tr', { hasText: 'Order Creation' }).first()
+    await expect(capabilityRow.locator('td')).toHaveCount(7)
+    await page.locator('#config-channel').selectOption('mini_program')
+    await expect(page.getByText('security.require_mfa').first()).toBeVisible()
   })
 })

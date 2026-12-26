@@ -1,221 +1,287 @@
-import { useState } from 'react'
+import NativeSelect from '@/components/ui/NativeSelect'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
-import { ShoppingBag, ShieldCheck } from 'lucide-react'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { ShoppingBag, ShieldCheck, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
-import { createToken, setAuth } from '@/services/auth'
-import { authApi } from '@/services/api'
+import { setAuth, getToken, isTokenExpired, clearAuth } from '@/services/auth'
+import { authApi, resetApiGeneration } from '@/services/api'
+import { useQuery } from '@tanstack/react-query'
+import { useConsole } from '@/contexts/ConsoleContext'
+import { apiErrorMessage } from '@/utils/errors'
 
-/**
- * Role-to-permission mapping aligned with backend Role enum.
- *
- * NOTE: This is a development-mode login. In production, replace with
- * Keycloak/OIDC authentication flow. The auth-forwarder-service validates
- * JWT tokens against Keycloak JWKS. See auth-forwarder-service TokenValidator.
- */
-const ALL_ROLES = [
-  { key: 'ops', label: 'OC Operator' },
-  { key: 'ops_lead', label: 'OC Team Lead' },
-  { key: 'cs', label: 'Customer Service' },
-  { key: 'cs_ext', label: 'External CS' },
-  { key: 'fin', label: 'Finance' },
-  { key: 'ecom_mgr', label: 'E-commerce Manager' },
-  { key: 'risk_rev', label: 'Risk Reviewer' },
-  { key: 'integrator', label: 'Integrator' },
-  { key: 'sys_admin', label: 'System Admin' },
-  { key: 'security', label: 'Security Officer' },
-  { key: 'auditor', label: 'Auditor' },
-  { key: 'store_manager', label: 'Store Manager' },
-  { key: 'fraud_analyst', label: 'Fraud Analyst' },
-  { key: 'sa', label: 'Sales Associate' },
+const DEV_ROLE_KEYS = [
+  'sys_admin',
+  'ops',
+  'ops_lead',
+  'cs',
+  'cs_ext',
+  'fin',
+  'ecom_mgr',
+  'risk_rev',
+  'integrator',
+  'security',
+  'auditor',
+  'store_manager',
+  'fraud_analyst',
+  'sa',
+  'viewer',
 ]
-
-const ROLE_MAP: Record<string, string[]> = {
-  ops: ['ops'],
-  ops_lead: ['ops_lead'],
-  cs: ['cs'],
-  cs_ext: ['cs_ext'],
-  fin: ['fin'],
-  ecom_mgr: ['ecom_mgr'],
-  risk_rev: ['risk_rev'],
-  integrator: ['integrator'],
-  sys_admin: ['sys_admin'],
-  security: ['security'],
-  auditor: ['auditor'],
-  store_manager: ['store_manager'],
-  fraud_analyst: ['fraud_analyst'],
-  sa: ['sa'],
-}
-
-function inferRoles(username: string): string[] {
-  const key = username.toLowerCase()
-  if (ROLE_MAP[key]) return ROLE_MAP[key]
-  // Default fallback for demo accounts
-  if (key.includes('admin')) return ['sys_admin']
-  if (key.includes('ops')) return key.includes('lead') ? ['ops_lead'] : ['ops']
-  if (key.includes('cs')) return key.includes('ext') ? ['cs_ext'] : ['cs']
-  if (key.includes('finance') || key.includes('fin')) return ['fin']
-  if (key.includes('ecom')) return ['ecom_mgr']
-  if (key.includes('risk')) return ['risk_rev']
-  if (key.includes('integrator') || key.includes('dev')) return ['integrator']
-  if (key.includes('security')) return ['security']
-  if (key.includes('audit')) return ['auditor']
-  if (key.includes('store_manager')) return ['store_manager']
-  if (key.includes('fraud')) return ['fraud_analyst']
-  if (key === 'sa' || key.includes('sales')) return ['sa']
-  return ['ops']
-}
 
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
+  const { refreshWorkspaces } = useConsole()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [needsMfa, setNeedsMfa] = useState(false)
-  const [mfaCode, setMfaCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({})
   const [selectedRole, setSelectedRole] = useState('')
+  const isDev = (import.meta as any).env?.DEV === true
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
+  const reason = searchParams.get('reason')
+  const fromState = (location.state as any)?.from
+  const fromPath = typeof fromState?.pathname === 'string' && !fromState.pathname.startsWith('/login')
+    ? `${fromState.pathname}${fromState.search || ''}${fromState.hash || ''}`
+    : null
+  const existingToken = getToken()
+  const clearFailedBootstrap = () => {
+    clearAuth()
+    resetApiGeneration()
+  }
+  const oidcCode = searchParams.get('code')
+  const oidcState = searchParams.get('state')
+  const callbackHandled = useRef(false)
+  const [oidcLoading, setOidcLoading] = useState(false)
+  const oidcStatusQuery = useQuery({
+    queryKey: ['admin-oidc-status'],
+    queryFn: () => authApi.oidcStatus(),
+    retry: false,
+    enabled: !oidcCode && !oidcState,
+  })
+
+  useEffect(() => {
+    if (!oidcCode || !oidcState || callbackHandled.current) return
+    callbackHandled.current = true
+    setLoading(true)
+    setError(null)
+    authApi.oidcCallback({ code: oidcCode, state: oidcState })
+      .then(async (result) => {
+        if (!result?.token) {
+          setError(t('login.oidcFailed', { defaultValue: 'OIDC login failed: no access token returned' }))
+          return
+        }
+        setAuth(result.token, result.roles || [], result.userId || result.username || 'oidc')
+        if (result.refreshToken) {
+          try { sessionStorage.setItem('ce_oidc_refresh_token', result.refreshToken) } catch { /* ignore */ }
+        }
+        const ok = await refreshWorkspaces()
+        if (!ok) {
+          clearFailedBootstrap()
+          setError(t('errors.workspaceFailed', { defaultValue: 'Failed to load workspaces. Please retry or contact an administrator.' }))
+          return
+        }
+        navigate(fromPath || '/dashboard', { replace: true })
+      })
+      .catch((err: any) => {
+        setError(apiErrorMessage(err, t, 'login.oidcFailed'))
+      })
+      .finally(() => setLoading(false))
+  }, [oidcCode, oidcState, fromPath, navigate, refreshWorkspaces, t])
+
+  const onOidcLogin = async () => {
+    setOidcLoading(true)
+    setError(null)
+    try {
+      const auth = await authApi.oidcAuthorize()
+      if (!auth?.authorizationUrl) {
+        setError(t('login.oidcUnavailable', { defaultValue: 'OIDC authorization endpoint did not return a redirect URL' }))
+        return
+      }
+      try { sessionStorage.setItem('ce_oidc_state', auth.state || '') } catch { /* ignore */ }
+      window.location.assign(auth.authorizationUrl)
+    } catch (err: any) {
+      setError(apiErrorMessage(err, t, 'login.oidcFailed'))
+    } finally {
+      setOidcLoading(false)
+    }
+  }
+
+  if (existingToken && !isTokenExpired(existingToken)) {
+    return <Navigate to={fromPath || '/dashboard'} replace />
+  }
+
+  const validate = () => {
+    const next: { username?: string; password?: string } = {}
+    if (!username.trim()) next.username = t('login.usernameRequired', { defaultValue: 'Please enter your username' })
+    if (!password) next.password = t('login.passwordRequired', { defaultValue: 'Please enter your password' })
+    setFieldErrors(next)
+    return Object.keys(next).length === 0
+  }
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!username || !password) return
+    if (!validate()) return
     setLoading(true)
-
+    setError(null)
     try {
-      // Attempt real backend login first
-      const result = await authApi.login(username, password)
-      if (result.success && result.token) {
-        setAuth(result.token, result.roles, result.userId)
-        const primaryRole = result.roles[0]
-        let landing = '/dashboard'
-        if (primaryRole === 'fraud_analyst') landing = '/oc/orders?status=RISK_REVIEW'
-        else if (primaryRole === 'sa') landing = '/oc/orders'
-        else if (primaryRole === 'store_manager') landing = '/oc/stores'
-        navigate(landing)
+      const result = await authApi.login(username.trim(), password)
+      if (!result?.success || !result?.token) {
+        setError(t('login.errorInvalid'))
         return
       }
-    } catch (err) {
-      // Backend unavailable — fall back to local dev mode
-      console.warn('Backend auth unavailable, using local dev mode', err)
-    }
-
-    // Local dev fallback (simulated Keycloak flow)
-    setLoading(false)
-    const roles = inferRoles(username)
-    if ((roles.includes('sys_admin') || roles.includes('security')) && !needsMfa) {
-      setNeedsMfa(true)
-      return
-    }
-    completeLogin(roles)
-  }
-
-  const completeLogin = (roles: string[]) => {
-    const token = createToken(username, roles)
-    setAuth(token, roles, username)
-    // Role-specific landing pages
-    const primaryRole = roles[0]
-    let landing = '/dashboard'
-    if (primaryRole === 'fraud_analyst') landing = '/oc/orders?status=RISK_REVIEW'
-    else if (primaryRole === 'sa') landing = '/oc/orders'
-    else if (primaryRole === 'store_manager') landing = '/oc/stores'
-    navigate(landing)
-  }
-
-  const onMfaSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!mfaCode) return
-    setLoading(true)
-    // In local dev mode, MFA is simulated; skip backend call
-    setTimeout(() => {
+      setAuth(result.token, result.roles, result.userId)
+      const ok = await refreshWorkspaces()
+      if (!ok) {
+        clearFailedBootstrap()
+        setError(t('errors.workspaceFailed', { defaultValue: 'Failed to load workspaces. Please retry or contact an administrator.' }))
+        return
+      }
+      if (fromPath) {
+        navigate(fromPath, { replace: true })
+        return
+      }
+      const primaryRole = result.roles?.[0]
+      let landing = '/dashboard'
+      if (primaryRole === 'fraud_analyst') landing = '/oc/orders?status=RISK_REVIEW'
+      else if (primaryRole === 'sa') landing = '/commerce'
+      else if (primaryRole === 'store_manager') landing = '/oc/stores'
+      navigate(landing, { replace: true })
+    } catch (err: any) {
+      setError(apiErrorMessage(err, t, 'login.errorBackend'))
+    } finally {
       setLoading(false)
-      completeLogin(inferRoles(username))
-    }, 300)
+    }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 dark:bg-slate-900 transition-colors">
-      <div className="w-full max-w-md">
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700 p-8 transition-colors">
-          <div className="flex flex-col items-center mb-8">
-            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-commerce-core to-commerce-api flex items-center justify-center mb-4">
-              <ShoppingBag className="w-7 h-7 text-white" />
+    <div className="login-shell relative min-h-screen flex items-center justify-center px-4 py-10">
+      <div className="relative w-full max-w-[460px]">
+        <div className="relative overflow-hidden bg-surface-card rounded-md shadow-lg border border-surface-border p-7 sm:p-9">
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-400/80 to-transparent" aria-hidden="true" />
+          <div className="flex flex-col items-center mb-7">
+            <div className="relative w-16 h-16 rounded-md bg-gradient-to-br from-primary-800 to-primary-900 ring-1 ring-gold-400/50 shadow-sm flex items-center justify-center mb-5">
+              <span className="absolute inset-1.5 rounded-md border border-gold-300/25" aria-hidden="true" />
+              <ShoppingBag className="relative w-7 h-7 text-sidebar-gold" aria-hidden="true" />
             </div>
-            <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">{t('login.title')}</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t('login.subtitle')}</p>
+            <div className="text-xs font-medium uppercase tracking-[0.24em] text-gold-700 mb-2">
+              {t('login.brandEyebrow', { defaultValue: 'RICHEMONT GROUP' })}
+            </div>
+            <h1 className="font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">{t('login.title')}</h1>
+            <p className="text-sm text-surface-secondary mt-1.5">{t('login.subtitle')}</p>
           </div>
 
-          {!needsMfa ? (
-            <form onSubmit={onSubmit} className="space-y-4">
-              <Input
-                label={t('login.username')}
-                placeholder={t('login.usernamePlaceholder')}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
+          {reason && (
+            <div role="status" className="mb-4 flex items-start gap-2 text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-md px-3 py-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{reason === 'timeout' ? t('login.sessionTimeout', { defaultValue: 'Your session expired due to inactivity. Please sign in again.' }) : t('login.sessionExpired', { defaultValue: 'Your session has expired. Please sign in again.' })}</span>
+            </div>
+          )}
+
+          {oidcStatusQuery.data?.ready && (
+            <div className="mb-4 space-y-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="w-full"
+                loading={oidcLoading}
+                disabled={loading || oidcLoading}
+                onClick={() => void onOidcLogin()}
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                {t('login.ssoSignIn', { defaultValue: 'Sign in with SSO (OIDC)' })}
+              </Button>
+              <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-surface-muted">
+                <span className="h-px flex-1 bg-surface-border" />
+                {t('login.orDevLogin', { defaultValue: 'or sign in below' })}
+                <span className="h-px flex-1 bg-surface-border" />
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={onSubmit} className="space-y-4" noValidate>
+            <Input
+              label={t('login.username')}
+              placeholder={t('login.usernamePlaceholder')}
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value)
+                if (fieldErrors.username) setFieldErrors((prev) => ({ ...prev, username: undefined }))
+              }}
+              autoComplete="username"
+              required
+              error={fieldErrors.username}
+            />
+            <div className="relative">
               <Input
                 label={t('login.password')}
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 placeholder={t('login.passwordPlaceholder')}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }))
+                }}
+                autoComplete="current-password"
                 required
+                error={fieldErrors.password}
+                className="pr-12"
               />
-              <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-3 bg-slate-50 dark:bg-slate-800/50">
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">{t('login.devAccess') || 'Development Access'}</label>
-                <select
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? t('login.hidePassword', { defaultValue: 'Hide password' }) : t('login.showPassword', { defaultValue: 'Show password' })}
+                className="absolute right-1.5 top-[29px] inline-flex h-9 w-9 items-center justify-center rounded-md text-surface-muted hover:bg-gold-50 hover:text-primary-800"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+              </button>
+            </div>
+            {!isDev && (
+              <div className="flex items-start gap-2 text-xs text-surface-muted bg-surface-subtle border border-surface-border rounded-md px-3 py-2">
+                <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{t('login.ssoNotice')}</span>
+              </div>
+            )}
+            {isDev && (
+              <div className="border border-gold-200/70 rounded-md p-4 bg-gold-50/50">
+                <label className="block text-xs font-medium text-surface-secondary mb-1.5" htmlFor="dev-role">
+                  {t('login.devAccess')}
+                </label>
+                <NativeSelect
+                  id="dev-role"
+                  aria-describedby="dev-role-hint"
+                  className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-gold-600/70 focus:border-gold-600"
                   value={selectedRole}
                   onChange={(e) => {
                     const role = e.target.value
                     setSelectedRole(role)
-                    if (role) {
-                      setUsername(role)
-                      setPassword('')
-                    }
+                    if (role) setUsername(role)
                   }}
                 >
-                  <option value="">-- {t('login.selectRole') || 'Select a role'} --</option>
-                  {ALL_ROLES.map(r => (
-                    <option key={r.key} value={r.key}>{r.label}</option>
+                  <option value="">{t('login.selectRole')}</option>
+                  {DEV_ROLE_KEYS.map((key) => (
+                    <option key={key} value={key}>{t(`roles.${key}`)}</option>
                   ))}
-                </select>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5">
-                  {t('login.devAccessHint') || 'For local development only. Production uses Keycloak SSO.'}
-                </p>
+                </NativeSelect>
+                <p id="dev-role-hint" className="text-xs text-surface-muted mt-1.5">{t('login.devRoleHint')}</p>
               </div>
-              <Button type="submit" size="lg" className="w-full mt-2" disabled={loading}>
-                {loading ? t('login.signingIn') : t('login.signIn')}
-              </Button>
-            </form>
-          ) : (
-            <form onSubmit={onMfaSubmit} className="space-y-4">
-              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-lg text-xs">
-                <ShieldCheck className="w-4 h-4" />
-                <span>{t('login.mfaRequired')}</span>
+            )}
+            {error && (
+              <div role="alert" className="text-xs text-status-error bg-status-error-bg border border-status-error-border rounded-md px-3 py-2">
+                {error}
               </div>
-              <Input
-                label={t('login.mfaCode')}
-                placeholder={t('login.mfaCodePlaceholder')}
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-                maxLength={6}
-                required
-              />
-              <Button type="submit" size="lg" className="w-full mt-2" disabled={loading}>
-                {loading ? t('login.verifyingMfa') || '验证中...' : t('login.verifyMfa') || '验证'}
-              </Button>
-              <button
-                type="button"
-                onClick={() => setNeedsMfa(false)}
-                className="w-full text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-              >
-                {t('login.backToLogin') || '返回登录'}
-              </button>
-            </form>
-          )}
+            )}
+            <Button type="submit" size="lg" className="w-full mt-2" loading={loading} disabled={loading}>
+              {loading ? t('login.signingIn') : t('login.signIn')}
+            </Button>
+          </form>
         </div>
+        <p className="text-center text-xs text-surface-muted mt-5 tracking-wide">Commerce Engine · Richemont Group</p>
       </div>
     </div>
   )

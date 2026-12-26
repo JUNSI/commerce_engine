@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, XCircle, Clock, AlertTriangle, HelpCircle } from 'lucide-react'
-import { colors } from '@/tokens/colors'
+import type { TraceStatus } from './traceLocalization'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 
-export type TraceStatus = 'success' | 'failure' | 'pending' | 'timeout' | 'unknown'
+export type { TraceStatus } from './traceLocalization'
 
 export interface TraceEvent {
   id: string
@@ -11,6 +12,8 @@ export interface TraceEvent {
   status: TraceStatus
   timestamp: string
   message?: string
+  source?: string
+  referenceId?: string
   details?: Record<string, string>
 }
 
@@ -19,31 +22,41 @@ interface TraceTimelineProps {
   currentEventId?: string
 }
 
-const statusConfig: Record<TraceStatus, { icon: React.ReactNode; color: string; bg: string }> = {
+const statusConfig: Record<TraceStatus, {
+  icon: React.ReactNode
+  iconWrapClass: string
+  iconClass: string
+  badgeClass: string
+}> = {
   success: {
-    icon: <CheckCircle2 className="w-5 h-5" />,
-    color: colors.trace.success,
-    bg: 'bg-emerald-50 dark:bg-emerald-900/20',
+    icon: <CheckCircle2 className="w-5 h-5" aria-hidden="true" />,
+    iconWrapClass: 'bg-status-success-bg border-status-success-border',
+    iconClass: 'text-status-success',
+    badgeClass: 'bg-status-success-bg text-status-success border-status-success-border',
   },
   failure: {
-    icon: <XCircle className="w-5 h-5" />,
-    color: colors.trace.failure,
-    bg: 'bg-rose-50 dark:bg-rose-900/20',
+    icon: <XCircle className="w-5 h-5" aria-hidden="true" />,
+    iconWrapClass: 'bg-status-error-bg border-status-error-border',
+    iconClass: 'text-status-error',
+    badgeClass: 'bg-status-error-bg text-status-error border-status-error-border',
   },
   pending: {
-    icon: <Clock className="w-5 h-5" />,
-    color: colors.trace.pending,
-    bg: 'bg-amber-50 dark:bg-amber-900/20',
+    icon: <Clock className="w-5 h-5" aria-hidden="true" />,
+    iconWrapClass: 'bg-status-warning-bg border-status-warning-border',
+    iconClass: 'text-status-warning',
+    badgeClass: 'bg-status-warning-bg text-status-warning border-status-warning-border',
   },
   timeout: {
-    icon: <AlertTriangle className="w-5 h-5" />,
-    color: colors.trace.timeout,
-    bg: 'bg-orange-50 dark:bg-orange-900/20',
+    icon: <AlertTriangle className="w-5 h-5" aria-hidden="true" />,
+    iconWrapClass: 'bg-status-warning-bg border-status-warning-border',
+    iconClass: 'text-status-warning',
+    badgeClass: 'bg-status-warning-bg text-status-warning border-status-warning-border',
   },
   unknown: {
-    icon: <HelpCircle className="w-5 h-5" />,
-    color: colors.trace.unknown,
-    bg: 'bg-slate-50 dark:bg-slate-800',
+    icon: <HelpCircle className="w-5 h-5" aria-hidden="true" />,
+    iconWrapClass: 'bg-surface-subtle border-surface-border',
+    iconClass: 'text-surface-muted',
+    badgeClass: 'bg-surface-subtle text-surface-secondary border-surface-border',
   },
 }
 
@@ -52,67 +65,77 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
 
   if (events.length === 0) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center">
-        <p className="text-sm text-slate-400">{t('trace.noEvents')}</p>
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5 text-center">
+        <p className="text-sm text-surface-muted">{t('trace.noEvents')}</p>
       </div>
     )
   }
 
   return (
     <div
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-5"
+      className="bg-surface-card border border-surface-border rounded-md p-4 sm:p-5"
       role="list"
       aria-label={t('trace.timeline')}
     >
       <div className="space-y-0">
         {events.map((event, index) => {
-          const config = statusConfig[event.status]
+          const config = statusConfig[event.status] || statusConfig.unknown
           const isLast = index === events.length - 1
           const isCurrent = currentEventId === event.id
+          const stageLabel = t(`trace.stages.${event.stageKey}`, { defaultValue: event.stage })
+          const detailEntries = event.details ? Object.entries(event.details) : []
 
           return (
             <div
               key={event.id}
-              className="relative flex gap-4"
+              className="relative flex gap-3 sm:gap-4"
               role="listitem"
               aria-current={isCurrent ? 'step' : 'false'}
-              aria-label={`${t(`trace.${event.stageKey}`) || event.stage}: ${event.status}`}
+              aria-label={`${stageLabel}: ${t(`trace.${event.status}`)}`}
             >
-              {/* Timeline line — hidden on mobile */}
               {!isLast && (
-                <div className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                <div
+                  className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-surface-border"
+                  aria-hidden="true"
+                />
               )}
 
-              {/* Icon */}
               <div
-                className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${config.bg}`}
-                style={{ color: config.color }}
+                className={`relative z-10 w-10 h-10 rounded-full border flex items-center justify-center flex-shrink-0 ${config.iconWrapClass} ${config.iconClass}`}
                 aria-hidden="true"
               >
                 {config.icon}
               </div>
 
-              {/* Content */}
-              <div className="flex-1 pb-6">
+              <div className="flex-1 min-w-0 pb-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
-                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    {t(`trace.${event.stageKey}`) || event.stage}
-                  </h4>
-                  <span className="text-xs text-slate-400">{event.timestamp}</span>
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <h4 className="text-sm font-semibold text-surface-ink break-words">{stageLabel}</h4>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium border ${config.badgeClass}`}>
+                      {t(`trace.${event.status}`)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {event.source && (
+                      <span className="text-xs text-surface-muted break-all" title={event.source}>
+                        {serviceDomainLabel(event.source, t)}
+                      </span>
+                    )}
+                    <span className="text-xs text-surface-muted font-mono break-words">{event.timestamp}</span>
+                  </div>
                 </div>
                 {event.message && (
-                  <p className="text-sm text-slate-500 mt-1">{event.message}</p>
+                  <p className="text-sm text-surface-secondary mt-1 break-words">{event.message}</p>
                 )}
-                {/* Details — hidden on mobile, shown on desktop */}
-                {event.details && (
-                  <div className="mt-2 space-y-1 hidden sm:block">
-                    {Object.entries(event.details).map(([key, value]) => (
-                      <div key={key} className="flex gap-2 text-xs">
-                        <span className="text-slate-400 min-w-[80px]">{key}:</span>
-                        <span className="text-slate-600 dark:text-slate-300 font-mono">{value}</span>
+                {detailEntries.length > 0 && (
+                  <dl className="mt-2 space-y-1">
+                    {detailEntries.map(([key, value]) => (
+                      <div key={key} className="flex flex-col sm:flex-row gap-0.5 sm:gap-2 text-xs min-w-0">
+                        <dt className="text-surface-muted sm:min-w-[100px] break-all">{key}:</dt>
+                        <dd className="text-surface-ink font-mono break-all">{value}</dd>
                       </div>
                     ))}
-                  </div>
+                  </dl>
                 )}
               </div>
             </div>
