@@ -1009,8 +1009,17 @@ export const commerceOrderApi = {
       ...(config || {}),
       headers: { ...(config?.headers || {}), 'Idempotency-Key': idempotencyKey },
     }),
-  get: (orderNo: string, config?: AxiosRequestConfig): Promise<any> =>
-    api.get(`/api/v1/orders/${encodeURIComponent(orderNo)}`, config),
+  get: async (orderNo: string, config?: AxiosRequestConfig): Promise<any> => {
+    try {
+      return await api.get(`/api/v1/orders/by-order-no/${encodeURIComponent(orderNo)}`, config)
+    } catch (err: any) {
+      const status = err?.response?.status
+      if (status === 404 || status === 405 || status === 500) {
+        return api.get(`/api/v1/orders/${encodeURIComponent(orderNo)}`, config)
+      }
+      throw err
+    }
+  },
 }
 
 export const continuityApi = {
