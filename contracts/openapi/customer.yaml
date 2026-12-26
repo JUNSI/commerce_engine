@@ -139,6 +139,9 @@ paths:
       tags: [customer]
       description: 获取客户档案关联的地址簿。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -157,6 +160,9 @@ paths:
       tags: [customer]
       description: 按拼音或手机号模糊查找客户，可限制返回数量，VIP 优先。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: q, in: query, required: true, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, default: 10}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}

@@ -18,6 +18,9 @@ paths:
       summary: 提交导入任务
       tags: [import-export]
       description: 提交数据文件并启动导入任务。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -29,29 +32,43 @@ paths:
                 type: {type: string, enum: [sku, customer, inventory, price, store]}
                 file: {type: string, format: binary}
                 strategy: {type: string, enum: [upsert, replace], default: upsert}
-      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}}
+      responses:
+        '202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listImportJobs
       summary: 查询导入任务列表
       tags: [import-export]
       description: 按导入类型和任务状态查询导入记录。
-      parameters: [{name: type, in: query, schema: {type: string}}, {name: status, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: type, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ImportExportJob'}}}}]}}}}}
   /api/v1/imports/{id}:
     get:
       operationId: getImportJob
       summary: 获取导入任务详情
       tags: [import-export]
       description: 查询指定导入任务的处理详情。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/imports/{id}/errors:
     get:
       operationId: downloadImportErrors
       summary: 下载错误报告
       tags: [import-export]
       description: 下载指定导入任务生成的错误报告。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/octet-stream: {schema: {type: string, format: binary}}}}}
   /api/v1/exports:
     post:
@@ -59,6 +76,9 @@ paths:
       summary: 提交导出任务
       tags: [import-export]
       description: 提交新的数据导出任务。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -70,20 +90,31 @@ paths:
                 type: {type: string, enum: [orders, customers, inventory, sales_report]}
                 filters: {type: object}
                 format: {type: string, enum: [csv, xlsx], default: xlsx}
-      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}}
+      responses:
+        '202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listExportJobs
       summary: 查询导出任务列表
       tags: [import-export]
       description: 查询已提交的数据导出任务。
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ImportExportJob'}}}}]}}}}}
   /api/v1/exports/{id}/download:
     get:
       operationId: downloadExport
       summary: 下载导出文件
       tags: [import-export]
       description: 下载指定导出任务生成的文件。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/octet-stream: {schema: {type: string, format: binary}}}}}
   /api/v1/import-templates/{type}:
     get:
@@ -91,7 +122,9 @@ paths:
       summary: 下载导入模板
       tags: [import-export]
       description: 根据导入类型获取对应的模板文件。
-      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: type, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}}}}
 components:
   schemas:

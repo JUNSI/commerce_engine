@@ -18,6 +18,9 @@ paths:
       summary: 启动 Saga（下单 6 步编排）
       tags: [saga-orchestrator]
       description: 启动下单流程的六步 Saga 编排。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -29,14 +32,20 @@ paths:
                 type: {type: string, enum: [place_order, cancel_order, return_order, exchange_order]}
                 payload: {type: object}
                 dryRun: {type: boolean, default: false}
-      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
+      responses:
+        '202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sagas/{id}:
     get:
       operationId: getSagaStatus
       summary: 查询 Saga 状态
       tags: [saga-orchestrator]
       description: 按 Saga 标识读取编排执行状态。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
   /api/v1/sagas/{id}/compensate:
     post:
@@ -44,40 +53,68 @@ paths:
       summary: 手动触发补偿
       tags: [saga-orchestrator]
       description: 为指定 Saga 手动触发补偿流程。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {reason: {type: string}, stepIndex: {type: integer}}}
-      responses: {'202': {description: Accepted}}
+      responses:
+        '202': {description: Accepted}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sagas/{id}/pause:
     post:
       operationId: pauseSaga
       summary: 暂停 Saga
       tags: [saga-orchestrator]
       description: 对指定的 Saga 实例发起暂停请求。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sagas/{id}/resume:
     post:
       operationId: resumeSaga
       summary: 恢复 Saga
       tags: [saga-orchestrator]
       description: 请求继续执行已暂停的 Saga。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sagas/dry-run:
     post:
       operationId: dryRunSaga
       summary: DryRun 预演（不执行实际副作用）
       tags: [saga-orchestrator]
       description: 预演编排步骤，不执行有实际副作用的操作。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [type, payload], properties: {type: {type: string}, payload: {type: object}}}
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {canProceed: {type: boolean}, predictedSteps: {type: array, items: {type: object}}, risks: {type: array, items: {type: object}}}}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {canProceed: {type: boolean}, predictedSteps: {type: array, items: {type: object}}, risks: {type: array, items: {type: object}}}}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     SagaInstance:

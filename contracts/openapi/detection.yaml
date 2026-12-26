@@ -18,6 +18,9 @@ paths:
       summary: 风险评分评估（Saga Step 2 调用）
       tags: [detection]
       description: 在 Saga 第二步提交订单与客户信息进行风险评分。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -48,12 +51,17 @@ paths:
                   rulesTriggered: {type: array, items: {type: object, properties: {ruleId: {type: string}, ruleName: {type: string}, score: {type: integer}}}}
                   deviceTrustLevel: {type: string, enum: [trusted, neutral, suspicious, blocked]}
         '400': {description: 参数错误}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/detection/rules:
     post:
       operationId: createDetectionRule
       summary: 创建风控规则
       tags: [detection]
       description: 新增一条风控检测规则。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -68,52 +76,89 @@ paths:
                 score: {type: integer}
                 priority: {type: integer, default: 100}
                 active: {type: boolean, default: true}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listDetectionRules
       summary: 查询风控规则
       tags: [detection]
       description: 按启用状态筛选风险检测规则。
-      parameters: [{name: active, in: query, schema: {type: boolean}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/DetectionRule'}}}}]}}}}}
   /api/v1/detection/rules/{id}:
     put:
       operationId: updateDetectionRule
       summary: 更新规则
       tags: [detection]
       description: 修改指定的风控检测规则。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
       operationId: deleteDetectionRule
       summary: 删除规则
       tags: [detection]
       description: 移除指定的风险检测规则。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/detection/device-fingerprint:
     post:
       operationId: reportDeviceFingerprint
       summary: 上报设备指纹
       tags: [detection]
       description: 将设备指纹上报给风控检测服务。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [fingerprint], properties: {fingerprint: {type: string}, userAgent: {type: string}, screenResolution: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/detection/whitelists:
     post:
       operationId: addDetectionWhitelistEntry
       summary: 添加白名单
       tags: [detection]
       description: 向风控白名单添加条目。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [type, value], properties: {type: {type: string, enum: [customer, device, ip]}, value: {type: string}, reason: {type: string}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     DetectionRule:

@@ -18,6 +18,9 @@ paths:
       summary: 创建定时任务
       tags: [scheduler]
       description: 登记一个新的定时任务。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -35,64 +38,108 @@ paths:
                 targetEndpoint: {type: string}
                 payload: {type: object}
                 active: {type: boolean, default: true}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listJobs
       summary: 查询任务列表
       tags: [scheduler]
       description: 按启用状态查询定时任务。
-      parameters: [{name: active, in: query, schema: {type: boolean}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ScheduledJob'}}}}]}}}}}
   /api/v1/jobs/{id}:
     get:
       operationId: getJob
       summary: 获取任务详情
       tags: [scheduler]
       description: 读取指定任务的调度配置。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
     put:
       operationId: updateJob
       summary: 更新任务
       tags: [scheduler]
       description: 修改已有定时任务的配置。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
       operationId: deleteJob
       summary: 删除任务
       tags: [scheduler]
       description: 删除指定的定时任务。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/jobs/{id}/toggle:
     post:
       operationId: toggleJob
       summary: 启用/停用任务
       tags: [scheduler]
       description: 启用或停用指定任务的调度。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [active], properties: {active: {type: boolean}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/jobs/{id}/trigger:
     post:
       operationId: triggerJob
       summary: 手动触发任务
       tags: [scheduler]
       description: 手动触发指定任务的一次执行。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'202': {description: Accepted}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '202': {description: Accepted}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/jobs/{id}/executions:
     get:
       operationId: listJobExecutions
       summary: 查询执行历史
       tags: [scheduler]
       description: 查看指定定时任务的历史执行记录。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/JobExecution'}}}}]}}}}}
 components:
   schemas:
     ScheduledJob:

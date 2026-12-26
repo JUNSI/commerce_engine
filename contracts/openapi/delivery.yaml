@@ -18,6 +18,9 @@ paths:
       summary: 创建配送单
       tags: [delivery]
       description: 提交配送信息以创建配送单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -32,23 +35,33 @@ paths:
                 deliveryType: {type: string, enum: [standard, express, same_day, scheduled, pickup]}
                 requestedDate: {type: string, format: date}
                 requestedTimeSlot: {type: string}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listDeliveries
       summary: 查询配送单列表
       tags: [delivery]
       description: 按订单标识或配送状态查询配送单。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: orderId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [pending, picked, packed, handed_over, in_transit, out_for_delivery, delivered, failed, returned]}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Delivery'}}}}]}}}}}
   /api/v1/deliveries/{id}:
     get:
       operationId: getDelivery
       summary: 获取配送单详情
       tags: [delivery]
       description: 根据配送单标识读取配送详情。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
   /api/v1/deliveries/{id}/track:
     get:
@@ -56,7 +69,9 @@ paths:
       summary: 物流跟踪
       tags: [delivery]
       description: 查询指定配送单的物流轨迹。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
           description: 物流轨迹
@@ -69,20 +84,34 @@ paths:
       summary: 确认收货
       tags: [delivery]
       description: 对指定配送单提交收货确认。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/deliveries/{id}/reschedule:
     post:
       operationId: rescheduleDelivery
       summary: 改约配送
       tags: [delivery]
       description: 为已有配送单申请变更配送时间。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [requestedDate], properties: {requestedDate: {type: string, format: date}, requestedTimeSlot: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/pickup-locations:
     get:
       operationId: listPickupLocations
@@ -90,10 +119,14 @@ paths:
       tags: [delivery]
       description: 按城市、区县或精品店编码查找自提点。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: city, in: query, required: true, schema: {type: string}}
         - {name: district, in: query, schema: {type: string}}
         - {name: boutiqueCode, in: query, schema: {type: string}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/PageResult'}}}}}
 components:
   schemas:
     Address:

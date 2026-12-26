@@ -58,6 +58,9 @@ paths:
       tags: [cart]
       description: 使用结构化条件、支付标识或支付状态检索购物车。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':
@@ -284,7 +287,7 @@ components:
   schemas:
     CartItemService:
       type: object
-      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL], example: "SFY"}, attrs: {type: object, example: {"SIZE": "M"}}, free: {type: boolean, example: false}, taxDetails: {type: string}}
+      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL], example: "SFY"}, attrs: {type: object, example: {"SIZE": "M"}}, free: {type: boolean, example: false}, taxDetails: {type: string, example: "Tax included"}}
     CartItem:
       type: object
       properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, qty: {type: integer, example: 1}, transactionType: {type: string, enum: [Standard, WalkoutSales, Reservations, InStoreReturn], example: "Standard"}, lineStatus: {type: string, enum: [Open, CheckedOut, Cancelled], example: "Open"}, masterCartLineId: {type: string, example: "LINE-001"}, checkoutCartLineId: {type: string, example: "LINE-002"}, reservationExpiryDate: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}, stockHoldId: {type: string, example: "HOLD-001"}, ndsk: {type: boolean, example: false}, nstk: {type: boolean, example: false}, parentLineId: {type: integer, example: 1}, services: {type: array, items: {$ref: '#/components/schemas/CartItemService'}, example: [{"serviceType": "SFY"}]}}

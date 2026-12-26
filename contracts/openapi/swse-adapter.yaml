@@ -18,38 +18,56 @@ paths:
       summary: 推送订单到瑞士
       tags: [swse-adapter]
       description: 将订单推送至瑞士 SWSE 系统。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [order], properties: {order: {type: object}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/swse/orders/{id}/status:
     get:
       operationId: getSwseOrderStatus
       summary: 查询瑞士订单状态
       tags: [swse-adapter]
       description: 按订单标识查询瑞士系统中的订单状态。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/swse/inventory:
     get:
       operationId: getSwseInventory
       summary: 查询瑞士库存
       tags: [swse-adapter]
       description: 按 SKU 查询瑞士系统的库存。
-      parameters: [{name: skuId, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: skuId, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/swse/prices:
     post:
       operationId: syncSwsePrices
       summary: 同步价格到瑞士
       tags: [swse-adapter]
       description: 将价格信息同步到瑞士系统。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         content:
           application/json:
             schema: {type: array, items: {type: object, properties: {skuId: {type: string}, currency: {type: string}, price: {type: number}}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas: {}

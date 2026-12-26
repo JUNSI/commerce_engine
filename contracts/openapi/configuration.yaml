@@ -18,6 +18,9 @@ paths:
       summary: 创建配置项
       tags: [configuration]
       description: 登记一个新的配置项。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -32,44 +35,68 @@ paths:
                 scopeId: {type: string}
                 type: {type: string, enum: [string, number, boolean, json], default: string}
                 description: {type: string}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listConfigs
       summary: 查询配置列表
       tags: [configuration]
       description: 按作用域、作用域标识及配置键检索配置。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: scope, in: query, schema: {type: string}}
         - {name: scopeId, in: query, schema: {type: string}}
         - {name: key, in: query, schema: {type: string}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ConfigItem'}}}}]}}}}}
   /api/v1/configs/{id}:
     get:
       operationId: getConfig
       summary: 获取配置详情
       tags: [configuration]
       description: 通过标识读取单条配置记录。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
     put:
       operationId: updateConfig
       summary: 更新配置
       tags: [configuration]
       description: 修改指定配置项的内容。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, properties: {value: {type: string}, type: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
       operationId: deleteConfig
       summary: 删除配置
       tags: [configuration]
       description: 移除路径标识所指的配置项。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/configs/resolve:
     get:
       operationId: resolveConfig
@@ -77,6 +104,7 @@ paths:
       tags: [configuration]
       description: 根据配置键以及渠道、门店和精品店上下文解析实际配置。
       parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: key, in: query, required: true, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
         - {name: storeCode, in: query, schema: {type: string}}
@@ -88,6 +116,9 @@ paths:
       summary: 创建 Feature Flag
       tags: [configuration]
       description: 添加一个功能开关。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -100,26 +131,43 @@ paths:
                 enabled: {type: boolean}
                 description: {type: string}
                 rules: {type: array, items: {type: object, properties: {channel: {type: string}, percentage: {type: integer}, enabled: {type: boolean}}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listFeatureFlags
       summary: 查询 Feature Flags
       tags: [configuration]
       description: 按开关键和启用状态筛选功能开关。
-      parameters: [{name: key, in: query, schema: {type: string}}, {name: enabled, in: query, schema: {type: boolean}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: key, in: query, schema: {type: string}}
+        - {name: enabled, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/FeatureFlag'}}}}]}}}}}
   /api/v1/flags/{id}/toggle:
     post:
       operationId: toggleFeatureFlag
       summary: 切换 Feature Flag
       tags: [configuration]
       description: 切换指定功能开关的启用状态。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     ConfigItem:

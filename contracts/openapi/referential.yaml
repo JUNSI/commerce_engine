@@ -19,73 +19,110 @@ paths:
       tags: [referential]
       description: 根据 SKU、品牌和品类分页查询商品参考数据。
       parameters:
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: skuId, in: query, schema: {type: string}}
         - {name: brand, in: query, schema: {type: string}}
         - {name: category, in: query, schema: {type: string}}
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 20}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/SkuReference'}}}}]}}}}}
     post:
       operationId: importReferenceSkus
       summary: 批量导入SKU参考数据
       tags: [referential]
       description: 批量提交 SKU 参考数据供导入。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: array, items: {type: object, properties: {skuId: {type: string}, name: {type: string}, brand: {type: string}, category: {type: string}, attrs: {type: object}}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/referential/skus/{id}:
     get:
       operationId: getReferenceSku
       summary: 获取SKU详情
       tags: [referential]
       description: 读取指定 SKU 的参考资料。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/referential/brands:
     get:
       operationId: listReferenceBrands
       summary: 品牌列表
       tags: [referential]
       description: 查询参考数据中的品牌清单。
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/PageResult'}}}}}
   /api/v1/referential/categories:
     get:
       operationId: getCategoryTree
       summary: 品类树
       tags: [referential]
       description: 通过父品类标识查询下级品类结构。
-      parameters: [{name: parentId, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: parentId, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/referential/exchange-rates:
     get:
       operationId: listExchangeRates
       summary: 查询汇率
       tags: [referential]
       description: 根据源币种、目标币种和日期查询汇率。
-      parameters: [{name: fromCurrency, in: query, required: true, schema: {type: string}}, {name: toCurrency, in: query, required: true, schema: {type: string}}, {name: date, in: query, schema: {type: string, format: date}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: fromCurrency, in: query, required: true, schema: {type: string}}
+        - {name: toCurrency, in: query, required: true, schema: {type: string}}
+        - {name: date, in: query, schema: {type: string, format: date}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ExchangeRate'}}}}]}}}}}
     post:
       operationId: updateExchangeRates
       summary: 更新汇率
       tags: [referential]
       description: 提交汇率参考数据更新。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [fromCurrency, toCurrency, rate], properties: {fromCurrency: {type: string}, toCurrency: {type: string}, rate: {type: number}, effectiveDate: {type: string, format: date}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/referential/regions:
     get:
       operationId: listRegions
       summary: 地区码表
       tags: [referential]
       description: 根据上级地区编码查询地区码表。
-      parameters: [{name: parentCode, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: parentCode, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/PageResult'}}}}}
 components:
   schemas:
     SkuReference:

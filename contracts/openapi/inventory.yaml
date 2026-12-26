@@ -19,6 +19,9 @@ paths:
       tags: [inventory]
       description: 按 SKU 和渠道从 Redis 查询可售数量，不缓存查询结果。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: skuIds, in: query, required: true, schema: {type: string}}
         - {name: channel, in: query, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -219,6 +222,9 @@ paths:
       tags: [inventory]
       description: 按 SKU、客户外部标识或状态检索补货登记。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':

@@ -18,6 +18,9 @@ paths:
       summary: 订单合规预检（Saga Step 2）
       tags: [compliance]
       description: 在 Saga 第二步对订单执行合规预检。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -39,12 +42,17 @@ paths:
             application/json:
               schema: {type: object, properties: {passed: {type: boolean}, violations: {type: array, items: {type: object, properties: {ruleCode: {type: string}, severity: {type: string, enum: [block, warning]}, message: {type: string}}}}}}
         '422': {description: 存在阻断性违规}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
   /api/v1/compliance/rules:
     post:
       operationId: createComplianceRule
       summary: 创建合规规则
       tags: [compliance]
       description: 添加一条订单合规检查规则。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -58,37 +66,62 @@ paths:
                 expression: {type: string}
                 severity: {type: string, enum: [block, warning], default: block}
                 active: {type: boolean, default: true}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listComplianceRules
       summary: 查询合规规则列表
       tags: [compliance]
       description: 按规则类型和启用状态查询合规规则。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: ruleType, in: query, schema: {type: string}}
         - {name: active, in: query, schema: {type: boolean}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ComplianceRule'}}}}]}}}}}
   /api/v1/compliance/rules/{id}:
     put:
       operationId: updateComplianceRule
       summary: 更新规则
       tags: [compliance]
       description: 修改指定合规规则的配置。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
       operationId: deleteComplianceRule
       summary: 删除规则
       tags: [compliance]
       description: 移除指定的合规检查规则。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/compliance/blacklist:
     post:
       operationId: addComplianceBlacklistEntry
       summary: 添加黑名单条目
       tags: [compliance]
       description: 将一条限制记录加入合规黑名单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -101,14 +134,24 @@ paths:
                 value: {type: string}
                 reason: {type: string}
                 expiryAt: {type: string, format: date-time}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listComplianceBlacklist
       summary: 查询黑名单
       tags: [compliance]
       description: 按条目类型和值检索合规黑名单。
-      parameters: [{name: type, in: query, schema: {type: string}}, {name: value, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: type, in: query, schema: {type: string}}
+        - {name: value, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/BlacklistEntry'}}}}]}}}}}
 components:
   schemas:
     ComplianceRule:

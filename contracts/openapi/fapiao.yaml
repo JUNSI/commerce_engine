@@ -18,6 +18,9 @@ paths:
       summary: 申请开具发票
       tags: [fapiao]
       description: 提交订单的开票申请。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -33,23 +36,33 @@ paths:
                 email: {type: string}
                 amount: {type: number}
                 items: {type: array, items: {type: object, properties: {name: {type: string}, amount: {type: number}, taxRate: {type: number}}}}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listInvoices
       summary: 查询发票列表
       tags: [fapiao]
       description: 使用订单标识或开票状态筛选发票。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: orderId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [pending, issued, failed, cancelled]}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Fapiao'}}}}]}}}}}
   /api/v1/fapiao/{id}:
     get:
       operationId: getInvoice
       summary: 获取发票详情
       tags: [fapiao]
       description: 按发票标识读取开票详情。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
   /api/v1/fapiao/{id}/cancel:
     post:
@@ -57,19 +70,28 @@ paths:
       summary: 红冲发票
       tags: [fapiao]
       description: 对已开具的指定发票提出红冲申请。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {reason: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/fapiao/{id}/download:
     get:
       operationId: downloadInvoice
       summary: 下载发票 PDF
       tags: [fapiao]
       description: 下载指定发票的 PDF 文件。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
   /api/v1/fapiao/{id}/resend:
     post:
@@ -77,12 +99,19 @@ paths:
       summary: 重发发票到邮箱
       tags: [fapiao]
       description: 将指定发票再次发送至邮箱。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {email: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     Fapiao:

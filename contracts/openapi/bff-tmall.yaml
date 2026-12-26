@@ -18,46 +18,74 @@ paths:
       summary: 同步商品到天猫
       tags: [bff-tmall]
       description: 将商品信息从交易平台同步至天猫。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [skuIds], properties: {skuIds: {type: array, items: {type: string}}, fullSync: {type: boolean, default: false}}}
-      responses: {'202': {description: Accepted}}
+      responses:
+        '202': {description: Accepted}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/tmall/orders/pull:
     post:
       operationId: pullTmallOrders
       summary: 拉取天猫订单
       tags: [bff-tmall]
       description: 从天猫拉取订单供渠道侧处理。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {startTime: {type: string, format: date-time}, endTime: {type: string, format: date-time}, status: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/tmall/inventory/sync:
     post:
       operationId: syncTmallInventory
       summary: 同步库存到天猫
       tags: [bff-tmall]
       description: 将库存信息更新到天猫渠道。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [skuId, qty], properties: {skuId: {type: string}, qty: {type: integer}, boutiqueCode: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/tmall/logistics/ship:
     post:
       operationId: reportTmallShipment
       summary: 物流发货回传
       tags: [bff-tmall]
       description: 向天猫回传订单发货及物流信息。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [tmallOrderId, trackingNumber, carrier], properties: {tmallOrderId: {type: string}, trackingNumber: {type: string}, carrier: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas: {}

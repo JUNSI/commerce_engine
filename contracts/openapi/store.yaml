@@ -18,6 +18,9 @@ paths:
       summary: 创建门店
       tags: [store]
       description: 登记一家新门店。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -38,65 +41,96 @@ paths:
                 channel: {type: string, enum: [RETAIL, CCP, CRC]}
                 openingHours: {type: object, properties: {monday: {type: string}, tuesday: {type: string}, wednesday: {type: string}, thursday: {type: string}, friday: {type: string}, saturday: {type: string}, sunday: {type: string}}}
                 active: {type: boolean, default: true}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
       operationId: listStores
       summary: 查询门店列表
       tags: [store]
       description: 按城市、渠道或启用状态查询门店。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: city, in: query, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
         - {name: active, in: query, schema: {type: boolean}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Store'}}}}]}}}}}
   /api/v1/stores/{id}:
     get:
       operationId: getStore
       summary: 获取门店详情
       tags: [store]
       description: 根据门店标识读取门店详情。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
     put:
       operationId: updateStore
       summary: 更新门店
       tags: [store]
       description: 修改指定门店的基础信息。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Store'}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/stores/{id}/toggle:
     post:
       operationId: toggleStore
       summary: 启用/停用门店
       tags: [store]
       description: 切换指定门店的启用状态。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [active], properties: {active: {type: boolean}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/stores/{id}/inventory:
     get:
       operationId: getStoreInventory
       summary: 查询门店库存视图
       tags: [store]
       description: 读取指定门店的库存视图。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/stores/{id}/staff:
     get:
       operationId: listStoreStaff
       summary: 查询门店人员
       tags: [store]
       description: 查询与指定门店关联的人员。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/PageResult'}}}}}
 components:
   schemas:
     Store:

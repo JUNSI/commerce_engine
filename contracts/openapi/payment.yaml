@@ -126,6 +126,9 @@ paths:
       tags: [payment]
       description: 根据购物车和国家检查支付资格。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -416,6 +419,9 @@ paths:
       tags: [payment]
       description: 根据门店、国家和渠道查询支付方式及不适用原因码。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':

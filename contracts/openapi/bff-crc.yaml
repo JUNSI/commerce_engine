@@ -18,47 +18,71 @@ paths:
       summary: 客户 360° 视图
       tags: [bff-crc]
       description: 按客户标识读取客服工作台的客户全景信息。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/crc/orders:
     get:
       operationId: listCrcOrders
       summary: 订单查询
       tags: [bff-crc]
       description: 使用客户标识或订单号检索客服订单。
-      parameters: [{name: customerId, in: query, schema: {type: string}}, {name: orderNumber, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: customerId, in: query, schema: {type: string}}
+        - {name: orderNumber, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/PageResult'}}}}}
   /api/v1/crc/orders/{id}/actions:
     post:
       operationId: applyCrcOrderAction
       summary: 客服订单操作
       tags: [bff-crc]
       description: 从客服工作台向指定订单提交操作。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [action], properties: {action: {type: string, enum: [cancel, hold, refund, exchange, comment]}, reason: {type: string}, amount: {type: number}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/crc/tickets:
     post:
       operationId: createCrcTicket
       summary: 创建客服工单
       tags: [bff-crc]
       description: 在客服工作台登记一张新工单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [customerId, type, reason], properties: {customerId: {type: string}, orderId: {type: string}, type: {type: string}, reason: {type: string}, priority: {type: string, enum: [low, normal, high, urgent], default: normal}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/crc/tickets/{id}:
     get:
       operationId: getCrcTicket
       summary: 工单详情
       tags: [bff-crc]
       description: 按工单标识查询已登记的客服工单。
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
 components:
   schemas: {}
