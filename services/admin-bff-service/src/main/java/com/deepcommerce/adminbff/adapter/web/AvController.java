@@ -2,10 +2,8 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
-import com.deepcommerce.adminbff.domain.adapter.CallLog;
-import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
+import com.deepcommerce.adminbff.application.ScopedCallMetrics;
+import com.deepcommerce.adminbff.application.ScopedReconciliation;
 import com.deepcommerce.adminbff.infrastructure.client.SagaInstanceAdminClient;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
@@ -14,19 +12,18 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Observability Center (AV) API controller.
- * Provides traces, metrics, logs, topology, adapter status, and reconciliation data.
+ * Provides metrics, logs, topology, adapter status, and reconciliation data.
  */
 @Slf4j
 @RestController
@@ -38,78 +35,9 @@ public class AvController {
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
     private final SagaInstanceAdminClient sagaInstanceAdminClient;
-    private final CallLogRepository callLogRepository;
-    private final ReconciliationRecordRepository reconciliationRecordRepository;
+    private final Optional<ScopedCallMetrics> callMetrics;
+    private final Optional<ScopedReconciliation> reconciliation;
 
-    private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    // ========== Traces ==========
-
-    @GetMapping("/traces")
-    public Result<PageResult<Map<String, Object>>> traces(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<Map<String, Object>> traces = new ArrayList<>();
-        try {
-            var sagas = sagaInstanceAdminClient.listSagaInstances(page, size, null);
-            for (var saga : sagas) {
-                String traceId = saga.getOrderNo() != null && !saga.getOrderNo().isEmpty()
-                        ? saga.getOrderNo()
-                        : "saga-" + saga.getId();
-                // Root span
-                Map<String, Object> root = new LinkedHashMap<>();
-                root.put("traceId", traceId);
-                root.put("spanId", "root-" + saga.getId());
-                root.put("parentId", null);
-                root.put("service", "saga-orchestrator");
-                root.put("operation", saga.getSagaType());
-                root.put("status", mapSagaStatus(saga.getStatus()));
-                root.put("startOffset", 0);
-                root.put("duration", 100);
-                root.put("timestamp", saga.getCreatedAt());
-                traces.add(root);
-
-                // Child span from current step
-                if (saga.getCurrentStep() != null && !saga.getCurrentStep().isEmpty()) {
-                    Map<String, Object> span = new LinkedHashMap<>();
-                    span.put("traceId", traceId);
-                    span.put("spanId", "step-" + saga.getId() + "-" + saga.getCurrentStepIndex());
-                    span.put("parentId", "root-" + saga.getId());
-                    span.put("service", "saga-orchestrator");
-                    span.put("operation", saga.getCurrentStep());
-                    span.put("status", mapSagaStatus(saga.getStatus()));
-                    span.put("startOffset", saga.getCurrentStepIndex() * 50);
-                    span.put("duration", 50);
-                    span.put("timestamp", saga.getUpdatedAt());
-                    traces.add(span);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch saga traces: {}", e.getMessage());
-        }
-
-        // Fallback: enrich with call logs if no sagas
-        if (traces.isEmpty()) {
-            List<CallLog> logs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-            int idx = 0;
-            for (CallLog cl : logs) {
-                Map<String, Object> span = new LinkedHashMap<>();
-                span.put("traceId", cl.getRequestId() != null ? cl.getRequestId() : "call-" + cl.getId());
-                span.put("spanId", "call-" + cl.getId());
-                span.put("parentId", null);
-                span.put("service", cl.getAdapterVendor());
-                span.put("operation", cl.getMethod());
-                span.put("status", "SUCCESS".equalsIgnoreCase(cl.getStatus()) ? "ok" : "error");
-                span.put("startOffset", idx * 20);
-                span.put("duration", cl.getDurationMs() != null ? cl.getDurationMs() : 30);
-                span.put("timestamp", cl.getCreatedAt() != null ? cl.getCreatedAt().format(DTF) : null);
-                traces.add(span);
-                idx++;
-            }
-        }
-
-        return Result.ok(paginate(traces, page, size), TraceContext.getOrCreate());
-    }
 
     // ========== Metrics ==========
 
@@ -123,7 +51,7 @@ public class AvController {
         metrics.put("paymentSuccessRate", calcPaymentSuccessRate());
         metrics.put("activeSagaInstances", countActiveSagas());
         metrics.put("openCareTickets", 0L); // Placeholder until care-service metrics exposed
-        metrics.put("discrepancyRecords", reconciliationRecordRepository.countByStatus("DISCREPANCY"));
+        ScopedReconciliation.addKpi(metrics, reconciliation);
         metrics.put("pendingApprovals", 0L); // Placeholder
 
         // Infrastructure summary
@@ -145,19 +73,8 @@ public class AvController {
     public Result<PageResult<Map<String, Object>>> logs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        List<Map<String, Object>> logEntries = new ArrayList<>();
-
-        List<CallLog> callLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-        for (CallLog cl : callLogs) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("timestamp", cl.getCreatedAt() != null ? cl.getCreatedAt().format(DTF) : null);
-            entry.put("level", "SUCCESS".equalsIgnoreCase(cl.getStatus()) ? "INFO" : "ERROR");
-            entry.put("service", cl.getAdapterVendor());
-            entry.put("message", String.format("[%s] %s -> %s", cl.getMethod(), cl.getAdapterType(), cl.getStatus()));
-            logEntries.add(entry);
-        }
-
-        return Result.ok(paginate(logEntries, page, size), TraceContext.getOrCreate());
+        var store = callMetrics.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+        return Result.ok(store.activity(page, size), TraceContext.getOrCreate());
     }
 
     // ========== Topology ==========
@@ -258,26 +175,6 @@ public class AvController {
         return Result.ok(adapters, TraceContext.getOrCreate());
     }
 
-    // ========== Reconciliation ==========
-
-    @GetMapping("/reconciliation")
-    public Result<PageResult<Map<String, Object>>> reconciliation(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<ReconciliationRecord> records = reconciliationRecordRepository.findByOrderByCreatedAtDesc();
-        List<Map<String, Object>> rows = records.stream().map(r -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", r.getReconciliationNo());
-            row.put("source", r.getAdapterVendor() != null ? r.getAdapterVendor() : "platform");
-            row.put("target", r.getChannel() != null ? r.getChannel() : "-");
-            row.put("status", mapReconStatus(r.getStatus()));
-            row.put("diffCount", r.getDiffAmount() != null && r.getDiffAmount().compareTo(java.math.BigDecimal.ZERO) != 0 ? 1 : 0);
-            row.put("lastRun", r.getCreatedAt() != null ? r.getCreatedAt().format(DTF) : "-");
-            return row;
-        }).toList();
-        return Result.ok(paginate(rows, page, size), TraceContext.getOrCreate());
-    }
-
     // ========== Helpers ==========
 
     private double counterValue(String name) {
@@ -304,23 +201,6 @@ public class AvController {
         }
     }
 
-    private String mapSagaStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "COMPLETED" -> "ok";
-            case "FAILED", "COMPENSATING" -> "error";
-            default -> "retry";
-        };
-    }
-
-    private String mapReconStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "MATCHED" -> "matched";
-            case "PENDING" -> "pending";
-            case "DISCREPANCY" -> "mismatch";
-            default -> "missing";
-        };
-    }
-
     private String inferAdapterType(String name) {
         if (name.contains("oms")) return "OMS";
         if (name.contains("pay")) return "Payment";
@@ -334,12 +214,5 @@ public class AvController {
         if (name.contains("swse")) return "SWSE";
         if (name.contains("rwf")) return "RWF";
         return "Generic";
-    }
-
-    private <T> PageResult<T> paginate(List<T> list, int page, int size) {
-        int from = page * size;
-        int to = Math.min(from + size, list.size());
-        List<T> data = from < list.size() ? list.subList(from, to) : List.of();
-        return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 }

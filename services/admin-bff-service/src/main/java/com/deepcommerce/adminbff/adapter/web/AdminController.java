@@ -9,14 +9,11 @@ import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.RabbitMqMonitorService;
 import com.deepcommerce.adminbff.application.SagaService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
-import com.deepcommerce.adminbff.domain.adapter.CallLog;
-import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
 import com.deepcommerce.adminbff.domain.entity.Payment;
 import com.deepcommerce.adminbff.domain.entity.PaymentRepository;
 import com.deepcommerce.adminbff.domain.entity.Reservation;
 import com.deepcommerce.adminbff.domain.entity.ReservationRepository;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
+import com.deepcommerce.adminbff.application.ScopedReconciliation;
 import com.deepcommerce.proto.order.*;
 import com.deepcommerce.proto.payment.*;
 import com.deepcommerce.proto.inventory.*;
@@ -88,9 +85,8 @@ public class AdminController {
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
     private final RabbitMqMonitorService rabbitMqMonitorService;
-    private final CallLogRepository callLogRepository;
     private final ReservationRepository reservationRepository;
-    private final ReconciliationRecordRepository reconciliationRecordRepository;
+    private final Optional<ScopedReconciliation> reconciliation;
     private final PaymentRepository paymentRepository;
     private final DockerManagementService dockerManagementService;
     private final ConsulManagementService consulManagementService;
@@ -110,7 +106,6 @@ public class AdminController {
     private final CareTicketAdminClient careTicketAdminClient;
     private final ApprovalAdminClient approvalAdminClient;
     private final WorkItemAdminClient workItemAdminClient;
-    private final ReconciliationAdminClient reconciliationAdminClient;
     private final SagaInstanceAdminClient sagaInstanceAdminClient;
     private final SagaDefinitionAdminClient sagaDefinitionAdminClient;
     private final AuditAdminClient auditAdminClient;
@@ -422,8 +417,6 @@ public class AdminController {
 
     /**
      * DLQ monitoring endpoint.
-     * Probes real RabbitMQ DLX queues first. If none exist, synthesizes DLQ entries
-     * from recent failed call logs so the UI always has meaningful data.
      */
     @RequirePermission("ic:queue:view")
     @GetMapping("/mq/dlqs")
@@ -444,28 +437,6 @@ public class AdminController {
             m.put("createdAt", LocalDateTime.now().toString());
             m.put("simulated", false);
             items.add(m);
-        }
-
-        // Fallback: synthesize from recent failed call logs when no real DLQ exists
-        if (items.isEmpty()) {
-            List<CallLog> failedLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc()
-                    .stream()
-                    .filter(cl -> "FAILED".equals(cl.getStatus()))
-                    .limit(10)
-                    .toList();
-            int idx = 1;
-            for (CallLog cl : failedLogs) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", idx++);
-                m.put("queue", "simulated.dlq." + (cl.getAdapterVendor() != null ? cl.getAdapterVendor() : "unknown"));
-                m.put("messageCount", 1);
-                m.put("status", "FAILED");
-                m.put("source", cl.getMethod());
-                m.put("error", cl.getErrorMessage() != null ? cl.getErrorMessage() : "Call failed");
-                m.put("createdAt", cl.getCreatedAt() != null ? cl.getCreatedAt().toString() : LocalDateTime.now().toString());
-                m.put("simulated", true);
-                items.add(m);
-            }
         }
 
         return Result.ok(paginate(items, page, size), TraceContext.getOrCreate());
@@ -495,8 +466,7 @@ public class AdminController {
             kpi.put("opsReviewApprovals", allApprovals.stream().filter(a -> "OPS_REVIEW".equals(a.getStatus())).count());
         }
         if (isSysAdmin || isFin) {
-            List<com.deepcommerce.proto.recon.ReconciliationRecord> allRecords = reconciliationAdminClient.listReconciliationRecords(0, 1000, null);
-            kpi.put("discrepancyRecords", allRecords.stream().filter(r -> "DISCREPANCY".equals(r.getStatus())).count());
+            ScopedReconciliation.addKpi(kpi, reconciliation);
             List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
             kpi.put("finReviewApprovals", allApprovals.stream().filter(a -> "FIN_REVIEW".equals(a.getStatus())).count());
         }
@@ -1804,80 +1774,6 @@ public class AdminController {
         return Result.ok(results, TraceContext.getOrCreate());
     }
 
-    // ========== P1: Reconciliation (JPA persisted) ==========
-
-    @RequirePermission("ic:rec:handle")
-    @GetMapping("/reconciliation-records")
-    public Result<PageResult<ReconciliationRecordDto>> listReconciliationRecords(
-            @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        // Query local DB directly (admin-bff-service owns reconciliation data)
-        List<ReconciliationRecord> all = status != null && !status.isEmpty()
-                ? reconciliationRecordRepository.findByStatusOrderByCreatedAtDesc(status)
-                : reconciliationRecordRepository.findByOrderByCreatedAtDesc();
-        if (all.isEmpty()) {
-            // Fallback: generate synthetic records if DB is empty
-            all = generateSyntheticReconciliationRecords();
-        }
-        List<ReconciliationRecordDto> dtos = all.stream().map(this::toLocalDto).toList();
-        int from = page * size;
-        int to = Math.min(from + size, dtos.size());
-        List<ReconciliationRecordDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
-        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
-    }
-
-    @RequirePermission("ic:rec:handle")
-    @PostMapping("/reconciliation-records/{id}/confirm")
-    public Result<ReconciliationRecordDto> confirmDiscrepancy(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
-        ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));
-        if (!"DISCREPANCY".equals(entity.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.record.onlyDiscrepancyCanConfirm"));
-        }
-        entity.setStatus("CONFIRMED");
-        entity.setConfirmedBy(userId);
-        entity.setConfirmedAt(LocalDateTime.now());
-        entity.setRemark(request.get("remark"));
-        ReconciliationRecord saved = reconciliationRecordRepository.save(entity);
-        return Result.ok(toLocalDto(saved), TraceContext.getOrCreate());
-    }
-
-    @RequirePermission("ic:rec:handle")
-    @PostMapping("/reconciliation-records/{id}/adjust")
-    public Result<ReconciliationRecordDto> adjustRecord(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
-        ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));
-        if (!"CONFIRMED".equals(entity.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.record.onlyConfirmedCanAdjust"));
-        }
-        entity.setStatus("ADJUSTED");
-        entity.setAdjustedBy(userId);
-        entity.setAdjustedAt(LocalDateTime.now());
-        entity.setRemark(request.get("remark"));
-        ReconciliationRecord saved = reconciliationRecordRepository.save(entity);
-        return Result.ok(toLocalDto(saved), TraceContext.getOrCreate());
-    }
-
-    @RequirePermission("ic:rec:handle")
-    @PostMapping("/reconciliation-records/{id}/close")
-    public Result<ReconciliationRecordDto> closeRecord(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
-        ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));
-        if (!"ADJUSTED".equals(entity.getStatus()) && !"MATCHED".equals(entity.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.record.onlyAdjustedOrMatchedCanClose"));
-        }
-        entity.setStatus("CLOSED");
-        entity.setClosedBy(userId);
-        entity.setClosedAt(LocalDateTime.now());
-        entity.setRemark(request.get("remark"));
-        ReconciliationRecord saved = reconciliationRecordRepository.save(entity);
-        return Result.ok(toLocalDto(saved), TraceContext.getOrCreate());
-    }
-
     // ========== Phase 1: Configuration CRUD (JPA persisted) ==========
 
     @RequirePermission("sc:config:view")
@@ -2922,71 +2818,6 @@ public class AdminController {
                 c.getUpdatedAt() != null && !c.getUpdatedAt().isEmpty() ? c.getUpdatedAt() : null);
     }
 
-    private ReconciliationRecordDto toDto(com.deepcommerce.proto.recon.ReconciliationRecord r) {
-        return new ReconciliationRecordDto(r.getId(), r.getReconciliationNo(), r.getChannel(), r.getAdapterVendor(), r.getOrderNo(), r.getPaymentNo(),
-                r.getPlatformAmount() != null && !r.getPlatformAmount().isEmpty() ? new BigDecimal(r.getPlatformAmount()) : BigDecimal.ZERO,
-                r.getChannelAmount() != null && !r.getChannelAmount().isEmpty() ? new BigDecimal(r.getChannelAmount()) : BigDecimal.ZERO,
-                r.getDiffAmount() != null && !r.getDiffAmount().isEmpty() ? new BigDecimal(r.getDiffAmount()) : BigDecimal.ZERO,
-                r.getStatus(),
-                r.getConfirmedBy(),
-                r.getConfirmedAt() != null && !r.getConfirmedAt().isEmpty() ? r.getConfirmedAt() : null,
-                r.getAdjustedBy(),
-                r.getAdjustedAt() != null && !r.getAdjustedAt().isEmpty() ? r.getAdjustedAt() : null,
-                r.getClosedBy(),
-                r.getClosedAt() != null && !r.getClosedAt().isEmpty() ? r.getClosedAt() : null,
-                r.getRemark(),
-                r.getCreatedAt() != null && !r.getCreatedAt().isEmpty() ? r.getCreatedAt() : null,
-                r.getUpdatedAt() != null && !r.getUpdatedAt().isEmpty() ? r.getUpdatedAt() : null);
-    }
-
-    private ReconciliationRecordDto toLocalDto(ReconciliationRecord r) {
-        return new ReconciliationRecordDto(r.getId(), r.getReconciliationNo(), r.getChannel(), r.getAdapterVendor(), r.getOrderNo(), r.getPaymentNo(),
-                r.getPlatformAmount() != null ? r.getPlatformAmount() : BigDecimal.ZERO,
-                r.getChannelAmount() != null ? r.getChannelAmount() : BigDecimal.ZERO,
-                r.getDiffAmount() != null ? r.getDiffAmount() : BigDecimal.ZERO,
-                r.getStatus(),
-                r.getConfirmedBy(),
-                r.getConfirmedAt() != null ? r.getConfirmedAt().toString() : null,
-                r.getAdjustedBy(),
-                r.getAdjustedAt() != null ? r.getAdjustedAt().toString() : null,
-                r.getClosedBy(),
-                r.getClosedAt() != null ? r.getClosedAt().toString() : null,
-                r.getRemark(),
-                r.getCreatedAt() != null ? r.getCreatedAt().toString() : null,
-                r.getUpdatedAt() != null ? r.getUpdatedAt().toString() : null);
-    }
-
-    private List<ReconciliationRecord> generateSyntheticReconciliationRecords() {
-        List<ReconciliationRecord> records = new ArrayList<>();
-        String[][] data = {
-            {"REC-20241201-001", "ALIPAY", "pay-alipay-adapter", "ORD20241120001", "PAY001", "1299.00", "1299.00", "0.00", "MATCHED"},
-            {"REC-20241201-002", "WECHAT", "pay-wechat-adapter", "ORD20241120002", "PAY002", "859.00", "859.00", "0.00", "MATCHED"},
-            {"REC-20241201-003", "ALIPAY", "pay-alipay-adapter", "ORD20241120003", "PAY003", "2499.00", "2399.00", "100.00", "DISCREPANCY"},
-            {"REC-20241201-004", "UNIONPAY", "pay-unionpay-adapter", "ORD20241120004", "PAY004", "499.00", "499.00", "0.00", "CLOSED"},
-            {"REC-20241201-005", "WECHAT", "pay-wechat-adapter", "ORD20241120005", "PAY005", "1599.00", "1599.00", "0.00", "CONFIRMED"},
-            {"REC-20241201-006", "ALIPAY", "pay-alipay-adapter", "ORD20241120006", "PAY006", "3299.00", "3299.00", "0.00", "ADJUSTED"},
-            {"REC-20241201-007", "WECHAT", "pay-wechat-adapter", "ORD20241120007", "PAY007", "899.00", "899.00", "0.00", "MATCHED"},
-            {"REC-20241201-008", "UNIONPAY", "pay-unionpay-adapter", "ORD20241120008", "PAY008", "1299.00", "1199.00", "100.00", "DISCREPANCY"},
-        };
-        for (int i = 0; i < data.length; i++) {
-            ReconciliationRecord r = new ReconciliationRecord();
-            r.setId((long) (i + 1));
-            r.setReconciliationNo(data[i][0]);
-            r.setChannel(data[i][1]);
-            r.setAdapterVendor(data[i][2]);
-            r.setOrderNo(data[i][3]);
-            r.setPaymentNo(data[i][4]);
-            r.setPlatformAmount(new BigDecimal(data[i][5]));
-            r.setChannelAmount(new BigDecimal(data[i][6]));
-            r.setDiffAmount(new BigDecimal(data[i][7]));
-            r.setStatus(data[i][8]);
-            r.setCreatedAt(LocalDateTime.now().minusDays(i));
-            r.setUpdatedAt(LocalDateTime.now().minusDays(i));
-            records.add(r);
-        }
-        return records;
-    }
-
     private SagaInstanceDto toDto(com.deepcommerce.adminbff.domain.entity.SagaInstance s) {
         return new SagaInstanceDto(s.getId(), s.getSagaType(), s.getSagaName(), s.getOrderNo(), s.getStatus(),
                 s.getCurrentStep(), s.getCurrentStepIndex(),
@@ -3045,7 +2876,6 @@ public class AdminController {
     public record RoleDto(Long id, String roleCode, String roleName, List<String> permissions, int userCount) {}
 
     public record CareTicketDto(Long id, String ticketNo, String orderNo, String customerId, String type, String status, String priority, String subject, String description, String assignedTo, String returnReason, String refundStatus, String createdAt, String updatedAt) {}
-    public record ReconciliationRecordDto(Long id, String reconciliationNo, String channel, String adapterVendor, String orderNo, String paymentNo, BigDecimal platformAmount, BigDecimal channelAmount, BigDecimal diffAmount, String status, String confirmedBy, String confirmedAt, String adjustedBy, String adjustedAt, String closedBy, String closedAt, String remark, String createdAt, String updatedAt) {}
     public record AvTraceSpanDto(String id, String name, String service, String type, int startMs, int durationMs, String status, Integer retries, String parentId) {}
     public record AvLogDto(String timestamp, String level, String service, String message) {}
 

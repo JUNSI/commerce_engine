@@ -44,9 +44,6 @@ public class CrmSyncRecord {
     @Column(name = "retry_count")
     private Integer retryCount;
 
-    @Column(name = "payload", length = 4000)
-    private String payload;
-
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

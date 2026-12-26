@@ -3,6 +3,7 @@ package com.deepcommerce.adminbff.adapter.web;
 import com.deepcommerce.adminbff.infrastructure.security.ReviewModeService;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -26,6 +28,7 @@ public class ReviewModeController {
     }
 
     @PostMapping("/activate")
+    @RequirePermission("sc:review:activate")
     public Result<Map<String, Object>> activate(@RequestBody Map<String, String> request) {
         UserContext ctx = UserContext.get();
         if (ctx == null || ctx.getUserId() == null) {
@@ -46,7 +49,8 @@ public class ReviewModeController {
     }
 
     @PostMapping("/revoke")
-    public Result<Void> revoke(@RequestParam String targetUserId) {
+    @RequirePermission("sc:review:activate")
+    public Result<Void> revoke(@RequestParam("targetUserId") String targetUserId) {
         UserContext ctx = UserContext.get();
         if (ctx == null || ctx.getUserId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, msg("error.auth.required"));
@@ -60,17 +64,21 @@ public class ReviewModeController {
     }
 
     @GetMapping("/status")
-    public Result<Map<String, Object>> status(@RequestParam(required = false) String userId) {
+    @RequirePermission("sc:review:activate")
+    public Result<Map<String, Object>> status(@RequestParam(name = "userId", required = false) String userId) {
         UserContext ctx = UserContext.get();
         if (ctx == null || ctx.getUserId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, msg("error.auth.required"));
         }
         String target = userId != null ? userId : ctx.getUserId();
+        if (!ctx.getUserId().equals(target) && !ctx.hasRole("sys_admin")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot inspect another user's review mode");
+        }
         var status = reviewModeService.getStatus(target);
-        return Result.ok(Map.of(
-                "active", status.active(),
-                "expiry", status.expiry(),
-                "reason", status.reason()
-        ), TraceContext.getOrCreate());
+        var result = new HashMap<String, Object>();
+        result.put("active", status.active());
+        result.put("expiry", status.expiry());
+        result.put("reason", status.reason());
+        return Result.ok(result, TraceContext.getOrCreate());
     }
 }

@@ -1,12 +1,16 @@
 package com.deepcommerce.admindomain.domain.audit;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+@JsonIgnoreProperties({"beforeSnapshot", "afterSnapshot", "requestPath", "userAgent", "ipAddress"})
 @Data
+@ToString(onlyExplicitlyIncluded = true)
 @Entity
 @Table(name = "admin_audit_logs", indexes = {
     @Index(name = "idx_audit_entity", columnList = "entity_type,entity_id"),
@@ -16,6 +20,7 @@ import java.time.LocalDateTime;
 public class AuditLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @ToString.Include
     private Long id;
 
     @Column(name = "entity_type", nullable = false, length = 64)
