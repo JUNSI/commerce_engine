@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -20,6 +22,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SubscriptionService {
+    private static final Map<String, Period> BILLING_PERIODS = Map.of(
+            "monthly", Period.ofMonths(1),
+            "quarterly", Period.ofMonths(3),
+            "yearly", Period.ofYears(1));
+
     private final SubscriptionRepository repository;
 
     public Subscription findById(Long id) {
@@ -37,17 +44,26 @@ public class SubscriptionService {
     }
 
     public List<Subscription> findDueForBilling(LocalDateTime before) {
-        return repository.findByStatusAndNextBillingAtLessThanEqual("ACTIVE", before);
+        return repository.findByStatusAndNextBillingAtLessThanEqual("ACTIVE", before).stream()
+                .filter(sub -> {
+                    if (sub.getBillingCycle() != null && BILLING_PERIODS.containsKey(sub.getBillingCycle())) {
+                        return true;
+                    }
+                    log.warn("Skipping subscription {} with invalid billing cycle", sub.getId());
+                    return false;
+                })
+                .toList();
     }
 
     @Transactional
     public Subscription create(Subscription subscription) {
+        Period period = billingPeriod(subscription.getBillingCycle());
         subscription.setSubscriptionNo("SUB" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
         subscription.setStatus("ACTIVE");
         subscription.setPauseCount(0);
         if (subscription.getStartedAt() == null) subscription.setStartedAt(LocalDateTime.now());
         if (subscription.getNextBillingAt() == null) {
-            subscription.setNextBillingAt(calculateNextBilling(subscription.getStartedAt(), subscription.getBillingCycle()));
+            subscription.setNextBillingAt(subscription.getStartedAt().plus(period));
         }
         return repository.save(subscription);
     }
@@ -55,8 +71,11 @@ public class SubscriptionService {
     @Transactional
     public Subscription update(Long id, Subscription update) {
         Subscription sub = findById(id);
+        if (update.getBillingCycle() != null) {
+            billingPeriod(update.getBillingCycle());
+            sub.setBillingCycle(update.getBillingCycle());
+        }
         if (update.getPlanName() != null) sub.setPlanName(update.getPlanName());
-        if (update.getBillingCycle() != null) sub.setBillingCycle(update.getBillingCycle());
         if (update.getAmount() != null) sub.setAmount(update.getAmount());
         if (update.getPaymentMethod() != null) sub.setPaymentMethod(update.getPaymentMethod());
         if (update.getAutoRenew() != null) sub.setAutoRenew(update.getAutoRenew());
@@ -96,16 +115,19 @@ public class SubscriptionService {
     @Transactional
     public Subscription renew(Long id) {
         Subscription sub = findById(id);
-        sub.setNextBillingAt(calculateNextBilling(sub.getNextBillingAt(), sub.getBillingCycle()));
+        Period period = billingPeriod(sub.getBillingCycle());
+        sub.setNextBillingAt(sub.getNextBillingAt().plus(period));
         return repository.save(sub);
     }
 
-    private LocalDateTime calculateNextBilling(LocalDateTime base, String billingCycle) {
-        return switch (billingCycle) {
-            case "monthly" -> base.plusMonths(1);
-            case "quarterly" -> base.plusMonths(3);
-            case "yearly" -> base.plusYears(1);
-            default -> base.plusMonths(1);
-        };
+    private static Period billingPeriod(String cycle) {
+        if (cycle == null || cycle.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "billingCycle is required");
+        }
+        Period period = BILLING_PERIODS.get(cycle);
+        if (period == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported billingCycle");
+        }
+        return period;
     }
 }

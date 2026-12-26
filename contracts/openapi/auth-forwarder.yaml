@@ -3,10 +3,24 @@ info:
   title: Auth Forwarder Service API
   version: 0.1.0
   description: 认证转发服务北向契约（Token 校验、渠道身份映射、JWT 签发）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: auth-forwarder
+    description: Auth Forwarder Service
 paths:
   /api/v1/auth/verify:
     post:
+      operationId: verifyToken
       summary: 校验 Token 有效性
+      tags: [auth-forwarder]
+      description: 检查提交的令牌是否有效。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -17,34 +31,68 @@ paths:
           description: Token 有效
           content:
             application/json:
-              schema: {type: object, properties: {valid: {type: boolean}, customerId: {type: string}, channel: {type: string}, expiresAt: {type: string, format: date-time}}}
+              schema: {type: object, properties: {data: {type: object, properties: {valid: {type: boolean}, customerId: {type: string}, channel: {type: string}, expiresAt: {type: string, format: date-time}}}, traceId: {type: string}}}
         '401': {description: Token 无效或过期}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/auth/refresh:
     post:
+      operationId: refreshToken
       summary: 刷新 Token
+      tags: [auth-forwarder]
+      description: 通过刷新流程获取新的访问令牌。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [refreshToken], properties: {refreshToken: {type: string}}}
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {token: {type: string}, refreshToken: {type: string}, expiresAt: {type: string, format: date-time}}}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {token: {type: string}, refreshToken: {type: string}, expiresAt: {type: string, format: date-time}}}, traceId: {type: string}}}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/auth/channel-mapping:
     post:
+      operationId: mapChannelIdentity
       summary: 渠道身份映射（openid/unionid → customerId）
+      tags: [auth-forwarder]
+      description: 将渠道提供的 openid 或 unionid 映射到 customerId。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [channel, channelUserId], properties: {channel: {type: string}, channelUserId: {type: string}, unionId: {type: string}}}
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {customerId: {type: string}, bound: {type: boolean}}}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {customerId: {type: string}, bound: {type: boolean}}}, traceId: {type: string}}}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/auth/admin/login:
     post:
+      operationId: loginAdmin
       summary: Admin 登录
+      tags: [auth-forwarder]
+      description: 提交管理端登录凭据进行身份验证。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [username, password], properties: {username: {type: string}, password: {type: string}}}
-      responses: {'200': {description: OK}, '401': {description: 认证失败}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {description: 认证失败}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas: {}

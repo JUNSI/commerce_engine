@@ -1,6 +1,7 @@
 package com.deepcommerce.saga;
 
 import com.deepcommerce.saga.application.SagaEngine;
+import com.deepcommerce.saga.infrastructure.grpc.SagaGrpcClients;
 import com.deepcommerce.saga.application.dto.SagaStartRequest;
 import com.deepcommerce.saga.domain.SagaInstance;
 import com.deepcommerce.saga.domain.SagaStatus;
@@ -26,6 +27,14 @@ class SagaCompensationTest {
 
     @Autowired
     private SagaEngine sagaEngine;
+
+    @org.springframework.boot.test.mock.mockito.SpyBean
+    private SagaGrpcClients grpcClients;
+
+    @org.junit.jupiter.api.AfterEach
+    void simulationNeverDispatchesCompensation() {
+        org.mockito.Mockito.verifyNoInteractions(grpcClients);
+    }
 
     @Autowired
     private SagaInstanceRepository sagaInstanceRepository;

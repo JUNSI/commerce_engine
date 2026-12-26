@@ -30,6 +30,17 @@ class SagaDryRunTest {
     private SagaStepRepository sagaStepRepository;
 
     @Test
+    void namedContractDoesNotEnableLiveExecution() {
+        var request = new SagaStartRequest();
+        request.setType("order-placement");
+        request.setDryRun(false);
+        request.setPayload(Map.of("orderId", "ORD-NO-LIVE"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sagaEngine.startSaga(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown saga type");
+    }
+
+    @Test
     void shouldDryRunOrderPlacementSaga() {
         SagaStartRequest request = new SagaStartRequest();
         request.setType("order-placement");

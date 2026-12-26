@@ -3,11 +3,21 @@ info:
   title: Customer Service API
   version: 0.1.0-frozen
   description: P1 冻结版（S-06）；转写自 D-03 Checkout/Customer + Model Extension 客户字段；PII 脱敏按 SE-01
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: customer
+    description: Customer Service
 paths:
   /api/v1/customers:
     post:
       operationId: createCustomer
       summary: 从匿名订单创建完整客户
+      tags: [customer]
+      description: 将匿名订单中的客户资料用于建立完整客户档案。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -43,6 +53,8 @@ paths:
     post:
       operationId: createLightCustomer
       summary: 创建轻账户（访客+consents）
+      tags: [customer]
+      description: 为访客创建轻账户并记录授权选择。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -75,6 +87,8 @@ paths:
     post:
       operationId: updateCustomer
       summary: 更新客户（consents/档案字段）
+      tags: [customer]
+      description: 携带版本更新客户档案字段或授权选择。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: version, in: query, required: true, schema: {type: integer}}
@@ -104,6 +118,8 @@ paths:
     get:
       operationId: getCustomerProfile
       summary: 客户档案（脱敏 DTO）
+      tags: [customer]
+      description: 查询指定客户的脱敏档案。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -120,7 +136,12 @@ paths:
     get:
       operationId: getCustomerAddresses
       summary: 地址簿
+      tags: [customer]
+      description: 获取客户档案关联的地址簿。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -136,7 +157,12 @@ paths:
     get:
       operationId: searchCustomers
       summary: 拼音/手机号模糊搜索（VIP 优先）
+      tags: [customer]
+      description: 按拼音或手机号模糊查找客户，可限制返回数量，VIP 优先。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: q, in: query, required: true, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, default: 10}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -151,6 +177,8 @@ paths:
     post:
       operationId: createBinding
       summary: 渠道身份绑定（openid/unionid/tmall_oid）
+      tags: [customer]
+      description: 将 openid、unionid 或 tmall_oid 与客户档案关联。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -183,6 +211,8 @@ paths:
     delete:
       operationId: deleteBinding
       summary: 解绑
+      tags: [customer]
+      description: 解除指定渠道身份与客户之间的绑定。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -202,12 +232,14 @@ components:
     Consent: {type: object, required: [type, granted], properties: {type: {type: string, enum: [newsletter, postalMarketing, smsMarketing, socialMarketing, voiceMarketing, contactByBrand], example: "newsletter"}, granted: {type: boolean, example: true}, channel: {type: string, example: "WEB"}}}
     Address:
       type: object
-      properties: {label: {type: string, example: "家"}, name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, localFirstName: {type: string}, localLastName: {type: string}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, latitude: {type: number}, longitude: {type: number}, boutiqueCode: {type: string}, pickupLocationRef: {type: string}, isDefault: {type: boolean, example: true}}
+      properties: {label: {type: string, example: "家"}, name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, localFirstName: {type: string, example: "三"}, localLastName: {type: string, example: "张"}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, latitude: {type: number, example: 39.92}, longitude: {type: number, example: 116.46}, boutiqueCode: {type: string, example: "BTQ-001"}, pickupLocationRef: {type: string, example: "BTQ-001"}, isDefault: {type: boolean, example: true}}
     Profile:
+      example: {"customerId": "CUST-001", "name": "张*"}
       type: object
-      properties: {customerId: {type: string, example: "CUST-001"}, name: {type: string, description: 脱敏}, phone: {type: string, description: 脱敏}, tier: {type: string, example: "GOLD"}, tags: {type: array, items: {type: string}}, gender: {type: string, example: "F"}, preferredLanguage: {type: string, example: "zh"}, consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}, addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}, socialBindings: {type: array, items: {type: object, properties: {channel: {type: string, example: "WECHAT"}, boundAt: {type: string, example: "2024-11-20T10:00:00Z"}}}}}
-    ProfileEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Profile'}, traceId: {type: string}}}
+      properties: {customerId: {type: string, example: "CUST-001"}, name: {type: string, description: 脱敏, example: "张*"}, phone: {type: string, description: 脱敏, example: "138****8000"}, tier: {type: string, example: "GOLD"}, tags: {type: array, items: {type: string}, example: ["GOLD"]}, gender: {type: string, example: "F"}, preferredLanguage: {type: string, example: "zh"}, consents: {type: array, items: {$ref: '#/components/schemas/Consent'}, example: []}, addresses: {type: array, items: {$ref: '#/components/schemas/Address'}, example: [{"city": "北京市", "district": "朝阳区"}]}, socialBindings: {type: array, items: {type: object, properties: {channel: {type: string, example: "WECHAT"}, boundAt: {type: string, example: "2024-11-20T10:00:00Z"}}}, example: [{"channel": "WECHAT"}]}}
+    ProfileEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Profile'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}
     Customer:
+      example: {"customerId": "CUST-001", "name": "张三"}
       type: object
       properties:
         customerId: {type: string, example: "CUST-001"}
@@ -215,26 +247,28 @@ components:
         mobile: {type: string, example: "13800138000"}
         name: {type: string, example: "张三"}
         tier: {type: string, example: "GOLD"}
-        consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}
-        addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}
+        consents: {type: array, items: {$ref: '#/components/schemas/Consent'}, example: []}
+        addresses: {type: array, items: {$ref: '#/components/schemas/Address'}, example: [{"city": "北京市", "district": "朝阳区"}]}
     CustomerEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Customer'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     CustomerListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Customer'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     AddressListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Address'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

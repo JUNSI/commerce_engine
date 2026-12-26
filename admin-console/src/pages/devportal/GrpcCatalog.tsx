@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Server, ArrowRight, Info, RefreshCw } from 'lucide-react'
-import { grpcServices as staticGrpcServices } from '@/data/apiData'
+import { grpcServices as staticGrpcServices } from '@/generated/apiData'
 import { grpcServiceApi } from '@/services/api'
 import Card from '@/components/ui/Card'
 

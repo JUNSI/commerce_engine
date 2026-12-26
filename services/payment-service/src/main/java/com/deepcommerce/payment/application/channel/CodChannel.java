@@ -67,12 +67,12 @@ public class CodChannel implements PaymentChannel {
     }
 
     @Override
-    public Refund refund(Payment payment, BigDecimal amount, String reason) {
+    public Refund refund(Payment payment, BigDecimal amount, String reason, String refundNo) {
         log.info("[COD] Refund {} for payment {} (manual process)", amount, payment.getPaymentNo());
         // COD refunds are typically handled manually or through cash return
         Refund refund = new Refund();
         refund.setPaymentId(payment.getId());
-        refund.setRefundNo(java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        refund.setRefundNo(refundNo);
         refund.setAmount(amount);
         refund.setCurrency(payment.getCurrency());
         refund.setStatus("SUCCESS");

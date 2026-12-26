@@ -23,6 +23,7 @@ public class SagaQueryService {
     private final SagaInstanceRepository sagaInstanceRepository;
     private final SagaStepRepository sagaStepRepository;
     private final SagaDefinitionRegistry definitionRegistry;
+    private final SagaDryRunContracts dryRunContracts;
 
     public SagaInstance getSaga(Long id) {
         return sagaInstanceRepository.findById(id)
@@ -95,7 +96,7 @@ public class SagaQueryService {
     }
 
     public SagaDryRunResponse dryRun(String type, Map<String, Object> payload) {
-        SagaDefinition def = definitionRegistry.get(type)
+        SagaDefinition def = dryRunContracts.find(type).or(() -> definitionRegistry.get(type))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown saga type: " + type));
 
         List<SagaDefinition.StepDef> steps = def.getSteps();

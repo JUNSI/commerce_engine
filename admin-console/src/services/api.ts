@@ -225,8 +225,6 @@ export const paymentApi = {
     api.post(`/admin/api/v1/payments/${id}/initiate`, { provider }),
   refund: (id: number, amount: number, reason: string): Promise<any> =>
     api.post(`/admin/api/v1/payments/${id}/refund`, { amount: String(amount), reason }),
-  markPaid: (id: number): Promise<any> =>
-    api.post(`/admin/api/v1/payments/${id}/callback`, { thirdPartyTxId: `mock-tx-${id}`, result: 'SUCCESS' }),
 }
 
 export const inventoryApi = {
@@ -522,8 +520,6 @@ export const sagaApi = {
     api.post(`/admin/api/v1/sagas/exchange/${orderId}`, { reason }),
   resume: (id: number, approved: boolean, reviewer?: string): Promise<any> =>
     api.post(`/admin/api/v1/sagas/${id}/resume`, { approved, reviewer }),
-  paymentCallback: (orderNo: string, result: string): Promise<any> =>
-    api.post(`/admin/api/v1/sagas/payment-callback/${orderNo}`, { result }),
   definition: (type?: string, params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/sagas/definition', { params: cleanParams({ type, ...params }) }),
   definitions: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>

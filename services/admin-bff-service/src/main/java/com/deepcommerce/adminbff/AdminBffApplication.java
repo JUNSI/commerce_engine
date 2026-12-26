@@ -11,10 +11,13 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @EnableScheduling
-@ComponentScan(excludeFilters = @ComponentScan.Filter(
-        type = FilterType.ASSIGNABLE_TYPE,
-        classes = com.deepcommerce.platform.outbox.OutboxRelayPoller.class
-))
+@ComponentScan(excludeFilters = {
+        @ComponentScan.Filter(type = FilterType.CUSTOM, classes = org.springframework.boot.context.TypeExcludeFilter.class),
+        @ComponentScan.Filter(type = FilterType.CUSTOM,
+                classes = org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter.class),
+        @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE,
+                classes = com.deepcommerce.platform.outbox.OutboxRelayPoller.class)
+})
 @EnableJpaAuditing
 @EntityScan(basePackages = {"com.deepcommerce.adminbff", "com.deepcommerce.platform"})
 @EnableJpaRepositories(basePackages = {"com.deepcommerce.adminbff", "com.deepcommerce.platform"})

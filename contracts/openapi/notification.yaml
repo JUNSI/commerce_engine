@@ -3,10 +3,24 @@ info:
   title: Notification Service API
   version: 0.1.0
   description: 通知域北向契约（邮件、短信、微信模板消息、推送）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: notification
+    description: Notification Service
 paths:
   /api/v1/notifications:
     post:
+      operationId: sendNotification
       summary: 发送通知
+      tags: [notification]
+      description: 提交需要通过通知渠道发送的消息。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -21,27 +35,59 @@ paths:
                 params: {type: object}
                 attachments: {type: array, items: {type: object, properties: {filename: {type: string}, url: {type: string}}}}
                 scheduledAt: {type: string, format: date-time}
-      responses: {'202': {description: Accepted}}
+      responses:
+        '202': {description: Accepted}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
+      operationId: listNotifications
       summary: 查询通知记录
+      tags: [notification]
+      description: 按接收人、渠道和状态检索通知记录。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: recipient, in: query, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [pending, sent, failed, bounced]}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Notification'}}}}]}}}}}
   /api/v1/notifications/{id}:
     get:
+      operationId: getNotification
       summary: 获取通知详情
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      tags: [notification]
+      description: 查看指定通知的发送详情。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/notifications/{id}/retry:
     post:
+      operationId: retryNotification
       summary: 重发失败通知
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'202': {description: Accepted}}
+      tags: [notification]
+      description: 重新提交发送失败的通知。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '202': {description: Accepted}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/templates:
     post:
+      operationId: createNotificationTemplate
       summary: 创建消息模板
+      tags: [notification]
+      description: 为消息发送创建通知模板。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -55,39 +101,71 @@ paths:
                 subject: {type: string}
                 content: {type: string}
                 variables: {type: array, items: {type: string}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
+      operationId: listNotificationTemplates
       summary: 查询模板列表
-      parameters: [{name: channel, in: query, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      tags: [notification]
+      description: 按发送渠道筛选消息模板。
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: channel, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/MessageTemplate'}}}}]}}}}}
   /api/v1/templates/{id}:
     put:
+      operationId: updateNotificationTemplate
       summary: 更新模板
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      tags: [notification]
+      description: 修改指定消息模板的内容。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
+      operationId: deleteNotificationTemplate
       summary: 删除模板
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      tags: [notification]
+      description: 移除指定的通知模板。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     Notification:
       type: object
       properties:
-        notificationId: {type: string}
-        channel: {type: string}
-        templateCode: {type: string}
-        recipient: {type: string}
-        status: {type: string}
-        sentAt: {type: string, format: date-time}
-        error: {type: string}
+        notificationId: {type: string, example: "NTF-001"}
+        channel: {type: string, example: "email"}
+        templateCode: {type: string, example: "ORDER_CREATED"}
+        recipient: {type: string, example: "user@example.com"}
+        status: {type: string, example: "failed"}
+        sentAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        error: {type: string, example: "请求超时"}
     MessageTemplate:
       type: object
       properties:
-        templateId: {type: string}
-        code: {type: string}
-        channel: {type: string}
-        subject: {type: string}
-        content: {type: string}
-        variables: {type: array, items: {type: string}}
-        active: {type: boolean}
+        templateId: {type: string, example: "TPL-001"}
+        code: {type: string, example: "ORDER_CREATED"}
+        channel: {type: string, example: "email"}
+        subject: {type: string, example: "订单已创建"}
+        content: {type: string, example: "您的订单已创建，可在订单列表查看。"}
+        variables: {type: array, items: {type: string}, example: ["orderId"]}
+        active: {type: boolean, example: true}

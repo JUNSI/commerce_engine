@@ -43,7 +43,10 @@ public class DebeziumEngineConfig {
     private ExecutorService executor;
 
     @PostConstruct
-    public void start() {
+    public synchronized void start() {
+        if (engine != null) {
+            return;
+        }
         Properties props = new Properties();
         props.setProperty("name", "order-db-connector");
         props.setProperty("connector.class", "io.debezium.connector.mysql.MySqlConnector");
@@ -69,7 +72,14 @@ public class DebeziumEngineConfig {
         props.setProperty("value.converter", "org.apache.kafka.connect.json.JsonConverter");
         props.setProperty("value.converter.schemas.enable", "false");
 
-        engine = DebeziumEngine.create(ChangeEventFormat.of(Connect.class))
+        engine = buildEngine(props);
+        executor = Executors.newSingleThreadExecutor();
+        executor.execute(engine);
+        log.info("Debezium engine started for database {}:{}/{}", mysqlHost, mysqlPort, mysqlDatabase);
+    }
+
+    DebeziumEngine<RecordChangeEvent<SourceRecord>> buildEngine(Properties props) {
+        return DebeziumEngine.create(ChangeEventFormat.of(Connect.class))
                 .using(props)
                 .notifying(recordChangeEvent -> {
                     log.debug("Debezium event received: {}", recordChangeEvent.record().topic());
@@ -83,24 +93,21 @@ public class DebeziumEngineConfig {
                     }
                 })
                 .build();
-
-        executor = Executors.newSingleThreadExecutor();
-        executor.execute(engine);
-        log.info("Debezium engine started for database {}:{}/{}", mysqlHost, mysqlPort, mysqlDatabase);
     }
 
     @PreDestroy
-    public void stop() {
-        if (engine != null) {
-            try {
-                engine.close();
-            } catch (IOException e) {
-                log.warn("Error closing Debezium engine", e);
-            }
+    public synchronized void stop() {
+        if (engine == null) {
+            return;
         }
-        if (executor != null) {
+        try {
+            engine.close();
+        } catch (IOException e) {
+            log.warn("Error closing Debezium engine", e);
+        } finally {
             executor.shutdownNow();
+            engine = null;
+            executor = null;
         }
-        log.info("Debezium engine stopped");
     }
 }

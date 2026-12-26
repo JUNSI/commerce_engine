@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.1">
+    <!-- Integration V5 stores string enum labels in VARCHAR, including historical NULLs. -->
+    <entity class="com.deepcommerce.platform.consumer.ConsumedEvent" access="FIELD">
+        <attributes>
+            <basic name="outcome">
+                <column name="outcome" length="16" column-definition="VARCHAR(16)"/>
+                <enumerated>STRING</enumerated>
+            </basic>
+        </attributes>
+    </entity>
+</entity-mappings>

@@ -1,0 +1,58 @@
+name: Runtime assembly
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - '.github/actions/bootstrap-maven/**'
+      - '.mvn/wrapper/**'
+      - 'mvnw'
+      - 'apps/**'
+      - 'platform/**'
+      - 'services/**'
+      - 'adapters/**'
+      - 'pom.xml'
+      - '.github/workflows/runtime-assembly.yml'
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-roles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/bootstrap-maven
+      - name: Run API and worker startup tests on isolated infrastructure
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" \
+            -pl apps/commerce-runtime,apps/payment-runtime,apps/management-runtime,apps/integration-runtime -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            '-Dtest=*RuntimeApiStartupTest,*RuntimeWorkerStartupTest,CommerceRuntimeRoleTest,CommerceRoleSettingsTest,ApplicationOwnershipArchitectureTest' \
+            -Dsurefire.failIfNoSpecifiedTests=false
+      - name: Require reports from every selected runtime class
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          for app in ("commerce", "payment", "management", "integration"):
+              reports = pathlib.Path(f"apps/{app}-runtime/target/surefire-reports")
+              names = [f"{app.title()}Runtime{role}StartupTest" for role in ("Api", "Worker")]
+              if app == "commerce":
+                  names.extend(["CommerceRuntimeRoleTest", "CommerceRoleSettingsTest", "ApplicationOwnershipArchitectureTest"])
+              for name in names:
+                  path = reports / f"TEST-com.deepcommerce.apps.{app}.{name}.xml"
+                  suite = ET.parse(path).getroot()
+                  if not suite.findall("testcase") or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
+                      raise SystemExit(f"Missing or unsuccessful role checks in {path}")
+                  print(name, suite.attrib["tests"])
+          PY

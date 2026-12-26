@@ -10,12 +10,15 @@ spring:
   application:
     name: admin-domain-service
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/commerce_engine?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: ${CE_ADMIN_DOMAIN_DB_URL}
+    username: ${CE_ADMIN_DOMAIN_DB_USER}
+    password: ${CE_ADMIN_DOMAIN_DB_PASSWORD}
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
 grpc:
   server:

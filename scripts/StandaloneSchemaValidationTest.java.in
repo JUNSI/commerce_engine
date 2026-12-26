@@ -1,0 +1,81 @@
+package __PACKAGE__;
+
+import jakarta.persistence.EntityManagerFactory;
+import org.flywaydb.core.Flyway;
+import org.hibernate.SessionFactory;
+import org.hibernate.tool.schema.spi.SchemaManagementException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// Spring Boot finds this module's application and its @EntityScan. Include its real migration guard.
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate",
+        includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = FlywayMigrationStrategy.class))
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class StandaloneSchemaValidationTest {
+    @Container
+    static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.29");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", mysql::getJdbcUrl);
+        registry.add("spring.datasource.username", mysql::getUsername);
+        registry.add("spring.datasource.password", mysql::getPassword);
+    }
+
+    @Test
+    void validateApplicationMappings(@Autowired EntityManagerFactory factory, @Autowired Flyway flyway,
+            @Autowired ObjectProvider<FlywayMigrationStrategy> strategies) {
+        Set<String> expected = Set.of(__ENTITIES__);
+        var mapped = new TreeSet<String>();
+        factory.getMetamodel().getEntities().forEach(entity -> mapped.add(entity.getJavaType().getName()));
+        assertThat(mapped).isNotEmpty().containsAll(expected).containsAll(Set.<String>of(__INHERITED__));
+        assertThat(strategies.stream().map(strategy -> strategy.getClass().getName()).toList())
+                .containsExactlyInAnyOrder(__GUARDS__);
+        assertThat(flyway.info().applied()).isNotEmpty();
+        assertThat(flyway.info().pending()).isEmpty();
+        flyway.validate();
+        var manager = factory.unwrap(SessionFactory.class).getSchemaManager();
+        manager.validateMappedObjects();
+
+        if ("configuration-service".equals("__MODULE__")) {
+            // Only mutate the isolated container. A different table still has the inherited column.
+            assertThat(expected).contains("com.deepcommerce.configuration.domain.entity.ApprovalChain");
+            var jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                    mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword()));
+            assertThat(jdbc.queryForList("SHOW COLUMNS FROM config_entries LIKE 'version'")).hasSize(1);
+            jdbc.execute("ALTER TABLE approval_chains RENAME COLUMN version TO prior_version");
+            try {
+                assertThatThrownBy(manager::validateMappedObjects).isInstanceOf(SchemaManagementException.class)
+                        .hasMessageContaining("approval_chains").hasMessageContaining("version");
+            } finally {
+                jdbc.execute("ALTER TABLE approval_chains RENAME COLUMN prior_version TO version");
+            }
+            manager.validateMappedObjects();
+        }
+        System.out.println("CE_SCHEMA_VALIDATED __MODULE__ " + expected.size() + " " + mapped.size()
+                + " V" + flyway.info().current().getVersion() + " " + mapped);
+    }
+}

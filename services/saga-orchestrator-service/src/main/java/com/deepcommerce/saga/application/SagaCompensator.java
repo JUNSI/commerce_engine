@@ -53,7 +53,10 @@ public class SagaCompensator {
                 continue;
             }
             try {
-                compensateStep(instance, step);
+                // A simulated step never acquired real resources. Do not dispatch its inverse.
+                if (!Boolean.TRUE.equals(instance.getDryRun())) {
+                    compensateStep(instance, step);
+                }
                 step.setCompensated(true);
                 step.setStatus("COMPENSATED");
                 sagaStepRepository.save(step);

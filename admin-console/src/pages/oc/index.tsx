@@ -2332,12 +2332,6 @@ function PaymentTab() {
     onSuccess: () => { toast.success('refundSuccess'); qc.invalidateQueries({ queryKey: ['payments'] }); },
     onError: () => toast.error('refundError'),
   })
-  const markPaidMut = useMutation({
-    mutationFn: (id: number) => paymentApi.markPaid(id),
-    onSuccess: () => { toast.success('markPaidSuccess'); qc.invalidateQueries({ queryKey: ['payments'] }); },
-    onError: () => toast.error('markPaidError'),
-  })
-
   const payments = data?.data || []
   const txns = txnData?.data || []
 
@@ -2463,11 +2457,6 @@ function PaymentTab() {
                       initiateMut.mutate({ id: p.id, provider })
                     }} disabled={initiateMut.isPending}>
                       <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                  )}
-                  {p.status === 'PAYING' && (
-                    <Button size="sm" variant="ghost" aria-label={t('oc.markPaid')} onClick={() => markPaidMut.mutate(p.id)} disabled={markPaidMut.isPending}>
-                      <CheckCircle className="w-3.5 h-3.5" />
                     </Button>
                   )}
                   {p.status === 'SUCCESS' && (

@@ -10,6 +10,12 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.util.Currency;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import java.util.List;
 import java.util.Map;
 
@@ -19,9 +25,38 @@ import java.util.Map;
 public class RiskCheckController {
     private final RiskCheckService service;
 
-    @PostMapping("/evaluate")
-    public Result<RiskCheck> evaluate(@RequestBody Map<String, Object> request) {
-        RiskCheck check = service.evaluate(request);
+    // Decode numeric v1 tokens directly to decimal, without a Double intermediate.
+    private static final ObjectReader REQUEST = new ObjectMapper()
+            .readerFor(new TypeReference<Map<String, Object>>() {})
+            .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    @PostMapping(value = "/evaluate", consumes = "application/json")
+    public Result<RiskCheck> evaluate(@RequestBody byte[] body) {
+        Map<String, Object> input;
+        try {
+            input = REQUEST.readValue(body);
+        } catch (java.io.IOException malformed) {
+            throw new IllegalArgumentException("Invalid risk request");
+        }
+        if (input == null) throw new IllegalArgumentException("Invalid risk request");
+        Object raw = input.get("amount");
+        boolean legacy = raw instanceof Number;
+        Object code = legacy ? input.getOrDefault("currency", "CNY") : input.get("currency");
+        if (!(code instanceof String currency) || !currency.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Invalid currency");
+        }
+        try {
+            Currency.getInstance(currency);
+        } catch (IllegalArgumentException unknown) {
+            throw new IllegalArgumentException("Invalid currency");
+        }
+        if (!legacy && !(raw instanceof String)) throw new IllegalArgumentException("Invalid amount");
+        String amount = raw.toString();
+        if (!amount.matches("-?\\d+(\\.\\d{1,2})?")) throw new IllegalArgumentException("Invalid amount");
+        input.put("amount", new BigDecimal(amount));
+        input.put("currency", currency);
+        RiskCheck check = service.evaluate(input);
         return Result.ok(check, TraceContext.getOrCreate());
     }
 

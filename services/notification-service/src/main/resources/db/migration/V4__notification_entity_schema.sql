@@ -1,0 +1,36 @@
+ALTER TABLE notifications
+  ADD COLUMN notification_no VARCHAR(32) NOT NULL UNIQUE,
+  ADD COLUMN customer_id VARCHAR(64),
+  ADD COLUMN order_no VARCHAR(32),
+  ADD COLUMN channel VARCHAR(16) NOT NULL COMMENT 'sms/email/wechat/push',
+  ADD COLUMN template_code VARCHAR(32),
+  ADD COLUMN recipient VARCHAR(128) NOT NULL COMMENT 'phone/email/openid',
+  ADD COLUMN subject VARCHAR(256),
+  ADD COLUMN content TEXT,
+  ADD COLUMN variables_json TEXT,
+  ADD COLUMN version BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN delivered_at DATETIME(3),
+  ADD COLUMN sent_at DATETIME(3),
+  ADD COLUMN read_at DATETIME(3),
+  ADD COLUMN retry_count INT NOT NULL DEFAULT 0,
+  ADD COLUMN max_retries INT NOT NULL DEFAULT 3,
+  ADD COLUMN error_message VARCHAR(512),
+  ADD COLUMN external_message_id VARCHAR(64),
+  ADD INDEX idx_customer_id (customer_id),
+  ADD INDEX idx_order_no (order_no),
+  ADD INDEX idx_status_sent_at (status, sent_at),
+  ADD INDEX idx_channel_created (channel, created_at);
+
+CREATE TABLE notification_templates (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    template_code VARCHAR(255),
+    name VARCHAR(255),
+    channel VARCHAR(255),
+    subject VARCHAR(255),
+    content VARCHAR(255),
+    active BOOLEAN NOT NULL,
+    created_at DATETIME(3),
+    updated_at DATETIME(3),
+    version BIGINT NOT NULL DEFAULT 0,
+    INDEX idx_template_active (template_code, active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

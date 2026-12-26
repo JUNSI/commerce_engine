@@ -3,10 +3,24 @@ info:
   title: Care Service API
   version: 0.1.0
   description: 售后服务域北向契约（退货、换货、维修、工单、客服）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: care
+    description: Care Service
 paths:
   /api/v1/care/tickets:
     post:
+      operationId: createCareTicket
       summary: 创建售后工单
+      tags: [care]
+      description: 登记一张售后服务工单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -21,71 +35,128 @@ paths:
                 lineItems: {type: array, items: {type: object, properties: {lineId: {type: integer}, qty: {type: integer}, reason: {type: string}}}}
                 description: {type: string}
                 attachments: {type: array, items: {type: string}}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
+      operationId: listCareTickets
       summary: 查询工单列表
+      tags: [care]
+      description: 按订单、客户或工单状态检索售后记录。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: orderId, in: query, schema: {type: string}}
         - {name: customerId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [open, processing, pending_customer, resolved, closed, escalated]}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Ticket'}}}}]}}}}}
   /api/v1/care/tickets/{id}:
     get:
+      operationId: getCareTicket
       summary: 获取工单详情
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [care]
+      description: 读取指定售后工单的详细信息。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
   /api/v1/care/tickets/{id}/status:
     put:
+      operationId: updateCareTicketStatus
       summary: 更新工单状态
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [care]
+      description: 将指定工单变更至请求的处理状态。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [status], properties: {status: {type: string}, comment: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/care/tickets/{id}/resolve:
     post:
+      operationId: resolveCareTicket
       summary: 结案工单
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [care]
+      description: 对指定售后工单提交结案处理。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {resolution: {type: string}, refundAmount: {type: number}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/care/returns:
     post:
+      operationId: createCareReturn
       summary: 创建退货单（关联售后工单）
+      tags: [care]
+      description: 创建与售后工单关联的退货单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [orderId, ticketId, lineItems], properties: {orderId: {type: string}, ticketId: {type: string}, lineItems: {type: array, items: {type: object}}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/care/exchanges:
     post:
+      operationId: createCareExchange
       summary: 创建换货单
+      tags: [care]
+      description: 在售后流程中提交换货申请。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [orderId, ticketId, lineItems, newSkuId], properties: {orderId: {type: string}, ticketId: {type: string}, lineItems: {type: array, items: {type: object}}, newSkuId: {type: string}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     Ticket:
+      example: {"ticketId": "TKT-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
-        ticketId: {type: string}
-        orderId: {type: string}
-        customerId: {type: string}
-        type: {type: string}
-        reason: {type: string}
-        status: {type: string}
-        lineItems: {type: array, items: {type: object}}
-        description: {type: string}
-        attachments: {type: array, items: {type: string}}
-        resolution: {type: string}
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-    TicketEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Ticket'}, traceId: {type: string}}}
+        ticketId: {type: string, example: "TKT-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        customerId: {type: string, example: "CUST-001"}
+        type: {type: string, example: "inquiry"}
+        reason: {type: string, example: "配送进度查询"}
+        status: {type: string, example: "resolved"}
+        lineItems: {type: array, items: {type: object}, example: [{"skuId": "SKU-12345"}]}
+        description: {type: string, example: "查询包裹预计送达时间"}
+        attachments: {type: array, items: {type: string}, example: ["https://example.com/returns/photo.jpg"]}
+        resolution: {type: string, example: "已告知预计送达时间"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        updatedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    TicketEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Ticket'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

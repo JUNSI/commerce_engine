@@ -21,5 +21,5 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     List<Notification> findByStatusAndRetryCountLessThan(String status, Integer maxRetries);
 
-    long countByRecipientAndChannelAndCreatedAtAfter(String recipient, String channel, java.time.LocalDateTime after);
+    long countByRecipientAndChannelAndCreatedAtAfter(String recipient, String channel, java.time.Instant after);
 }

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
-@Table(name = "import-exports")
+@Table(name = "`import-exports`")
 @EqualsAndHashCode(callSuper = true)
 public class ImportJob extends AuditEntity {
     @Id

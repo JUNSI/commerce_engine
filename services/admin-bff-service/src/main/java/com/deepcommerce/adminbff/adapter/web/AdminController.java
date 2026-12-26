@@ -589,17 +589,9 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders")
     public Result<OrderDto> createOrder(@RequestBody Map<String, Object> request) {
-        String channel = (String) request.get("channel");
-        String idempotencyKey = (String) request.get("idempotencyKey");
-        Map<String, Object> remoteResult = orderServiceClient.createOrder(request, idempotencyKey, channel);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        OrderDto dto = mapToOrderDto(data);
-        businessMetrics.orderCreated();
-        return Result.ok(dto, TraceContext.getOrCreate());
+        // As in the Commerce workspace, order creation must bind a trusted quote.
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct legacy admin order creation is retired; create a quote and quote-backed order in Commerce");
     }
 
     @RequirePermission("oc:order:handle")
@@ -611,7 +603,8 @@ public class AdminController {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
+        // A command receipt proves the resulting status only.
+        String fromStatus = "UNKNOWN";
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         recordStatusChange(id, fromStatus, "CONFIRMED", userId, null);
         businessMetrics.orderConfirmed();
@@ -627,7 +620,8 @@ public class AdminController {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
+        // A command receipt proves the resulting status only.
+        String fromStatus = "UNKNOWN";
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         recordStatusChange(id, fromStatus, "CANCELLED", userId, request.get("reason"));
         businessMetrics.orderCancelled();
@@ -637,17 +631,8 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/pay")
     public Result<OrderDto> payOrder(@PathVariable Long id) {
-        Map<String, Object> remoteResult = orderServiceClient.payOrder(id);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        recordStatusChange(id, fromStatus, "PAID", userId, null);
-        businessMetrics.orderPaid();
-        return Result.ok(mapToOrderDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:order:handle")
@@ -700,19 +685,10 @@ public class AdminController {
 
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/batch-confirm")
-    public Result<List<OrderDto>> batchConfirmOrders(@RequestBody List<Long> ids) {
+    public Result<List<OrderDto>> batchConfirmOrders(@RequestBody List<?> ids) {
         List<OrderDto> results = new ArrayList<>();
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Long id : ids) {
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CONFIRMED")) continue;
-            OrderAdminResponse updated = orderAdminClient.bulkUpdateOrderStatus(List.of(id), "CONFIRMED").stream().findFirst().orElse(null);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CONFIRMED", userId, null);
-                results.add(toDto(updated));
-            }
+        for (Long id : batchOrderIds(ids)) {
+            results.add(confirmOrder(id).getData());
         }
         return Result.ok(results, TraceContext.getOrCreate());
     }
@@ -720,24 +696,30 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/batch-cancel")
     public Result<List<OrderDto>> batchCancelOrders(@RequestBody Map<String, Object> request) {
-        @SuppressWarnings("unchecked")
-        List<Integer> idInts = (List<Integer>) request.get("ids");
-        String reason = (String) request.get("reason");
+        if (!(request.get("reason") instanceof String reason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing cancellation reason");
+        }
         List<OrderDto> results = new ArrayList<>();
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Integer idInt : idInts) {
-            Long id = idInt.longValue();
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CANCELLED")) continue;
-            OrderAdminResponse updated = orderAdminClient.cancelOrderAdmin(id, reason);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CANCELLED", userId, reason);
-                results.add(toDto(updated));
-            }
+        for (Long id : batchOrderIds(request.get("ids"))) {
+            results.add(cancelOrder(id, Map.of("reason", reason)).getData());
         }
         return Result.ok(results, TraceContext.getOrCreate());
+    }
+
+    // Validate the complete input before the first non-atomic remote command. Binding to List<Long>
+    // directly would let Jackson truncate decimal identifiers before this check.
+    private static List<Long> batchOrderIds(Object input) {
+        if (!(input instanceof List<?> ids) || ids.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order ids are required");
+        }
+        List<Long> validated = new ArrayList<>(ids.size());
+        for (Object raw : ids) {
+            if (!(raw instanceof Integer || raw instanceof Long) || ((Number) raw).longValue() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order id");
+            }
+            validated.add(((Number) raw).longValue());
+        }
+        return validated;
     }
 
     private void recordStatusChange(Long orderId, String fromStatus, String toStatus, String changedBy, String reason) {
@@ -754,29 +736,6 @@ public class AdminController {
     private void audit(String entityType, String entityId, String action, String result, String before, String after) {
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         auditService.recordAction(entityType, entityId, action, userId, result, before, after);
-    }
-
-    private boolean canTransition(String fromStatus, String toStatus) {
-        if (fromStatus == null || toStatus == null) return false;
-        if (fromStatus.equals(toStatus)) return true;
-        Set<String> allowed = Map.<String, Set<String>>ofEntries(
-                Map.entry("DRAFT", Set.of("PENDING_PAYMENT", "CONFIRMED", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("PENDING_PAYMENT", Set.of("PAID", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("CONFIRMED", Set.of("PENDING_PAYMENT", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("PAID", Set.of("ALLOCATING", "CANCELLED")),
-                Map.entry("RISK_REVIEW", Set.of("PAID", "CANCELLED")),
-                Map.entry("ALLOCATING", Set.of("ALLOCATED", "CANCELLED")),
-                Map.entry("ALLOCATED", Set.of("HANDOFF", "SHIPPED", "PARTIAL_SHIPPED", "CANCELLED")),
-                Map.entry("HANDOFF", Set.of("SHIPPED", "PARTIAL_SHIPPED", "CANCELLED")),
-                Map.entry("SHIPPED", Set.of("DELIVERED", "PARTIAL_SHIPPED")),
-                Map.entry("PARTIAL_SHIPPED", Set.of("DELIVERED", "SHIPPED")),
-                Map.entry("DELIVERED", Set.of("COMPLETED", "RETURNING", "EXCHANGING")),
-                Map.entry("RETURNING", Set.of("RETURNED", "COMPLETED")),
-                Map.entry("EXCHANGING", Set.of("COMPLETED", "FULFILLED")),
-                Map.entry("COMPLETED", Set.of("RETURNING", "EXCHANGING")),
-                Map.entry("CANCELLED", Set.of())
-        ).get(fromStatus);
-        return allowed != null && allowed.contains(toStatus);
     }
 
     private String getAllowedTransitions(String status) {
@@ -850,23 +809,23 @@ public class AdminController {
             @RequestParam(name = "status", required = false) String status) {
         Map<String, Object> remoteResult = paymentServiceClient.listPayments(page, size, status);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment list unavailable");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> content = (List<Map<String, Object>>) data.get("content");
-        List<PaymentDto> dtos = content != null ? content.stream().map(this::mapToPaymentDto).toList() : List.of();
-        long total = data.get("totalElements") instanceof Number n ? n.longValue() : dtos.size();
-        boolean hasNext = data.get("last") instanceof Boolean b ? !b : false;
-        return Result.ok(new PageResult<>(dtos, (int) total, page, size, hasNext), TraceContext.getOrCreate());
+        List<PaymentDto> dtos = content.stream().map(this::mapToPaymentDto).toList();
+        long total = ((Number) data.get("totalElements")).longValue();
+        boolean hasNext = Boolean.FALSE.equals(data.get("last"));
+        return Result.ok(new PageResult<>(dtos, total, page, size, hasNext), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:payment:view")
     @GetMapping("/payments/transactions")
     public Result<Map<String, Object>> listPaymentTransactions() {
-        // TODO: integrate with payment-service transaction API when available
-        return Result.ok(Map.of("data", List.of()), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                "Payment transaction ledger is not exposed by Payment Runtime");
     }
 
     @RequirePermission("oc:payment:view")
@@ -874,7 +833,7 @@ public class AdminController {
     public Result<PaymentDto> getPayment(@PathVariable Long id) {
         Map<String, Object> remoteResult = paymentServiceClient.getPayment(id);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.payment.notFound"));
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment detail unavailable");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
@@ -884,16 +843,8 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments")
     public Result<PaymentDto> createPayment(@RequestBody Map<String, Object> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.createPayment(request);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.createFailed"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String method = request.get("paymentMethod") != null ? request.get("paymentMethod").toString() : "unknown";
-        businessMetrics.paymentSuccess(method);
-        audit("PAYMENT", String.valueOf(data.get("id")), "CREATE", "SUCCESS", null, str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct admin payment creation is retired. Use Payment Runtime intents.");
     }
 
     @RequirePermission("oc:payment:handle")
@@ -912,30 +863,32 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/callback")
-    public Result<PaymentDto> callbackPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.markPaid(id, request.get("thirdPartyTxId"));
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.updateFailed"));
-        }
-        String result = request.getOrDefault("result", "SUCCESS");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        audit("PAYMENT", String.valueOf(id), "CALLBACK", result, "PAYING", str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+    public Result<PaymentDto> callbackPayment(@PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> request) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Admin payment-callback is retired. Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/refund")
-    public Result<PaymentDto> refundPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        BigDecimal amount = request.get("amount") != null ? new BigDecimal(request.get("amount")) : null;
-        Map<String, Object> remoteResult = paymentServiceClient.refundPayment(id, amount, request.getOrDefault("reason", "Customer refund"));
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.refundFailed"));
+    public Result<PaymentDto> refundPayment(@PathVariable Long id,
+                                            @RequestHeader("Idempotency-Key") String key,
+                                            @RequestBody Map<String, String> request) {
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(request.getOrDefault("amount", ""));
+        } catch (NumberFormatException | NullPointerException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid refund amount");
+        }
+        var result = paymentServiceClient.refundPayment(id, amount, request.get("reason"), key);
+        if (result == null || !(result.get("data") instanceof Map<?, ?>)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Missing refund readback");
         }
         @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        audit("PAYMENT", String.valueOf(id), "REFUND", "SUCCESS", "SUCCESS", "REFUNDED");
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        var data = (Map<String, Object>) result.get("data");
+        var dto = mapToPaymentDto(data);
+        audit("PAYMENT", String.valueOf(id), "REFUND", "SUCCESS", str(result, "previousStatus"), dto.status());
+        return Result.ok(dto, TraceContext.getOrCreate());
     }
 
     // --- Reservations ---
@@ -1135,15 +1088,10 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/sagas/payment-callback/{orderNo}")
-    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo, @RequestBody Map<String, String> request) {
-        boolean success = "SUCCESS".equalsIgnoreCase(request.getOrDefault("result", "SUCCESS"));
-        com.deepcommerce.adminbff.domain.entity.SagaInstance saga = sagaService.handlePaymentCallback(orderNo, success);
-        if (success) {
-            businessMetrics.sagaCompleted(saga.getSagaType());
-        } else {
-            businessMetrics.sagaFailed(saga.getSagaType(), "payment_failed");
-        }
-        return Result.ok(toDto(saga), TraceContext.getOrCreate());
+    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo,
+            @RequestBody(required = false) Map<String, String> request) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Admin payment-callback is retired. Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:order:view")
@@ -2815,11 +2763,8 @@ public class AdminController {
         Long id = m.get("id") instanceof Number n ? n.longValue() : null;
         String paymentNo = m.get("paymentNo") != null ? m.get("paymentNo").toString() : null;
         String orderNo = m.get("orderNo") != null ? m.get("orderNo").toString() : null;
-        BigDecimal amount = BigDecimal.ZERO;
-        Object amt = m.get("amount");
-        if (amt instanceof Number n) amount = BigDecimal.valueOf(n.doubleValue());
-        else if (amt != null) amount = new BigDecimal(amt.toString());
-        String currency = m.get("currency") != null ? m.get("currency").toString() : "CNY";
+        BigDecimal amount = new BigDecimal(m.get("amount").toString());
+        String currency = (String) m.get("currency");
         String status = m.get("status") != null ? m.get("status").toString() : null;
         String paymentMethod = m.get("paymentMethod") != null ? m.get("paymentMethod").toString() : null;
         String channel = m.get("channel") != null ? m.get("channel").toString() : null;

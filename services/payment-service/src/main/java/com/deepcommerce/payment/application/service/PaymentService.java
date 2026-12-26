@@ -16,9 +16,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Objects;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +42,7 @@ public class PaymentService {
     private final PaymentChannelRegistry channelRegistry;
     private final PaymentEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final PlatformTransactionManager transactions;
 
     public Payment findById(Long id) {
         return paymentRepository.findById(id)
@@ -160,34 +169,87 @@ public class PaymentService {
         return saved;
     }
 
-    @Transactional
+    private record Reservation(Payment payment, Refund refund, boolean full, String previous, PaymentChannel channel) {}
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Refund refund(Long paymentId, BigDecimal amount, String reason) {
+        return refund(paymentId, amount, reason, null);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Refund refund(Long paymentId, BigDecimal amount, String reason, String key) {
+        if (key != null && key.isBlank()) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Blank refund command key");
+        }
+        if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Invalid refund amount");
+        }
+        // Commit the versioned payment and pending receipt before any irreversible channel action.
+        // An ambiguous outcome must be reconciled, never automatically resubmitted.
+        var tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
+        String number = key == null ? null : commandNumber(paymentId, key);
+        Reservation request = tx.execute(status -> reserve(paymentId, amount, reason, number));
+        if (request.channel() == null) return request.refund();
+        Refund response = request.channel().refund(request.payment(), amount, reason, request.refund().getRefundNo());
+        return tx.execute(status -> complete(request, response));
+    }
+
+    // The legacy schema permits 32 characters. Scope a stable request number to a single payment.
+    private static String commandNumber(Long paymentId, String key) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(("refund:" + paymentId + ":" + key).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().withUpperCase().formatHex(hash, 0, 16);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private Reservation reserve(Long paymentId, BigDecimal amount, String reason, String number) {
         Payment payment = findById(paymentId);
+        if (number != null) {
+            var retained = refundRepository.findByRefundNo(number);
+            if (retained.isPresent()) {
+                Refund receipt = retained.get();
+                if (!paymentId.equals(receipt.getPaymentId()) || amount.compareTo(receipt.getAmount()) != 0
+                        || !Objects.equals(reason, receipt.getReason())
+                        || !Objects.equals(payment.getCurrency(), receipt.getCurrency())) {
+                    throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund key reused with different request");
+                }
+                return new Reservation(payment, receipt, false, null, null);
+            }
+        }
         if (!PaymentStatus.SUCCESS.name().equals(payment.getStatus())
                 && !PaymentStatus.PARTIAL_REFUNDED.name().equals(payment.getStatus())) {
             throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not successful");
         }
-        BigDecimal totalRefunded = refundRepository.findByPaymentId(paymentId).stream()
+        List<Refund> history = refundRepository.findByPaymentId(paymentId);
+        if (history.stream().anyMatch(r -> !"SUCCESS".equals(r.getStatus()) && !"FAILED".equals(r.getStatus()))) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Unresolved refund");
+        }
+        BigDecimal totalRefunded = history.stream()
                 .filter(r -> "SUCCESS".equals(r.getStatus()))
                 .map(Refund::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (totalRefunded.add(amount).compareTo(payment.getAmount()) > 0) {
+        int balance = totalRefunded.add(amount).compareTo(payment.getAmount());
+        if (balance > 0) {
             throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund amount exceeds payment amount");
         }
 
+        String previous = payment.getStatus();
         payment.setStatus(PaymentStatus.REFUNDING.name());
         paymentRepository.save(payment);
 
         Refund refund = new Refund();
         refund.setPaymentId(paymentId);
-        refund.setRefundNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        refund.setRefundNo(number != null ? number : UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
         refund.setAmount(amount);
         refund.setCurrency(payment.getCurrency());
         refund.setStatus("PENDING");
         refund.setReason(reason);
         refund.setChannel(payment.getChannel());
 
-        // Call channel refund (mock or real)
         String channel = payment.getChannel();
         if (channel == null && payment.getPaymentMethod() != null) {
             String method = payment.getPaymentMethod().toLowerCase();
@@ -200,19 +262,41 @@ public class PaymentService {
             };
         }
         PaymentChannel ch = channelRegistry.get(channel);
-        Refund channelRefund = ch.refund(payment, amount, reason);
-        if (channelRefund != null) {
-            refund.setStatus(channelRefund.getStatus());
-            refund.setThirdPartyRefundId(channelRefund.getThirdPartyRefundId());
-            log.info("[PaymentService] Channel refund success for payment {}, status={}", payment.getPaymentNo(), channelRefund.getStatus());
-            if ("SUCCESS".equals(channelRefund.getStatus())) {
-                payment.setStatus(PaymentStatus.REFUNDED.name());
+        refundRepository.saveAndFlush(refund);
+        return new Reservation(payment, refund, balance == 0, previous, ch);
+    }
+
+    private Refund complete(Reservation request, Refund response) {
+        Payment payment = request.payment();
+        Refund refund = request.refund();
+        BigDecimal amount = refund.getAmount();
+        if (response != null) {
+            if ((response.getRefundNo() != null && !refund.getRefundNo().equals(response.getRefundNo()))
+                    || (response.getPaymentId() != null && !payment.getId().equals(response.getPaymentId()))
+                    || (response.getAmount() != null && amount.compareTo(response.getAmount()) != 0)
+                    || (response.getCurrency() != null && !refund.getCurrency().equals(response.getCurrency()))) {
+                throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund response mismatch");
+            }
+            refund.setThirdPartyRefundId(response.getThirdPartyRefundId());
+            if ("SUCCESS".equals(response.getStatus())) {
+                refund.setStatus("SUCCESS");
+                payment.setStatus(request.full() ? PaymentStatus.REFUNDED.name()
+                        : PaymentStatus.PARTIAL_REFUNDED.name());
+                paymentRepository.save(payment);
+            } else if ("FAILED".equals(response.getStatus())
+                    && refund.getRefundNo().equals(response.getRefundNo())) {
+                // Only an explicit rejection bound to this reservation releases the payment.
+                refund.setStatus("FAILED");
+                payment.setStatus(request.previous());
                 paymentRepository.save(payment);
             }
         }
 
         Refund saved = refundRepository.save(refund);
         eventPublisher.publishRefundRequested(payment.getPaymentNo(), saved.getRefundNo(), amount, payment.getChannel());
+        if ("SUCCESS".equals(saved.getStatus())) {
+            eventPublisher.publishPaymentRefunded(payment.getPaymentNo(), saved.getRefundNo(), amount);
+        }
         return saved;
     }
 

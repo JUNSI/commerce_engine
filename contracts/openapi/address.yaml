@@ -3,10 +3,24 @@ info:
   title: Address Service API
   version: 0.1.0
   description: 地址域北向契约（地址验证、配送范围、腾讯适配器地址翻译）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: address
+    description: Address Service
 paths:
   /api/v1/addresses:
     post:
+      operationId: createAddress
       summary: 创建地址
+      tags: [address]
+      description: 为客户添加一条地址记录。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -28,55 +42,105 @@ paths:
       responses:
         '201': {description: 创建成功, content: {application/json: {schema: {$ref: '#/components/schemas/AddressEnvelope'}}}}
         '422': {description: 地址验证失败}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
     get:
+      operationId: listAddresses
       summary: 查询地址列表
-      parameters: [{name: customerId, in: query, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Address'}}}}}}
+      tags: [address]
+      description: 按 customerId 查询客户的地址簿。
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: customerId, in: query, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Address'}}, traceId: {type: string}}}}}}}
   /api/v1/addresses/{id}:
     get:
+      operationId: getAddress
       summary: 获取地址详情
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [address]
+      description: 根据地址标识读取单条记录。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/AddressEnvelope'}}}}}
     put:
+      operationId: updateAddress
       summary: 更新地址
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [address]
+      description: 修改路径中 id 所指的地址。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Address'}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
+      operationId: deleteAddress
       summary: 删除地址
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      tags: [address]
+      description: 从地址簿中移除指定地址。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/addresses/{id}/validate:
     post:
+      operationId: validateAddress
       summary: 地址校验（调用腾讯适配器）
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {valid: {type: boolean}, suggestions: {type: array, items: {type: string}}}}}}}}
+      tags: [address]
+      description: 将已有地址交给腾讯地址适配器校验。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {valid: {type: boolean}, suggestions: {type: array, items: {type: string}}}}, traceId: {type: string}}}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/addresses/delivery-scope:
     get:
+      operationId: getDeliveryScope
       summary: 查询配送范围
+      tags: [address]
+      description: 根据精品店编码和地区编码查询可配送范围。
       parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: boutiqueCode, in: query, required: true, schema: {type: string}}
         - {name: regionCode, in: query, schema: {type: string}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
 components:
   schemas:
     Address:
+      example: {"addressId": "ADDR-001", "customerId": "CUST-001"}
       type: object
       properties:
-        addressId: {type: string}
-        customerId: {type: string}
-        name: {type: string}
-        phone: {type: string}
-        city: {type: string}
-        district: {type: string}
-        detail: {type: string}
-        regionCode: {type: string}
-        latitude: {type: number}
-        longitude: {type: number}
-        boutiqueCode: {type: string}
-        isDefault: {type: boolean}
-    AddressEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Address'}, traceId: {type: string}}}
+        addressId: {type: string, example: "ADDR-001"}
+        customerId: {type: string, example: "CUST-001"}
+        name: {type: string, example: "张三"}
+        phone: {type: string, example: "138****8000"}
+        city: {type: string, example: "北京市"}
+        district: {type: string, example: "朝阳区"}
+        detail: {type: string, example: "示例路1号"}
+        regionCode: {type: string, example: "110105"}
+        latitude: {type: number, example: 39.92}
+        longitude: {type: number, example: 116.46}
+        boutiqueCode: {type: string, example: "BTQ-001"}
+        isDefault: {type: boolean, example: true}
+    AddressEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Address'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

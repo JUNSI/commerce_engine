@@ -45,6 +45,12 @@ public class OrderService {
      */
     public Order createOrder(Long customerId, BigDecimal amount, String currency,
                               List<OrderItem> items, String channel, String idempotencyKey, String requestHash) {
+        return createOrder(customerId, amount, currency, items, channel, idempotencyKey, requestHash, null);
+    }
+
+    public Order createOrder(Long customerId, BigDecimal amount, String currency,
+                             List<OrderItem> items, String channel, String idempotencyKey, String requestHash,
+                             java.util.function.Consumer<Order> onCreated) {
         // Idempotency check
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             var existing = idempotencyRepository.findByBizKey(idempotencyKey);
@@ -71,6 +77,12 @@ public class OrderService {
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
         Order saved = orderRepository.save(order);
+
+        // Only a fresh insert can acquire an owner. Abort the transaction before recording a
+        // receipt or publishing OrderCreated if the caller cannot bind the generated identity.
+        if (onCreated != null) {
+            onCreated.accept(saved);
+        }
 
         if (items != null) {
             for (OrderItem item : items) {
@@ -226,6 +238,9 @@ public class OrderService {
     }
 
     public Order auditReturn(Long returnOrderId, String decision) {
+        if (!"approved".equalsIgnoreCase(decision) && !"rejected".equalsIgnoreCase(decision)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Invalid return decision");
+        }
         Order order = getOrder(returnOrderId);
         if (!"RETURNING".equals(order.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Order is not in RETURNING status");

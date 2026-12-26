@@ -1,0 +1,29 @@
+name: Bootstrap pinned Maven
+description: Reuse only the Wrapper distribution and verify its version before any build.
+runs:
+  using: composite
+  steps:
+    - name: Cache the Wrapper distribution only
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/wrapper/dists
+        key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mvnw', '.mvn/wrapper/maven-wrapper.properties') }}
+    - name: Check the pinned Maven version
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -nE 's#^distributionUrl=.*/apache-maven-([0-9.]+)-bin\.zip[[:space:]]*$#\1#p' .mvn/wrapper/maven-wrapper.properties)
+        test -n "$version"
+        # Retry bootstrap only. A mismatched version or any subsequent build failure is final.
+        for delay in 0 10 30 60; do
+          if (( delay )); then sleep "$((delay + RANDOM % 10))"; fi
+          if output=$(./mvnw -B -v); then
+            printf '%s\n' "$output"
+            if [[ "$output" != "Apache Maven $version "* ]]; then
+              echo "::error::Expected Apache Maven $version from the repository Wrapper"
+              exit 1
+            fi
+            exit 0
+          fi
+        done
+        exit 1

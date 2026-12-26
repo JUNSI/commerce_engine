@@ -3,12 +3,25 @@ info:
   title: Inventory Service API
   version: 0.1.0
   description: 库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: inventory
+    description: Inventory Service
 paths:
   /api/v1/inventory/availability:
     get:
       operationId: getAvailability
       summary: 可售库存查询（Redis 源，不缓存）
+      tags: [inventory]
+      description: 按 SKU 和渠道从 Redis 查询可售数量，不缓存查询结果。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {name: skuIds, in: query, required: true, schema: {type: string}}
         - {name: channel, in: query, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -23,6 +36,8 @@ paths:
     post:
       operationId: reserveInventory
       summary: 预占（Lua 原子；source=ORDER_RESERVE/PHONE_DRAFT/RETAIL_RESERVATION/DEPOSIT）
+      tags: [inventory]
+      description: 通过 Lua 原子预占库存，区分订单、电话草稿、零售预留和定金来源。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -57,6 +72,8 @@ paths:
     post:
       operationId: convertHold
       summary: ConvertHold 原子承接（hold→reservation，ADR-011）
+      tags: [inventory]
+      description: 按 ADR-011 将已有 hold 原子转换为 reservation。
       parameters:
         - {name: holdId, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -79,6 +96,8 @@ paths:
     post:
       operationId: extendReservation
       summary: TTL 延展（Saga REVIEW 暂停 26h）
+      tags: [inventory]
+      description: 延长预占的有效期，用于 Saga 进入 REVIEW 的暂停期。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -110,6 +129,8 @@ paths:
     post:
       operationId: releaseInventory
       summary: 释放（幂等；取消/超时/退货回补）
+      tags: [inventory]
+      description: 取消、超时或退货回补时幂等释放库存。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -141,6 +162,8 @@ paths:
     post:
       operationId: adjustInventory
       summary: 库存调整（管理端审批后）
+      tags: [inventory]
+      description: 提交管理端已审批的库存调整。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -168,6 +191,8 @@ paths:
     post:
       operationId: createBackInStockRegistration
       summary: 补货登记创建
+      tags: [inventory]
+      description: 登记商品到货通知需求。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -194,7 +219,12 @@ paths:
     get:
       operationId: listBackInStockRegistrations
       summary: 补货登记搜索（sku/customerExternalId/status）
+      tags: [inventory]
+      description: 按 SKU、客户外部标识或状态检索补货登记。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':
@@ -207,6 +237,8 @@ paths:
     delete:
       operationId: cancelBackInStockRegistration
       summary: 补货登记取消
+      tags: [inventory]
+      description: 取消指定的到货通知登记。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -235,26 +267,29 @@ components:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/AvailabilityItem'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Reservation:
+      example: {"reservationId": "RES-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         reservationId: {type: string, example: "RES-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
         skuId: {type: string, example: "SKU-12345"}
         quantity: {type: integer, example: 1}
-        state: {type: string, enum: [FULL, PARTIAL, NONE]}
+        state: {type: string, enum: [FULL, PARTIAL, NONE], example: "FULL"}
         source: {type: string, example: "ORDER_RESERVE"}
-        expireAt: {type: string, format: date-time}
+        expireAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
     ReservationEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Reservation'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Adjustment:
+      example: {"skuId": "SKU-12345", "warehouseId": "WH-001"}
       type: object
       properties:
         skuId: {type: string, example: "SKU-12345"}
@@ -266,26 +301,28 @@ components:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Adjustment'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     BackInStockRegistration:
+      example: {"id": "BIS-20241120-001", "skuId": "SKU-12345"}
       type: object
       properties:
         id: {type: string, example: "BIS-20241120-001"}
         skuId: {type: string, example: "SKU-12345"}
         customerExternalId: {type: string, example: "CUST-001"}
         channel: {type: string, example: "WEB"}
-        status: {type: string, enum: [ACTIVE, NOTIFIED, EXPIRED, CANCELLED]}
-        createdAt: {type: string, format: date-time}
+        status: {type: string, enum: [ACTIVE, NOTIFIED, EXPIRED, CANCELLED], example: "ACTIVE"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     BackInStockRegistrationEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/BackInStockRegistration'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     BackInStockRegistrationListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/BackInStockRegistration'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

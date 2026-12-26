@@ -76,6 +76,9 @@ public class SagaYamlParser {
                     if (onResult instanceof Map<?, ?>) {
                         Map<String, String> or = new LinkedHashMap<>();
                         for (Map.Entry<?, ?> e : ((Map<?, ?>) onResult).entrySet()) {
+                            if (e.getKey() == null || e.getValue() == null) {
+                                throw new IllegalArgumentException("Invalid saga result mapping");
+                            }
                             or.put(e.getKey().toString(), e.getValue().toString());
                         }
                         step.setOnResult(or);
@@ -84,6 +87,8 @@ public class SagaYamlParser {
                     Object async = m.get("async");
                     step.setAsync(Boolean.TRUE.equals(async) || "async".equals(step.getType()));
                     steps.add(step);
+                } else {
+                    throw new IllegalArgumentException("Invalid saga step");
                 }
             }
         }

@@ -3,10 +3,24 @@ info:
   title: Campaign Service API
   version: 0.1.0
   description: 营销域北向契约（促销活动、优惠券、积分规则）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: campaign
+    description: Campaign Service
 paths:
   /api/v1/campaigns:
     post:
+      operationId: createCampaign
       summary: 创建营销活动
+      tags: [campaign]
+      description: 登记一项新的营销活动。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -23,54 +37,114 @@ paths:
                 targetSkus: {type: array, items: {type: string}}
                 targetCustomerTags: {type: array, items: {type: string}}
                 channels: {type: array, items: {type: string, enum: [WEB, WECHAT, RETAIL, TMALL, CCP, CRC]}}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
+      operationId: listCampaigns
       summary: 查询活动列表
+      tags: [campaign]
+      description: 按状态和销售渠道分页查询营销活动。
       parameters:
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: status, in: query, schema: {type: string, enum: [draft, active, paused, ended]}}
         - {name: channel, in: query, schema: {type: string}}
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 20}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Campaign'}}}}]}}}}}
   /api/v1/campaigns/{id}:
     get:
+      operationId: getCampaign
       summary: 获取活动详情
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [campaign]
+      description: 根据活动标识读取活动详情。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignEnvelope'}}}}}
     put:
+      operationId: updateCampaign
       summary: 更新活动
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [campaign]
+      description: 修改指定营销活动的配置。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Campaign'}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     delete:
+      operationId: deleteCampaign
       summary: 删除活动
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-      responses: {'204': {description: No Content}}
+      tags: [campaign]
+      description: 删除路径标识对应的营销活动。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No Content}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/campaigns/{id}/toggle:
     post:
+      operationId: toggleCampaign
       summary: 启用/停用活动
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [campaign]
+      description: 启用或停用已有营销活动。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [active], properties: {active: {type: boolean}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/campaigns/{id}/evaluate:
     post:
+      operationId: evaluateCampaign
       summary: 评估购物车适用优惠
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [campaign]
+      description: 对购物车评估指定活动的优惠适用性。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [cartId], properties: {cartId: {type: string}, customerId: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/coupons:
     post:
+      operationId: createCouponBatch
       summary: 创建优惠券批次
+      tags: [campaign]
+      description: 创建可供用户领取的优惠券批次。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -83,29 +157,44 @@ paths:
                 codePrefix: {type: string}
                 totalCount: {type: integer}
                 perCustomerLimit: {type: integer, default: 1}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/coupons/claim:
     post:
+      operationId: claimCoupon
       summary: 用户领取优惠券
+      tags: [campaign]
+      description: 提交用户领取优惠券的请求。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         content:
           application/json:
             schema: {type: object, required: [customerId, campaignId], properties: {customerId: {type: string}, campaignId: {type: string}}}
-      responses: {'201': {description: Created}, '409': {description: 已领取或库存不足}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '409': {description: 已领取或库存不足}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
 components:
   schemas:
     Campaign:
+      example: {"campaignId": "CMP-001", "name": "冬季优惠"}
       type: object
       properties:
-        campaignId: {type: string}
-        name: {type: string}
-        type: {type: string}
-        status: {type: string, enum: [draft, active, paused, ended]}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-        rules: {type: object}
-        targetSkus: {type: array, items: {type: string}}
-        targetCustomerTags: {type: array, items: {type: string}}
-        channels: {type: array, items: {type: string}}
-        createdAt: {type: string, format: date-time}
-    CampaignEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Campaign'}, traceId: {type: string}}}
+        campaignId: {type: string, example: "CMP-001"}
+        name: {type: string, example: "冬季优惠"}
+        type: {type: string, example: "discount"}
+        status: {type: string, enum: [draft, active, paused, ended], example: "draft"}
+        startDate: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        endDate: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
+        rules: {type: object, example: {}}
+        targetSkus: {type: array, items: {type: string}, example: ["SKU-12345"]}
+        targetCustomerTags: {type: array, items: {type: string}, example: ["GOLD"]}
+        channels: {type: array, items: {type: string}, example: ["WEB"]}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    CampaignEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Campaign'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

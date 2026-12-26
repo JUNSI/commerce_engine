@@ -25,27 +25,43 @@ public class DockerManagementService {
     @Value("${docker.host:unix:///var/run/docker.sock}")
     private String dockerHost;
 
+    @Value("${ce.admin.docker-management.enabled:false}")
+    private boolean enabled;
+
     private DockerClient dockerClient;
 
     @PostConstruct
     public void init() {
-        try {
-            DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
-                    .withDockerHost(dockerHost)
-                    .build();
-            ZerodepDockerHttpClient httpClient = new ZerodepDockerHttpClient.Builder()
-                    .dockerHost(config.getDockerHost())
-                    .sslConfig(config.getSSLConfig())
-                    .maxConnections(100)
-                    .connectionTimeout(Duration.ofSeconds(30))
-                    .responseTimeout(Duration.ofSeconds(45))
-                    .build();
-            this.dockerClient = DockerClientImpl.getInstance(config, httpClient);
-            dockerClient.pingCmd().exec();
-            log.info("Docker client initialized successfully via {}", dockerHost);
-        } catch (Exception e) {
-            log.warn("Docker client initialization failed (docker.sock may not be mounted): {}", e.getMessage());
+        if (!enabled) {
+            return;
         }
+        DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
+                .withDockerHost(dockerHost)
+                .build();
+        ZerodepDockerHttpClient httpClient = new ZerodepDockerHttpClient.Builder()
+                .dockerHost(config.getDockerHost())
+                .sslConfig(config.getSSLConfig())
+                .maxConnections(100)
+                .connectionTimeout(Duration.ofSeconds(30))
+                .responseTimeout(Duration.ofSeconds(45))
+                .build();
+        DockerClient client = DockerClientImpl.getInstance(config, httpClient);
+        try {
+            client.pingCmd().exec();
+            dockerClient = client;
+        } catch (RuntimeException | LinkageError failure) {
+            try {
+                client.close();
+            } catch (java.io.IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void close() throws java.io.IOException {
+        if (dockerClient != null) dockerClient.close();
     }
 
     public boolean restartContainer(String serviceName) {

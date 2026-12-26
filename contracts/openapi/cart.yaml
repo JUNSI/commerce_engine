@@ -3,11 +3,21 @@ info:
   title: Cart Service API（含 Retail Basket）
   version: 0.1.0
   description: 购物车域北向契约（Web/Phone 单篮 + Retail 双层篮/预留/定金/店内退货）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: cart
+    description: Cart Service
 paths:
   /api/v1/carts:
     post:
       operationId: createCart
       summary: 创建购物车（type=OnlineSales/Checkout/OnlineExchanges/Reservation）
+      tags: [cart]
+      description: 创建线上销售、结账、线上换货或预留类型的购物车。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -42,11 +52,31 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+    get:
+      operationId: searchCarts
+      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
+      tags: [cart]
+      description: 使用结构化条件、支付标识或支付状态检索购物车。
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartListEnvelope'
   /api/v1/in-store/key/{storeKey}/carts:
     post:
       operationId: createRetailCart
       summary: 零售创建主篮/结账篮/预留篮/定金篮
+      tags: [cart]
+      description: 为零售流程创建主篮、结账篮、预留篮或定金篮。
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -67,6 +97,8 @@ paths:
     get:
       operationId: getCartById
       summary: 购物车详情
+      tags: [cart]
+      description: 按购物车标识查询当前内容。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -82,6 +114,8 @@ paths:
     post:
       operationId: updateCart
       summary: 更新购物车（actions[]：addLineItem/removeLineItem/setShippingAddress/setBillingAddress/addDiscountCode/setShippingMethod/addCustomLineItem/setLineItemCustomField/setTransactionType/客户选择/评论/配送偏好）
+      tags: [cart]
+      description: 携带版本提交动作列表，支持行项目、地址、优惠和配送信息变更。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: version, in: query, required: true, schema: {type: integer}}
@@ -105,7 +139,11 @@ paths:
     post:
       operationId: updateRetailCart
       summary: '零售篮更新（含主-结关联回写/店内退货行/定金/礼品券/Send Sale 地址）'
+      tags: [cart]
+      description: 提交零售篮变更，包括关联篮回写及店内退货行处理。
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
+        - {name: cartId, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -125,7 +163,11 @@ paths:
     get:
       operationId: getRetailCart
       summary: 零售篮获取（确认页）
+      tags: [cart]
+      description: 为零售确认页读取指定购物篮。
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
+        - {name: cartId, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':
@@ -140,6 +182,8 @@ paths:
     post:
       operationId: splitCheckoutCart
       summary: 主篮分拆结账篮（行状态 Open→CheckedOut 同事务）
+      tags: [cart]
+      description: 从主篮选行创建结账篮，并在同一事务中将所选行从 Open 改为 CheckedOut。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -171,7 +215,10 @@ paths:
     post:
       operationId: applyCartPromotion
       summary: 应用促销码
+      tags: [cart]
+      description: 为指定购物车提交促销码。
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -192,7 +239,10 @@ paths:
     post:
       operationId: removeCartPromotion
       summary: 移除促销
+      tags: [cart]
+      description: 取消已应用到购物车的促销。
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -213,7 +263,10 @@ paths:
     post:
       operationId: checkCartIdentity
       summary: 合规身份预检（fail-closed）
+      tags: [cart]
+      description: 对购物车进行合规身份校验，无法确认身份时拒绝放行。
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -230,72 +283,61 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
-  /api/v1/carts:
-    get:
-      operationId: searchCarts
-      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
-      parameters:
-        - {$ref: '_common.yaml#/components/parameters/XChannel'}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CartListEnvelope'
 components:
   schemas:
     CartItemService:
       type: object
-      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL]}, attrs: {type: object}, free: {type: boolean}, taxDetails: {type: string}}
+      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL], example: "SFY"}, attrs: {type: object, example: {"SIZE": "M"}}, free: {type: boolean, example: false}, taxDetails: {type: string, example: "Tax included"}}
     CartItem:
       type: object
-      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, qty: {type: integer, example: 1}, transactionType: {type: string, enum: [Standard, WalkoutSales, Reservations, InStoreReturn]}, lineStatus: {type: string, enum: [Open, CheckedOut, Cancelled]}, masterCartLineId: {type: string}, checkoutCartLineId: {type: string}, reservationExpiryDate: {type: string, format: date-time}, stockHoldId: {type: string}, ndsk: {type: boolean}, nstk: {type: boolean}, parentLineId: {type: integer}, services: {type: array, items: {$ref: '#/components/schemas/CartItemService'}}}
+      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, qty: {type: integer, example: 1}, transactionType: {type: string, enum: [Standard, WalkoutSales, Reservations, InStoreReturn], example: "Standard"}, lineStatus: {type: string, enum: [Open, CheckedOut, Cancelled], example: "Open"}, masterCartLineId: {type: string, example: "LINE-001"}, checkoutCartLineId: {type: string, example: "LINE-002"}, reservationExpiryDate: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}, stockHoldId: {type: string, example: "HOLD-001"}, ndsk: {type: boolean, example: false}, nstk: {type: boolean, example: false}, parentLineId: {type: integer, example: 1}, services: {type: array, items: {$ref: '#/components/schemas/CartItemService'}, example: [{"serviceType": "SFY"}]}}
     Cart:
+      example: {"cartId": "CART-20241120-001", "type": "OnlineSales"}
       type: object
       properties:
         cartId: {type: string, example: "CART-20241120-001"}
-        type: {type: string, enum: [OnlineSales, Checkout, OnlineExchanges, OnlineReturns, Reservation, GlobalESales]}
-        channel: {type: string, enum: [Phone, Web, Retail, Wholesale, Wechat]}
-        subChannel: {type: string}
+        type: {type: string, enum: [OnlineSales, Checkout, OnlineExchanges, OnlineReturns, Reservation, GlobalESales], example: "OnlineSales"}
+        channel: {type: string, enum: [Phone, Web, Retail, Wholesale, Wechat], example: "Phone"}
+        subChannel: {type: string, example: "WEB"}
         store: {type: string, example: "STORE-001"}
         boutiqueCode: {type: string, example: "BTQ-001"}
         createdBySalesRepId: {type: string, example: "REP-001"}
-        salesRepLegacyId: {type: string}
-        masterCartId: {type: string}
-        cartStatus: {type: string, enum: [InPreparation, CompletionInProgress, Closed]}
+        salesRepLegacyId: {type: string, example: "REP-001"}
+        masterCartId: {type: string, example: "CART-20241120-001"}
+        cartStatus: {type: string, enum: [InPreparation, CompletionInProgress, Closed], example: "InPreparation"}
         customerId: {type: string, example: "CUST-001"}
         customerExternalId: {type: string, example: "EXT-001"}
-        guest: {type: boolean}
-        corporateOrder: {type: boolean}
-        externalOrderNumber: {type: string}
+        guest: {type: boolean, example: false}
+        corporateOrder: {type: boolean, example: false}
+        externalOrderNumber: {type: string, example: "EXT-001"}
         currency: {type: string, example: "CNY"}
         paymentId: {type: string, example: "PAY-20241120-001"}
-        paymentState: {type: string, enum: [Pending, Paid, Failed]}
-        estimatedDeliveryDate: {type: string, format: date}
-        requestedDeliveryDate: {type: string, format: date}
-        requestedDeliveryTimeSlot: {type: string}
-        shippingEtaAgreed: {type: integer}
-        shippingLocationAgreed: {type: string}
-        reservationExpiryDate: {type: string, format: date-time}
-        orderReason: {type: string, enum: [standardOrder, firmOrder, clientPresentation, awaitingPayment, reservedWithDeposit]}
-        draftOrder: {type: boolean}
-        draftStep: {type: string}
+        paymentState: {type: string, enum: [Pending, Paid, Failed], example: "Pending"}
+        estimatedDeliveryDate: {type: string, format: date, example: "2024-11-21"}
+        requestedDeliveryDate: {type: string, format: date, example: "2024-11-21"}
+        requestedDeliveryTimeSlot: {type: string, example: "10:00-12:00"}
+        shippingEtaAgreed: {type: integer, example: 1}
+        shippingLocationAgreed: {type: string, example: "BTQ-001"}
+        reservationExpiryDate: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
+        orderReason: {type: string, enum: [standardOrder, firmOrder, clientPresentation, awaitingPayment, reservedWithDeposit], example: "standardOrder"}
+        draftOrder: {type: boolean, example: false}
+        draftStep: {type: string, example: "edited"}
         posId: {type: string, example: "POS-001"}
         previousOrderNumber: {type: string, example: "ORD-20241119-001"}
-        returnNumber: {type: string}
-        consents: {type: array, items: {type: object, properties: {type: {type: string}, granted: {type: boolean}}}}
-        items: {type: array, items: {$ref: '#/components/schemas/CartItem'}}
-        customLineItems: {type: array, items: {type: object, properties: {name: {type: string}, money: {$ref: '_common.yaml#/components/schemas/Money'}, slug: {type: string}, transactionType: {type: string}, linkedOrderNumber: {type: string}}}}
-        comments: {type: array, items: {type: object, properties: {type: {type: string}, comment: {type: string}, authorLegacyId: {type: string}}}}
+        returnNumber: {type: string, example: "RET-001"}
+        consents: {type: array, items: {type: object, properties: {type: {type: string}, granted: {type: boolean}}}, example: []}
+        items: {type: array, items: {$ref: '#/components/schemas/CartItem'}, example: [{"skuId": "SKU-12345"}]}
+        customLineItems: {type: array, items: {type: object, properties: {name: {type: string}, money: {$ref: '_common.yaml#/components/schemas/Money'}, slug: {type: string}, transactionType: {type: string}, linkedOrderNumber: {type: string}}}, example: [{"name": "配送费", "money": {"currency": "CNY", "amount": "10.00"}}]}
+        comments: {type: array, items: {type: object, properties: {type: {type: string}, comment: {type: string}, authorLegacyId: {type: string}}}, example: [{"comment": "门店自提"}]}
         total: {$ref: '_common.yaml#/components/schemas/Money'}
         version: {type: integer, example: 1}
-    CartEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Cart'}, traceId: {type: string}}}
+    CartEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Cart'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}
     CartListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Cart'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

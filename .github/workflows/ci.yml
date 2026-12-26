@@ -29,6 +29,12 @@ jobs:
         with:
           filters: |
             java:
+              - '.github/actions/bootstrap-maven/**'
+              - 'apps/**'
+              - 'contracts/proto/**'
+              - '.mvn/**'
+              - 'mvnw'
+              - '.github/workflows/ci.yml'
               - 'pom.xml'
               - 'platform/**'
               - 'services/**'
@@ -37,6 +43,10 @@ jobs:
             openapi:
               - 'contracts/openapi/**'
               - '.spectral.yaml'
+              - 'scripts/spectral/**'
+              - 'scripts/tests/test_spectral.mjs'
+              - 'scripts/tests/test_openapi_components.cjs'
+              - '.github/workflows/ci.yml'
             proto:
               - 'contracts/proto/**'
               - 'buf.yaml'
@@ -46,12 +56,46 @@ jobs:
               - 'scripts/tests/test_events.py'
               - '.github/workflows/ci.yml'
             entity:
-              - '**/src/main/java/**/domain/**/entity/*.java'
-              - '**/src/main/java/**/model/*.java'
+              - '.github/actions/bootstrap-maven/**'
+              - '**/src/main/java/**/*.java'
+              - 'services/*/src/main/resources/application*.yml'
+              - 'adapters/*/src/main/resources/application*.yml'
+              - '**/pom.xml'
+              - 'scripts/check_entity_drift.py'
+              - 'scripts/StandaloneSchemaValidationTest.java.in'
+              - 'scripts/tests/test_entity_drift.py'
+              - '.github/workflows/ci.yml'
             migration:
-              - '**/db/migration/*.sql'
+              - '**/db/**/*.sql'
             dependencies:
               - 'contracts/dependencies.yaml'
+
+  harness:
+    name: Engineering harness
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+      - name: Resolve historical ledger when required by harness-check
+        if: hashFiles('scripts/check_task_ledgers.py') != ''
+        run: |
+          ledger=fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e
+          if ! git cat-file -e "$ledger^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$ledger"
+          fi
+          test "$(git rev-parse --is-shallow-repository)" = false
+      - uses: ./.github/actions/bootstrap-maven
+      - name: Exercise harness and repository checks
+        run: |
+          python3 -m unittest scripts.tests.test_ce_harness
+          make harness-check
 
   generate-authz:
     name: Generate AuthorizationPolicy
@@ -100,10 +144,15 @@ jobs:
         with:
           node-version: '20'
       - name: Install Spectral
-        run: npm install -g @stoplight/spectral-cli
+        run: npm install -g @stoplight/spectral-cli @stoplight/yaml@4.3.0
+      - name: Verify Spectral rules with valid and invalid contracts
+        run: |
+          node scripts/tests/test_spectral.mjs
+          NODE_PATH="$(npm root -g)" node scripts/tests/test_openapi_components.cjs
       - name: Lint OpenAPI contracts
         run: |
-          spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
+          NODE_PATH="$(npm root -g)" node scripts/spectral/prepare.cjs contracts/openapi lint-input
+          spectral lint lint-input/*.yaml --fail-severity=warn --ruleset .spectral.yaml
 
   lint-proto:
     name: buf Lint
@@ -148,38 +197,28 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
+      - uses: ./.github/actions/bootstrap-maven
       - name: Compile entities
         run: ./mvnw compile -q
-      - name: Drift Guard Check
-        run: |
-          echo "=== Entity-Migration Drift Guard ==="
-          echo "Scanning for entities without matching migration columns..."
-          # TODO: Implement full diff logic (R1-014 follow-up)
-          # Baseline: fail if new entity column has no V{n+1} migration in same PR
-          drift_found=0
-          for entity_file in $(find services -path "*/domain/*" -name "*.java" | grep -E "(Entity|Model)\.java$"); do
-            svc=$(echo "$entity_file" | cut -d/ -f2)
-            migration_dir="services/$svc/src/main/resources/db/migration"
-            if [ -d "$migration_dir" ]; then
-              # Extract @Column fields
-              columns=$(grep -oE '@Column.*name\s*=\s*"[^"]+"' "$entity_file" 2>/dev/null | grep -oE '"[^"]+"' | tr -d '"' || true)
-              if [ -n "$columns" ]; then
-                for col in $columns; do
-                  if ! grep -riq "$col" "$migration_dir"/*.sql 2>/dev/null; then
-                    echo "WARNING: $svc entity column '$col' not found in migrations"
-                    drift_found=1
-                  fi
-                done
-              fi
-            fi
-          done
-          if [ "$drift_found" -eq 1 ]; then
-            echo ""
-            echo "DRIFT DETECTED: Entity columns without migration coverage."
-            echo "Fix: Add V{n+1}__*.sql migration for new columns (expand-contract)."
-            exit 1
-          fi
-          echo "No drift detected."
+      - name: Verify inventory and reporting
+        run: python3 -m unittest scripts.tests.test_entity_drift
+      - name: Validate each standalone application against MySQL
+        run: python3 scripts/check_entity_drift.py
+
+  clean-reactor:
+    name: Clean reactor compile
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.java == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+      - uses: ./.github/actions/bootstrap-maven
+      - name: Compile without preinstalled internal artifacts
+        run: ./mvnw -B -ntp -Dmaven.repo.local="$(mktemp -d)" clean compile -Dmaven.test.skip=true
 
   test-java:
     name: Maven Test
@@ -193,11 +232,31 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-          cache: 'maven'
-      - name: Maven Compile
-        run: ./mvnw compile -q
-      - name: Maven Test
-        run: ./mvnw test -q
+      - uses: ./.github/actions/bootstrap-maven
+      - name: Clean reactor compile and verify (isolated repository)
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp -fae "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
+      - name: Report failing module and test counts without exposing logs
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          for report in sorted(pathlib.Path('.').glob('*/*/target/surefire-reports/TEST-*.xml')):
+              suite = ET.parse(report).getroot()
+              failed = sum(int(suite.get(key, 0)) for key in ('failures', 'errors'))
+              if failed:
+                  name = re.sub(r'[^A-Za-z0-9._-]', '_', report.stem)
+                  print(f'::warning::{name} failed={failed}')
+          for report in sorted(pathlib.Path('.').glob('*/*/target/site/jacoco/jacoco.xml')):
+              root = ET.parse(report).getroot()
+              for counter in root.findall("./counter[@type='LINE']"):
+                  hit, miss = int(counter.get('covered')), int(counter.get('missed'))
+                  if 10 * hit < 3 * (hit + miss):
+                      name = re.sub(r'[^A-Za-z0-9._-]', '_', report.parents[3].name)
+                      print(f'::warning::{name} JaCoCo lines {hit}/{hit + miss}')
+          PY
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -275,6 +334,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
+      - uses: ./.github/actions/bootstrap-maven
       - name: Maven Package
         run: ./mvnw package -DskipTests -pl ${{ matrix.module }} -am -q
       - name: Set up Docker Buildx

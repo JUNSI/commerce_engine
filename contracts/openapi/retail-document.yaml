@@ -3,10 +3,24 @@ info:
   title: Retail Document Service API
   version: 0.1.0
   description: 零售单据域北向契约（销售单、退货单、调拨单、盘点单、收银单）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: retail-document
+    description: Retail Document Service
 paths:
   /api/v1/documents:
     post:
+      operationId: createRetailDocument
       summary: 创建零售单据
+      tags: [retail-document]
+      description: 提交零售业务资料以创建单据。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -23,50 +37,82 @@ paths:
                 items: {type: array, items: {type: object, properties: {skuId: {type: string}, qty: {type: integer}, unitPrice: {type: number}, discount: {type: number}}}}
                 payments: {type: array, items: {type: object, properties: {type: {type: string}, amount: {type: number}}}}
                 comment: {type: string}
-      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
     get:
+      operationId: listRetailDocuments
       summary: 查询单据列表
+      tags: [retail-document]
+      description: 按单据类型、门店及日期区间查找零售单据。
       parameters:
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: size, in: query, schema: {type: integer}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
         - {name: type, in: query, schema: {type: string}}
         - {name: storeCode, in: query, schema: {type: string}}
         - {name: startDate, in: query, schema: {type: string, format: date}}
         - {name: endDate, in: query, schema: {type: string, format: date}}
-      responses: {'200': {description: OK}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {allOf: [{$ref: '_common.yaml#/components/schemas/PageResult'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/RetailDocument'}}}}]}}}}}
   /api/v1/documents/{id}:
     get:
+      operationId: getRetailDocument
       summary: 获取单据详情
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [retail-document]
+      description: 按单据标识读取零售单据内容。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}}
   /api/v1/documents/{id}/void:
     post:
+      operationId: voidRetailDocument
       summary: 作废单据
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [retail-document]
+      description: 对指定的零售单据执行作废操作。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:
         content:
           application/json:
             schema: {type: object, properties: {reason: {type: string}}}
-      responses: {'200': {description: OK}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/documents/{id}/print:
     get:
+      operationId: printRetailDocument
       summary: 打印单据PDF
-      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      tags: [retail-document]
+      description: 获取指定零售单据用于打印的 PDF。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
 components:
   schemas:
     RetailDocument:
+      example: {"documentId": "DOC-001", "documentNumber": "SALE-20241120-001"}
       type: object
       properties:
-        documentId: {type: string}
-        documentNumber: {type: string}
-        type: {type: string}
-        storeCode: {type: string}
-        posId: {type: string}
-        salesRepId: {type: string}
-        customerId: {type: string}
-        items: {type: array, items: {type: object}}
-        payments: {type: array, items: {type: object}}
-        totalAmount: {type: number}
-        status: {type: string, enum: [draft, confirmed, voided]}
-        comment: {type: string}
-        createdAt: {type: string, format: date-time}
-    DocumentEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/RetailDocument'}, traceId: {type: string}}}
+        documentId: {type: string, example: "DOC-001"}
+        documentNumber: {type: string, example: "SALE-20241120-001"}
+        type: {type: string, example: "sale"}
+        storeCode: {type: string, example: "STORE-001"}
+        posId: {type: string, example: "POS-001"}
+        salesRepId: {type: string, example: "REP-001"}
+        customerId: {type: string, example: "CUST-001"}
+        items: {type: array, items: {type: object}, example: [{"skuId": "SKU-12345"}]}
+        payments: {type: array, items: {type: object}, example: [{"method": "alipay"}]}
+        totalAmount: {type: number, example: 19999}
+        status: {type: string, enum: [draft, confirmed, voided], example: "draft"}
+        comment: {type: string, example: "门店自提"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    DocumentEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/RetailDocument'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

@@ -50,19 +50,11 @@ public class OrderChangeHandler {
             return;
         }
 
-        try {
-            String op = payload.getString("op");
-            Struct after = payload.getStruct("after");
-            Struct before = payload.getStruct("before");
-
-            switch (op) {
-                case "c", "r" -> indexOrder(structToJsonNode(after));
-                case "u" -> indexOrder(structToJsonNode(after));
-                case "d" -> deleteOrder(structToJsonNode(before));
-                default -> log.debug("Unhandled operation: {}", op);
-            }
-        } catch (Exception e) {
-            log.error("Failed to process CDC record: {}", value, e);
+        // Propagate failures to the connector. A failed write must not look like a consumed change.
+        switch (payload.getString("op")) {
+            case "c", "r", "u" -> indexOrder(structToJsonNode(payload.getStruct("after")));
+            case "d" -> deleteOrder(structToJsonNode(payload.getStruct("before")));
+            default -> log.debug("Ignoring non-row change");
         }
     }
 
@@ -78,7 +70,7 @@ public class OrderChangeHandler {
             } else if (val instanceof String) {
                 node.put(field.name(), (String) val);
             } else if (val instanceof Number) {
-                node.put(field.name(), ((Number) val).doubleValue());
+                node.set(field.name(), objectMapper.valueToTree(val));
             } else if (val instanceof Boolean) {
                 node.put(field.name(), (Boolean) val);
             } else if (val instanceof Struct) {
@@ -90,46 +82,33 @@ public class OrderChangeHandler {
         return node;
     }
 
+    private String documentId(JsonNode row) {
+        JsonNode id = row.path("id");
+        if (id.isIntegralNumber() || (id.isTextual() && !id.textValue().isBlank())) {
+            return id.asText();
+        }
+        String number = row.path("order_no").textValue();
+        if (number == null || number.isBlank()) {
+            throw new IllegalArgumentException("Missing order document identity");
+        }
+        return number;
+    }
+
     private void indexOrder(JsonNode orderNode) {
-        if (orderNode.isMissingNode() || orderNode.isNull()) {
-            return;
-        }
-        try {
-            ObjectNode doc = (ObjectNode) orderNode;
-            doc.put("_cdc_timestamp", DateTimeFormatter.ISO_INSTANT.format(Instant.now()));
-            doc.put("_cdc_source", "debezium-mysql");
+        String orderId = documentId(orderNode);
+        ObjectNode doc = (ObjectNode) orderNode;
+        doc.put("_cdc_timestamp", DateTimeFormatter.ISO_INSTANT.format(Instant.now()));
+        doc.put("_cdc_source", "debezium-mysql");
 
-            String orderId = doc.path("id").asText();
-            if (orderId == null || orderId.isBlank()) {
-                orderId = doc.path("order_no").asText();
-            }
-
-            Map<String, Object> docMap = objectMapper.convertValue(doc, Map.class);
-            IndexQuery query = new IndexQueryBuilder()
-                    .withId(orderId)
-                    .withObject(docMap)
-                    .build();
-
-            elasticsearchOperations.index(query, IndexCoordinates.of(INDEX_NAME));
-            log.info("Indexed order {} to {}", orderId, INDEX_NAME);
-        } catch (Exception e) {
-            log.error("Failed to index order: {}", orderNode, e);
-        }
+        Map<String, Object> docMap = objectMapper.convertValue(doc, Map.class);
+        IndexQuery query = new IndexQueryBuilder()
+                .withId(orderId)
+                .withObject(docMap)
+                .build();
+        elasticsearchOperations.index(query, IndexCoordinates.of(INDEX_NAME));
     }
 
     private void deleteOrder(JsonNode orderNode) {
-        if (orderNode.isMissingNode() || orderNode.isNull()) {
-            return;
-        }
-        try {
-            String orderId = orderNode.path("id").asText();
-            if (orderId == null || orderId.isBlank()) {
-                orderId = orderNode.path("order_no").asText();
-            }
-            elasticsearchOperations.delete(orderId, IndexCoordinates.of(INDEX_NAME));
-            log.info("Deleted order {} from {}", orderId, INDEX_NAME);
-        } catch (Exception e) {
-            log.error("Failed to delete order from index", e);
-        }
+        elasticsearchOperations.delete(documentId(orderNode), IndexCoordinates.of(INDEX_NAME));
     }
 }

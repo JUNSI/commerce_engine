@@ -3,30 +3,68 @@ info:
   title: ShunFeng (SF) Logistics Adapter API
   version: 0.1.0
   description: 顺丰物流适配器北向契约（下单、查轨迹、电子面单、取消）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: shunfeng
+    description: ShunFeng (SF) Logistics Adapter
 paths:
   /api/v1/sf/waybills:
     post:
+      operationId: createSfWaybill
       summary: 创建顺丰运单
+      tags: [shunfeng]
+      description: 向顺丰适配器提交新运单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema: {type: object, required: [orderId, sender, receiver, items], properties: {orderId: {type: string}, sender: {type: object}, receiver: {type: object}, items: {type: array, items: {type: object}}, serviceType: {type: string, default: standard}}}
-      responses: {'201': {description: Created}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sf/waybills/{waybillNo}/track:
     get:
+      operationId: trackSfWaybill
       summary: 查询顺丰轨迹
-      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      tags: [shunfeng]
+      description: 按运单号查询顺丰配送轨迹。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: waybillNo, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}}
   /api/v1/sf/waybills/{waybillNo}/cancel:
     post:
+      operationId: cancelSfWaybill
       summary: 取消运单
-      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
-      responses: {'200': {description: OK}}
+      tags: [shunfeng]
+      description: 按运单号向顺丰发起取消申请。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {name: waybillNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/sf/labels/{waybillNo}:
     get:
+      operationId: getSfLabel
       summary: 获取电子面单
-      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
+      tags: [shunfeng]
+      description: 通过运单号获取对应的电子面单。
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+        - {name: waybillNo, in: path, required: true, schema: {type: string}}
       responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
 components:
   schemas: {}
