@@ -125,6 +125,29 @@ public final class CloudEventUtils {
         return build(sourceService, eventType, aggregateType, aggregateId, data, "1.0", null);
     }
 
+    /** Reconstruct solely from the committed creation snapshot, including stable identity and event time. */
+    public static CloudEvent fromOutbox(com.deepcommerce.platform.outbox.OutboxEvent event) {
+        java.util.Objects.requireNonNull(event, "event");
+        var builder = CloudEventBuilder.v1()
+                .withId(event.getEventId())
+                .withSource(URI.create("/" + event.getAggregateType()))
+                .withSubject(event.getAggregateId())
+                .withType(event.getEventType())
+                .withTime(event.getCreatedAt().atOffset(java.time.ZoneOffset.UTC))
+                .withData("application/json", event.getPayload().getBytes(StandardCharsets.UTF_8))
+                .withExtension(EXT_SOURCE_SERVICE, event.getSourceService())
+                .withExtension(EXT_TENANT_ID, event.getTenantId())
+                .withExtension(EXT_EVENT_VERSION, event.getEventVersion())
+                .withExtension(EXT_AGGREGATE_VERSION, event.getAggregateVersion().toString())
+                .withExtension(EXT_TRACE_ID, event.getTraceId())
+                .withExtension("releaseid", event.getReleaseId());
+        if (event.getCorrelationId() != null) builder.withExtension(EXT_CORRELATION_ID, event.getCorrelationId());
+        if (event.getChannel() != null) builder.withExtension(EXT_CHANNEL, event.getChannel());
+        if (event.getStoreCode() != null) builder.withExtension(EXT_STORE_CODE, event.getStoreCode());
+        if (event.getBizKey() != null) builder.withExtension(EXT_BIZ_KEY, event.getBizKey());
+        return builder.build();
+    }
+
     /** Read a string extension safely. */
     public static Optional<String> readString(CloudEvent event, String extensionName) {
         if (!event.getExtensionNames().contains(extensionName)) {

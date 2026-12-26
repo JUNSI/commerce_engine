@@ -4,9 +4,7 @@ import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
-import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -26,7 +24,7 @@ import java.util.Set;
 public abstract class CallbackHandler {
 
     private final MessageAuditRepository auditRepository;
-    private final OutboxEventRepository outboxRepository;
+    private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
 
     protected abstract String vendor();
@@ -42,6 +40,7 @@ public abstract class CallbackHandler {
     protected abstract Map<String, Object> normalizePayload(Map<String, Object> payload);
 
     @SneakyThrows
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public void handle(String body, String signature, String remoteIp) {
         // 1. IP whitelist
         if (!allowedIps().isEmpty() && !allowedIps().contains(remoteIp)) {
@@ -81,13 +80,7 @@ public abstract class CallbackHandler {
 
         // 5. Normalize and enqueue to outbox
         Map<String, Object> normalized = normalizePayload(payload);
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType(eventType);
-        event.setAggregateId(bizKey);
-        event.setEventType(eventType);
-        event.setPayload(objectMapper.writeValueAsString(normalized));
-        event.setTraceId(TraceContext.getOrCreate());
-        outboxRepository.save(event);
+        outboxWriter.enqueue(eventType, bizKey, eventType, objectMapper.writeValueAsString(normalized), null);
 
         log.info("Callback accepted from {} for {} event={}", vendor(), bizKey, eventType);
     }
