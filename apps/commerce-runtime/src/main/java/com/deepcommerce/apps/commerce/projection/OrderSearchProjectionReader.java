@@ -1,22 +1,27 @@
 package com.deepcommerce.apps.commerce.projection;
 
-import org.springframework.stereotype.Component;
+import com.deepcommerce.order.infrastructure.event.OrderProjectionSnapshot;
 
-import java.util.List;
-import java.util.Optional;
+import io.cloudevents.CloudEvent;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
 
-/**
- * Reader for order search projections.
- * Provides query capabilities for the order search index.
- */
-@Component
+/** Worker boundary for validated local order projection facts. */
+@Service
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="ce.order-search.enabled", havingValue="true")
+@Profile("commerce-worker")
 public class OrderSearchProjectionReader {
+    private final OrderSearchProjectionOrigin origins;
 
-    public Optional<OrderSearchProjection> findByOrderNo(String orderNo) {
-        return Optional.empty();
+    OrderSearchProjectionReader(OrderSearchProjectionOrigin origins) {
+        this.origins = origins;
     }
 
-    public List<OrderSearchProjection> findByTenantId(String tenantId) {
-        return List.of();
+    public OrderProjectionSnapshot read(CloudEvent incoming) {
+        return origins.load(incoming).snapshot();
+    }
+
+    public OrderProjectionSnapshot readStored(String eventId) {
+        return origins.load(eventId).snapshot();
     }
 }

@@ -38,6 +38,12 @@ public class OrderService {
     private final RiskCheckClient riskCheckClient;
     private final OrderSearchEventListener searchEventListener;
 
+    private Order saveForProjection(Order order) {
+        Order saved = orderRepository.save(order);
+        searchEventListener.requestProjection(saved);
+        return saved;
+    }
+
     /**
      * Create order with idempotency support (R2-503).
      * @param idempotencyKey unique key for deduplication; replay with same key returns same order
@@ -70,7 +76,7 @@ public class OrderService {
         order.setChannel(channel != null ? channel : "WEB");
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
-        Order saved = orderRepository.save(order);
+        Order saved = saveForProjection(order);
 
         if (items != null) {
             for (OrderItem item : items) {
@@ -89,7 +95,6 @@ public class OrderService {
             idempotencyRepository.save(record);
         }
 
-        searchEventListener.syncToElasticsearch(saved);
         eventPublisher.publishOrderCreated(saved.getOrderNo());
         return saved;
     }
@@ -126,15 +131,13 @@ public class OrderService {
         order.setRiskDecision(riskResp.getDecision());
         if ("REJECT".equalsIgnoreCase(riskResp.getDecision())) {
             stateMachine.transition(order, OrderStatusEnum.CANCELLED);
-            Order saved = orderRepository.save(order);
-            searchEventListener.syncToElasticsearch(saved);
+            Order saved = saveForProjection(order);
             eventPublisher.publishOrderCancelled(saved.getOrderNo(), "Risk rejected: " + riskResp.getReasonsList());
             throw new DcException(DcErrorCode.DETECTION_RISK_REJECT, "Order rejected by risk check: " + riskResp.getReasonsList());
         }
         stateMachine.transition(order, OrderStatusEnum.CONFIRMED);
         order.setDraftOrder(false);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderConfirmed(saved.getOrderNo());
         return saved;
     }
@@ -145,7 +148,7 @@ public class OrderService {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Order is already terminal");
         }
         stateMachine.transition(order, OrderStatusEnum.CANCELLED);
-        Order saved = orderRepository.save(order);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderCancelled(saved.getOrderNo(), reason);
         return saved;
     }
@@ -164,8 +167,7 @@ public class OrderService {
             stateMachine.transition(order, OrderStatusEnum.RISK_REVIEW);
             eventPublisher.publishOrderRiskReview(order.getOrderNo());
         }
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         return saved;
     }
 
@@ -182,8 +184,7 @@ public class OrderService {
             stateMachine.transition(order, OrderStatusEnum.CANCELLED);
             eventPublisher.publishOrderCancelled(order.getOrderNo(), "ECOM rejected: " + comment);
         }
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         return saved;
     }
 
@@ -201,28 +202,28 @@ public class OrderService {
                 default -> log.warn("Unknown order action: {}", actionType);
             }
         }
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Order holdOrder(Long id, String reason) {
         Order order = getOrder(id);
         order.setBlockPicking(true);
         log.info("Order {} held: {}", id, reason);
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Order releaseHold(Long id) {
         Order order = getOrder(id);
         order.setBlockPicking(false);
         log.info("Order {} hold released", id);
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Order createReturn(Long orderId, List<Map<String, Object>> items) {
         Order order = getOrder(orderId);
         stateMachine.transition(order, OrderStatusEnum.RETURNING);
         order.setReturnNumber("RET" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase());
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Order auditReturn(Long returnOrderId, String decision) {
@@ -235,14 +236,14 @@ public class OrderService {
         } else {
             stateMachine.transition(order, OrderStatusEnum.COMPLETED);
         }
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Order resetReturn(Long returnOrderId) {
         Order order = getOrder(returnOrderId);
         order.setReturnNumber(null);
         stateMachine.transition(order, OrderStatusEnum.COMPLETED);
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     public Map<String, Object> checkReplacementEligible(Long id) {
@@ -263,14 +264,13 @@ public class OrderService {
         replacement.setChannel(original.getChannel());
         replacement.setPreviousOrderNumber(original.getOrderNo());
         replacement.setDraftOrder(true);
-        return orderRepository.save(replacement);
+        return saveForProjection(replacement);
     }
 
     public Order onPaymentCompleted(Long id) {
         Order order = getOrder(id);
         stateMachine.transition(order, OrderStatusEnum.PAID);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderPaid(saved.getOrderNo());
         return saved;
     }
@@ -278,8 +278,7 @@ public class OrderService {
     public Order onOmsAllocated(Long id) {
         Order order = getOrder(id);
         stateMachine.transition(order, OrderStatusEnum.ALLOCATED);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderAllocated(saved.getOrderNo());
         return saved;
     }
@@ -287,8 +286,7 @@ public class OrderService {
     public Order onLogisticsShipped(Long id, String trackingNo) {
         Order order = getOrder(id);
         stateMachine.transition(order, OrderStatusEnum.SHIPPED);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderShipped(saved.getOrderNo(), trackingNo);
         return saved;
     }
@@ -296,8 +294,7 @@ public class OrderService {
     public Order onLogisticsDelivered(Long id) {
         Order order = getOrder(id);
         stateMachine.transition(order, OrderStatusEnum.DELIVERED);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderDelivered(saved.getOrderNo());
         return saved;
     }
@@ -305,8 +302,7 @@ public class OrderService {
     public Order onOrderCompleted(Long id) {
         Order order = getOrder(id);
         stateMachine.transition(order, OrderStatusEnum.COMPLETED);
-        Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
+        Order saved = saveForProjection(order);
         eventPublisher.publishOrderCompleted(saved.getOrderNo());
         return saved;
     }
@@ -326,7 +322,7 @@ public class OrderService {
             }
         }
         order.setDraftStep("edited");
-        return orderRepository.save(order);
+        return saveForProjection(order);
     }
 
     /** R2-507: Reship — create a reshipment order for delivered/completed orders. */
@@ -345,7 +341,7 @@ public class OrderService {
         reship.setPreviousOrderNumber(original.getOrderNo());
         reship.setDraftOrder(true);
         reship.setSourceSystem("reship");
-        Order saved = orderRepository.save(reship);
+        Order saved = saveForProjection(reship);
         log.info("Created reship order {} for original {}, reason: {}", saved.getOrderNo(), original.getOrderNo(), reason);
         eventPublisher.publishOrderReshipCreated(saved.getOrderNo(), original.getOrderNo(), reason);
         return saved;
