@@ -24,6 +24,20 @@ class OutboxReliabilityTest {
     private OutboxWriter outboxWriter;
 
     @Test
+    void tenantUsesTheSharedCodePointBoundaryWithoutFallbackOrNormalization() {
+        String max = "\uD840\uDC00".repeat(64);
+        for (String value : new String[]{max, "DEFAULT", "Default", "Tenant-A", "tenant-a", "e\u0301"}) {
+            var facts = new OutboxCreationFacts(value, "svc", 1L, "trace", "release", null, null, null, null);
+            assertThat(facts.tenantId()).isEqualTo(value);
+        }
+        for (String invalid : new String[]{null, "", " ", "default", " T", "T ", "*", "T*B",
+                "T\nB", "\uD840", "\uDC00", max + "a", "a".repeat(65)}) {
+            assertThatThrownBy(() -> new OutboxCreationFacts(invalid, "svc", 1L, "trace", "release",
+                    null, null, null, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tenantId");
+        }
+    }
+
+    @Test
     void enqueueRequiresExistingTransaction() {
         assertThatThrownBy(() -> outboxWriter.enqueue("order", "123", "OrderCreated", "{}", "orders"))
             .isInstanceOf(Exception.class);

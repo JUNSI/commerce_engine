@@ -1,0 +1,304 @@
+package com.deepcommerce.common.persistence.flyway;
+
+import com.mysql.cj.jdbc.MysqlDataSource;
+import java.sql.SQLException;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Explicit integration run against a disposable loopback MySQL instance only. */
+class ApplicationMigrationMySqlIT {
+    private final ApplicationMigrationComposer composer = new ApplicationMigrationComposer();
+
+    private MysqlDataSource freshDatabase() throws SQLException {
+        int port = Integer.parseInt(System.getenv("CE_TEST_MYSQL_PORT"));
+        String schema = "ce_it_" + UUID.randomUUID().toString().replace("-", "");
+        MysqlDataSource db = new MysqlDataSource();
+        db.setServerName("127.0.0.1");
+        db.setPort(port);
+        db.setUser(System.getenv("CE_TEST_MYSQL_USER"));
+        db.setPassword(System.getenv("CE_TEST_MYSQL_PASSWORD"));
+        try (var connection = db.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("CREATE DATABASE " + schema);
+        }
+        db.setDatabaseName(schema);
+        return db;
+    }
+
+    @Test
+    void paymentEmptyAndRestart() throws SQLException {
+        var db = freshDatabase();
+        assertEquals(3, composer.prepare("payment", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("payment", db).migrate().migrationsExecuted);
+    }
+
+    @Test
+    void paymentUpgradePreservesOutboxReferenceAndAmount() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/payment")
+                .target("1").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO ce_payment_outbox(aggregate_type,aggregate_id,event_type,payload) "
+                + "VALUES ('payment','pay-1','created',JSON_OBJECT('minor',12345,'orderId','ord-1'))");
+        String query = "SELECT id,aggregate_id,payload FROM ce_payment_outbox ORDER BY id";
+        var before = jdbc.queryForList(query);
+        assertEquals(1, before.size());
+        assertEquals(2, composer.prepare("payment", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("payment", db).migrate().migrationsExecuted);
+        assertEquals(before, jdbc.queryForList(query));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_ownership", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refund_ownership", Integer.class));
+    }
+
+    @Test
+    void paymentDomainUpgradeKeepsV4OwnershipAndTransactionAmounts() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/payment")
+                .target("4").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO payment_ownership(payment_id,payment_no,tenant_id) VALUES (19,'p19','t1')");
+        jdbc.update("INSERT INTO refund_ownership(refund_id,refund_no,payment_id,tenant_id)"
+                + " VALUES (29,'r29',19,'t1')");
+        String associations = "SELECT p.payment_no,r.refund_no,p.tenant_id FROM payment_ownership p "
+                + "JOIN refund_ownership r ON p.payment_id=r.payment_id AND p.tenant_id=r.tenant_id";
+        var before = jdbc.queryForList(associations);
+        assertEquals(1, before.size());
+        assertEquals(1, composer.prepare("payment", db).migrate().migrationsExecuted);
+        assertEquals(before, jdbc.queryForList(associations));
+        jdbc.update("INSERT INTO payments(id,payment_no,amount,currency,status)"
+                + " VALUES (19,'p19',12.34,'CNY','PENDING')");
+        jdbc.update("INSERT INTO payment_transactions(payment_id,tx_no,type,status,amount,currency)"
+                + " VALUES (19,'tx19','test','PENDING',12.34,'CNY')");
+        assertEquals(0, composer.prepare("payment", db).migrate().migrationsExecuted);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM payment_transactions t"
+                + " JOIN payments p ON p.id=t.payment_id JOIN payment_ownership o ON o.payment_id=p.id"
+                + " WHERE o.payment_no=p.payment_no AND t.amount=p.amount AND p.amount=12.34"
+                + " AND t.currency=p.currency AND p.currency='CNY'", Integer.class));
+    }
+
+    @Test
+    void paymentDoesNotAdoptLegacyTransactions() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/payment")
+                .target("4").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.execute("CREATE TABLE payment_transactions(id BIGINT PRIMARY KEY, sub_no VARCHAR(40))");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("payment", db));
+        assertFalse(jdbc.queryForList("SHOW TABLES", String.class).contains("payments"));
+    }
+
+    @Test
+    void untrackedCatalogRemainsUntouched() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.execute("CREATE TABLE unrelated(id INT PRIMARY KEY)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("payment", db));
+        assertEquals(java.util.List.of("unrelated"), jdbc.queryForList("SHOW TABLES", String.class));
+    }
+
+    @Test
+    void sameNamedV1FromPaymentCannotBeAdoptedByCommerce() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/payment")
+                .target("1").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        String history = "SELECT version,script,checksum FROM flyway_schema_history";
+        var before = jdbc.queryForList(history);
+        var failure = assertThrows(org.flywaydb.core.api.exception.FlywayValidateException.class,
+                () -> composer.prepare("commerce", db).migrate());
+        assertTrue(failure.getMessage().contains("checksum mismatch"), failure::getMessage);
+        assertEquals(before, jdbc.queryForList(history));
+        assertFalse(jdbc.queryForList("SHOW TABLES", String.class).contains("order_ownership"));
+    }
+
+    @Test
+    void integrationFreshCatalogAndRestartRequireCorrectOwner() throws SQLException {
+        var db = freshDatabase();
+        assertEquals(6, composer.prepare("integration", db).migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        assertEquals("integration", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
+        assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
+        assertEquals(0, composer.prepare("integration", db).migrate().migrationsExecuted);
+        jdbc.update("UPDATE ce_schema_owner SET owner='other' WHERE singleton_id=1");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("integration", db));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+    }
+
+    @Test
+    void integrationUpgradePreservesTransportLinksAndCursor() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/integration")
+                .placeholders(java.util.Map.of("ce_application_owner", "integration", "ce_schema_scope", "application"))
+                .target("5").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO reconciliation_tasks(id,task_code) VALUES(5,'task-5')");
+        jdbc.update("INSERT INTO reconciliation_discrepancies(task_id,biz_no,platform_amount,channel_amount)"
+                + " VALUES(5,'ref-5',10.01,9.99)");
+        jdbc.update("INSERT INTO inbox_aggregate_versions(tenant_id,consumer_name,aggregate_source,"
+                + "aggregate_id,last_version,last_event_id) VALUES('t','consumer','source','a',7,'e7')");
+        String query = "SELECT t.task_code,d.biz_no,d.platform_amount,d.channel_amount"
+                + " FROM reconciliation_tasks t JOIN reconciliation_discrepancies d ON t.id=d.task_id";
+        var before = jdbc.queryForList(query);
+        assertEquals(1, before.size());
+        assertEquals(1, composer.prepare("integration", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("integration", db).migrate().migrationsExecuted);
+        assertEquals(before, jdbc.queryForList(query));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions"
+                + " WHERE id IS NOT NULL AND updated_at IS NOT NULL AND last_version=7 AND last_event_id='e7'",
+                Integer.class));
+    }
+
+    @Test
+    void managementUpgradeDoesNotGrantOrAdoptExistingConfiguration() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/management")
+                .placeholders(java.util.Map.of("ce_application_owner", "management", "ce_schema_scope", "application"))
+                .target("4").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO config_entries(id,config_key,config_value,scope,version)"
+                + " VALUES(14,'sample','unchanged','legacy',3)");
+        jdbc.update("INSERT INTO roles(id,role_code,role_name) VALUES(8,'test','sample')");
+        jdbc.update("INSERT INTO permissions(id,perm_code,perm_name) VALUES(9,'test','sample')");
+        String query = "SELECT id,config_key,config_value,scope,version FROM config_entries";
+        var before = jdbc.queryForList(query);
+        assertEquals(1, before.size());
+        assertEquals(3, composer.prepare("management", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("management", db).migrate().migrationsExecuted);
+        assertEquals(before, jdbc.queryForList(query));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM config_entry_ownership", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM role_permissions", Integer.class));
+        assertThrows(IllegalStateException.class, () -> composer.prepare("integration", db));
+        assertEquals(7, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+    }
+
+    @Test
+    void managementEmptyDatabaseDoesNotInstallTransactionTables() throws SQLException {
+        var db = freshDatabase();
+        assertEquals(7, composer.prepare("management", db).migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        var tables = jdbc.queryForList("SHOW TABLES", String.class);
+        assertTrue(tables.containsAll(java.util.List.of("admin_audit_logs", "role_permissions", "config_history")));
+        for (String forbidden : java.util.List.of("orders", "payments", "refunds", "payment_transactions",
+                "message_audits", "cart_ownership", "order_ownership")) {
+            assertFalse(tables.contains(forbidden), forbidden);
+        }
+        assertEquals(0, composer.prepare("management", db).migrate().migrationsExecuted);
+    }
+
+    private JdbcTemplate originalCommercePrefix(MysqlDataSource db) {
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-application/commerce")
+                .target("27").load().migrate();
+        return new JdbcTemplate(db);
+    }
+
+    @Test
+    void commerceUpgradePreservesMainHistoryAndOrderLinks() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.update("INSERT INTO order_ownership(order_id,order_no,tenant_id) VALUES (7,'o7','tenant')");
+        jdbc.update("INSERT INTO order_line_stock_snapshot(order_id,order_line_id,sku,reserved_quantity)"
+                + " VALUES (7,91,'sku',2)");
+        jdbc.update("INSERT INTO ce_outbox(aggregate_type,aggregate_id,event_type,payload)"
+                + " VALUES ('order','7','created',JSON_OBJECT('minor',12345,'currency','CNY'))");
+        String query = "SELECT o.order_no,o.tenant_id,l.order_line_id,l.sku,l.reserved_quantity,e.payload"
+                + " FROM order_ownership o JOIN order_line_stock_snapshot l ON l.order_id=o.order_id"
+                + " JOIN ce_outbox e ON e.aggregate_id=CAST(o.order_id AS CHAR)";
+        var before = jdbc.queryForList(query);
+        assertEquals(1, before.size());
+        String history = "SELECT version,script,checksum FROM flyway_schema_history"
+                + " WHERE installed_rank <= 4 ORDER BY installed_rank";
+        var original = jdbc.queryForList(history);
+        assertEquals(4, original.size());
+        assertEquals(8, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(original, jdbc.queryForList(history));
+        assertEquals(before, jdbc.queryForList(query));
+    }
+
+    @Test
+    void refusesUntrackedEventTablesBeforeAnyDdl() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.execute("CREATE TABLE outbox_events(id BIGINT PRIMARY KEY)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("commerce", db));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+    }
+
+    @Test
+    void refusesExistingOrderTablesBeforeAnyPendingDdl() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY)");
+        jdbc.update("INSERT INTO orders VALUES (42)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("commerce", db));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+        assertEquals(42L, jdbc.queryForObject("SELECT id FROM orders", Long.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables"
+                + " WHERE table_schema=DATABASE() AND table_name='outbox_events'", Integer.class));
+    }
+
+    @Test
+    void principalUpgradePreservesUnknownOwnershipAndEnforcesDigestLength() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-mysql/commerce")
+                .target("38").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO order_ownership(order_id,order_no,tenant_id) VALUES (7,'o7','Tenant')");
+        jdbc.update("INSERT INTO cart_ownership(cart_id,tenant_id,customer_id,session_id)"
+                + " VALUES (9,'Tenant',2,'opaque-session')");
+        assertEquals(6, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(7L, jdbc.queryForObject("SELECT order_id FROM order_ownership"
+                + " WHERE principal_key IS NULL AND order_no='o7'", Long.class));
+        assertEquals(9L, jdbc.queryForObject("SELECT cart_id FROM cart_ownership WHERE principal_key IS NULL"
+                + " AND customer_id=2 AND session_id='opaque-session'", Long.class));
+        for (String table : java.util.List.of("cart_ownership", "order_ownership")) {
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    () -> jdbc.update("UPDATE " + table + " SET principal_key=X'01'"));
+            assertEquals(1, jdbc.update("UPDATE " + table + " SET principal_key=UNHEX(SHA2('fixture',256))"));
+        }
+        assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        for (String table : java.util.List.of("cart_ownership", "order_ownership")) {
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + table
+                    + " WHERE principal_key=UNHEX(SHA2('fixture',256))", Integer.class));
+        }
+    }
+
+    @Test
+    void untrackedCartPrincipalColumnBlocksBeforeOrderAlter() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.execute("ALTER TABLE cart_ownership ADD COLUMN principal_key VARBINARY(32)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("commerce", db));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns"
+                + " WHERE table_schema=DATABASE() AND table_name='order_ownership'"
+                + " AND column_name='principal_key'", Integer.class));
+    }
+
+    @Test
+    void commerceEmptyAndRestart() throws SQLException {
+        var db = freshDatabase();
+        assertEquals(12, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38", "39", "40", "41", "42", "43", "44"),
+                jdbc.queryForList("SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
+        jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES (1,'line-A','sku',2,'CNY')");
+        assertEquals("line-A", jdbc.queryForObject("SELECT line_id FROM order_items WHERE order_id=1", String.class));
+        jdbc.queryForList("SELECT applicable_boutiques,review_status,display_status FROM campaigns");
+        jdbc.queryForList("SELECT order_type,applied_campaign_no FROM orders");
+        String insert = "INSERT INTO consumed_events(tenant_id,handler_name,event_id,event_type) "
+                + "VALUES (?,?,'same-event','created')";
+        jdbc.update(insert, "A", "handler");
+        jdbc.update(insert, "B", "handler");
+        jdbc.update(insert, "A", "other");
+        assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> jdbc.update(insert, "A", "handler"));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events", Integer.class));
+        jdbc.queryForList("SELECT event_id,trace_id,aggregate_version,lease_token,lease_until FROM outbox_events");
+        jdbc.queryForList("SELECT last_version,last_event_id FROM inbox_aggregate_versions");
+        assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
+    }
+}
