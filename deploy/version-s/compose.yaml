@@ -1,0 +1,20 @@
+services:
+  console:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:${CE_CONSOLE_PORT:-8180}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - type: bind
+        source: ${CE_CONSOLE_DIST:?Set CE_CONSOLE_DIST to the absolute path of the approved Console dist}
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false

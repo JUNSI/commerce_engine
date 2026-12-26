@@ -2,7 +2,19 @@ package com.deepcommerce.common.web.idempotency;
 
 import com.deepcommerce.platform.idempotency.IdempotencyRecord;
 import com.deepcommerce.platform.idempotency.IdempotencyRecordRepository;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import com.deepcommerce.platform.result.Result;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.lang.reflect.Method;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HexFormat;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,49 +40,88 @@ public class IdempotentAspect {
 
     private final IdempotencyRecordRepository repository;
     private final ObjectMapper objectMapper;
+    private final PlatformTransactionManager transactions;
 
     @Around("@annotation(idempotent)")
     public Object around(ProceedingJoinPoint pjp, Idempotent idempotent) throws Throwable {
         String key = IdempotencyKeyExtractor.extract();
         if (key == null || key.isBlank()) {
-            // No idempotency key → proceed normally (caller may enforce mandatory header elsewhere)
-            return pjp.proceed();
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing Idempotency-Key");
         }
+        Method method = ((MethodSignature) pjp.getSignature()).getMethod();
+        String fingerprint = fingerprint(pjp, key);
+        try {
+            return new TransactionTemplate(transactions).execute(status -> {
+                try {
+                    return execute(pjp, idempotent, key, method, fingerprint);
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable e) {
+                    throw new java.lang.reflect.UndeclaredThrowableException(e);
+                }
+            });
+        } catch (java.lang.reflect.UndeclaredThrowableException e) {
+            throw e.getCause();
+        }
+    }
 
+    private String fingerprint(ProceedingJoinPoint pjp, String key) throws Exception {
+        var attrs = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        var request = attrs.getRequest();
+        var scope = TransactionScopeContext.get().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing verified scope"));
+        var principal = request.getUserPrincipal();
+        String authorization = request.getHeader("Authorization");
+        if (principal == null && (authorization == null || authorization.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing caller binding");
+        }
+        // Scope comes from the upstream identity filter. Header values only restrict reuse further.
+        var args = Arrays.stream(pjp.getArgs())
+                .filter(arg -> !(arg instanceof HttpServletRequest || arg instanceof HttpServletResponse))
+                .toList();
+        byte[] encoded = objectMapper.writeValueAsBytes(Arrays.asList(
+                key, request.getMethod(), request.getRequestURI(), request.getQueryString(), scope,
+                principal == null ? null : principal.getName(), authorization,
+                request.getHeader("X-Channel"), request.getHeader("X-CE-Customer-Id"),
+                request.getHeader("X-CE-Session-Id"), request.getHeader("X-CE-Store-Id"), args));
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
+    }
+
+    private Object execute(ProceedingJoinPoint pjp, Idempotent idempotent, String key,
+                           Method method, String fingerprint) throws Throwable {
         var existing = repository.findByIdempotencyKey(key);
         if (existing.isPresent()) {
             IdempotencyRecord record = existing.get();
+            if (!fingerprint.equals(record.getRequestFingerprint())) {
+                throw new IdempotencyConflictException("Idempotency-Key belongs to another request");
+            }
             if (Boolean.TRUE.equals(record.getInFlight())) {
-                log.warn("Idempotency key in-flight: {}", key);
                 throw new IdempotencyConflictException("Request with Idempotency-Key is already in progress");
             }
-            // Replay: return stored response
-            log.debug("Idempotency replay for key: {}", key);
+            Object replay = rebuildResponse(record, method);
             setReplayHeader();
-            return rebuildResponse(record);
+            return replay;
         }
 
         // Create in-flight record
         IdempotencyRecord record = new IdempotencyRecord();
         record.setIdempotencyKey(key);
+        record.setRequestFingerprint(fingerprint);
         record.setTtlMinutes(idempotent.ttlMinutes());
         record.setInFlight(true);
         record.setExpiresAt(Instant.now().plus(idempotent.ttlMinutes(), ChronoUnit.MINUTES));
-        repository.save(record);
-
-        Object result;
         try {
-            result = pjp.proceed();
-        } catch (Throwable t) {
-            // Remove in-flight record on failure so client can retry
-            repository.delete(record);
-            throw t;
+            repository.saveAndFlush(record);
+        } catch (org.springframework.dao.DataIntegrityViolationException collision) {
+            throw new IdempotencyConflictException("Cannot reserve Idempotency-Key");
         }
-
-        // Store result
+        Object result = pjp.proceed();
         int status = extractStatus(result);
-        String payload = serializeResult(result);
-        repository.complete(key, payload, status, Instant.now());
+        Object body = result instanceof ResponseEntity<?> response ? response.getBody() : result;
+        String payload = objectMapper.writeValueAsString(body);
+        if (repository.complete(key, payload, status, Instant.now()) != 1) {
+            throw new IllegalStateException("Idempotency receipt not persisted");
+        }
         return result;
     }
 
@@ -84,18 +135,27 @@ public class IdempotentAspect {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private Object rebuildResponse(IdempotencyRecord record) {
-        if (record.getResponsePayload() == null) {
-            return ResponseEntity.status(record.getResponseStatus() != null ? record.getResponseStatus() : 200).build();
+    private Object rebuildResponse(IdempotencyRecord record, Method method) throws Exception {
+        var type = objectMapper.constructType(method.getGenericReturnType());
+        boolean entity = type.hasRawClass(ResponseEntity.class);
+        var bodyType = entity ? type.containedTypeOrUnknown(0) : type;
+        String json = record.getResponsePayload();
+        if (json == null || record.getResponseStatus() == null) {
+            throw new IdempotencyConflictException("Incomplete idempotency receipt");
         }
-        try {
-            Object body = objectMapper.readValue(record.getResponsePayload(), Object.class);
-            return ResponseEntity.status(record.getResponseStatus() != null ? record.getResponseStatus() : 200).body(body);
-        } catch (Exception e) {
-            return ResponseEntity.status(record.getResponseStatus() != null ? record.getResponseStatus() : 200)
-                    .body(record.getResponsePayload());
+        Object body;
+        if (bodyType.hasRawClass(Result.class)) {
+            var envelope = objectMapper.readTree(json);
+            if (!envelope.isObject() || envelope.hasNonNull("code")
+                    || (!envelope.has("data") && !envelope.has("traceId"))) {
+                throw new IdempotencyConflictException("Invalid success receipt");
+            }
+            Object data = objectMapper.convertValue(envelope.get("data"), bodyType.containedTypeOrUnknown(0));
+            body = Result.ok(data, envelope.path("traceId").asText(null));
+        } else {
+            body = objectMapper.readValue(json, bodyType);
         }
+        return entity ? ResponseEntity.status(record.getResponseStatus()).body(body) : body;
     }
 
     private int extractStatus(Object result) {
@@ -103,16 +163,5 @@ public class IdempotentAspect {
             return re.getStatusCode().value();
         }
         return HttpStatus.OK.value();
-    }
-
-    private String serializeResult(Object result) {
-        try {
-            if (result instanceof ResponseEntity<?> re && re.getBody() != null) {
-                return objectMapper.writeValueAsString(re.getBody());
-            }
-            return objectMapper.writeValueAsString(result);
-        } catch (Exception e) {
-            return String.valueOf(result);
-        }
     }
 }

@@ -330,6 +330,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
+      - uses: ./.github/actions/bootstrap-maven
       - name: Maven Package
         run: ./mvnw package -DskipTests -pl ${{ matrix.module }} -am -q
       - name: Set up Docker Buildx
