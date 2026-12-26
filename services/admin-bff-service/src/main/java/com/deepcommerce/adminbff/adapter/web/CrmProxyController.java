@@ -1,6 +1,7 @@
 package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.domain.adapter.*;
+import com.deepcommerce.adminbff.application.AdapterDiagnostics;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
@@ -27,7 +28,7 @@ import java.util.stream.Collectors;
  *
  * <p>功能：
  * <ul>
- *   <li>接口测试（字段映射双向转换）</li>
+ *   <li>按授权计划执行接口诊断</li>
  *   <li>联系人同步（CE → CRM）</li>
  *   <li>标签管理（add/remove/query）</li>
  *   <li>营销活动触发</li>
@@ -51,6 +52,7 @@ public class CrmProxyController {
     private final AdapterInterfaceRepository adapterInterfaceRepository;
     private final FieldMappingTransformer fieldMappingTransformer;
     private final ObjectMapper objectMapper;
+    private final AdapterDiagnostics diagnostics;
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -63,102 +65,12 @@ public class CrmProxyController {
         return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 
-    // ========== CRM Interface Test (with field mapping) ==========
+    // ========== CRM diagnostics ==========
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/crm/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        Adapter adapter = adapterRepository.findByVendor(vendor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.adapterNotFound", vendor)));
-        String baseUrl = adapter.getEndpointUrl();
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
-        }
-        String path = (String) body.get("path");
-        String method = ((String) body.getOrDefault("httpMethod", "GET")).toUpperCase();
-        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path)
-                : baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        // Load active field mappings
-        List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
-                .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
-                .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
-                .collect(Collectors.toList());
-
-        // Transform request (CE -> CRM)
-        String originalRequestBody = body.get("requestBody") != null ? body.get("requestBody").toString() : "";
-        String transformedRequestBody = originalRequestBody;
-        if (!mappings.isEmpty() && !originalRequestBody.isBlank()) {
-            try {
-                Map<String, Object> sourceMap = objectMapper.readValue(originalRequestBody, Map.class);
-                Map<String, Object> transformedMap = fieldMappingTransformer.transform(sourceMap, mappings);
-                transformedRequestBody = objectMapper.writeValueAsString(transformedMap);
-            } catch (Exception e) {
-                log.warn("CRM field mapping transform failed for {}: {}", vendor, e.getMessage());
-            }
-        }
-
-        long start = System.currentTimeMillis();
-        int statusCode = 0;
-        String responseBody = "";
-        boolean success = false;
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setRequestProperty("Content-Type", "application/json");
-            if (body.get("headers") instanceof Map<?, ?> h) {
-                h.forEach((k, v) -> conn.setRequestProperty((String) k, (String) v));
-            }
-            if (method.equals("POST") || method.equals("PUT") || method.equals("PATCH")) {
-                conn.setDoOutput(true);
-                try (var os = conn.getOutputStream()) { os.write(transformedRequestBody.getBytes()); }
-            }
-            statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
-            success = statusCode >= 200 && statusCode < 300;
-        } catch (Exception e) {
-            log.warn("CRM interface test failed for {}: {}", vendor, e.getMessage());
-            responseBody = e.getMessage();
-        }
-        long duration = System.currentTimeMillis() - start;
-
-        // Reverse-transform response (CRM -> CE)
-        String displayResponseBody = responseBody;
-        if (!mappings.isEmpty() && !responseBody.isBlank() && success) {
-            try {
-                Map<String, Object> respMap = objectMapper.readValue(responseBody, Map.class);
-                Map<String, Object> reversedMap = fieldMappingTransformer.reverseTransform(respMap, mappings);
-                displayResponseBody = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(reversedMap);
-            } catch (Exception e) {
-                log.warn("CRM field mapping reverse-transform failed for {}: {}", vendor, e.getMessage());
-            }
-        }
-
-        // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType("CRM");
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(originalRequestBody.length() > 2000 ? originalRequestBody.substring(0, 2000) : originalRequestBody);
-        callLog.setResponseBody(displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
-        result.put("responseBody", displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        result.put("transformedRequest", transformedRequestBody.length() > 2000 ? transformedRequestBody.substring(0, 2000) : transformedRequestBody);
-        result.put("mappingApplied", !mappings.isEmpty());
-        return Result.ok(result, TraceContext.getOrCreate());
+        return Result.ok(diagnostics.run(AdapterDiagnostics.Family.CRM, vendor, body), TraceContext.getOrCreate());
     }
 
     // ========== Contact Sync (CE -> CRM) ==========
