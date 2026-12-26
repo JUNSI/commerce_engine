@@ -55,6 +55,7 @@ class PaymentServiceClientTest {
     private volatile String after = PAYMENT.replace("SUCCESS", "REFUNDED");
     private volatile String page = PAGE;
     private volatile String refund = REFUND;
+    private final List<String> refundKeys = new CopyOnWriteArrayList<>();
     private volatile String request;
     private volatile int status = 200;
 
@@ -67,6 +68,7 @@ class PaymentServiceClientTest {
                 calls.add(exchange.getRequestMethod() + " " + path);
                 String body;
                 if ("POST".equals(exchange.getRequestMethod())) {
+                    refundKeys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
                     request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                     body = refund;
                 } else if (path.contains("?")) {
@@ -156,14 +158,14 @@ class PaymentServiceClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "invalid", "-1", "0", "9007199254740992.00"})
     void rejectInvalidOrExcessiveAmountsBeforeCommand(String amount) {
-        rejected(400, () -> controller.refundPayment(31L, Map.of("amount", amount, "reason", "return")));
-        rejected(400, () -> controller.refundPayment(31L, Map.of("reason", "return")));
+        rejected(400, () -> controller.refundPayment(31L, "key-31", Map.of("amount", amount, "reason", "return")));
+        rejected(400, () -> controller.refundPayment(31L, "key-31", Map.of("reason", "return")));
         assertThat(request).isNull();
     }
 
     @Test
     void successfulRefundReturnsPaymentReadbackNotRefundIdentifier() {
-        var result = controller.refundPayment(31L, REQUEST).getData();
+        var result = controller.refundPayment(31L, "key-31", REQUEST).getData();
         assertThat(result.id()).isEqualTo(31L);
         assertThat(result.paymentNo()).isEqualTo("PAY-31");
         assertThat(result.status()).isEqualTo("REFUNDED");
@@ -179,7 +181,7 @@ class PaymentServiceClientTest {
     void partialRefundUsesActualPaymentState() {
         refund = REFUND.replace("9007199254740991.99", "0.01");
         after = after.replace("REFUNDED", "PARTIAL_REFUNDED");
-        var result = controller.refundPayment(31L, Map.of("amount", "0.01", "reason", "return")).getData();
+        var result = controller.refundPayment(31L, "key-31", Map.of("amount", "0.01", "reason", "return")).getData();
         assertThat(result.status()).isEqualTo("PARTIAL_REFUNDED");
         verify(audit).recordAction("PAYMENT", "31", "REFUND", "system", "SUCCESS", "SUCCESS", "PARTIAL_REFUNDED");
     }
@@ -188,7 +190,7 @@ class PaymentServiceClientTest {
     @ValueSource(strings = {"PENDING", "FAILED"})
     void unconfirmedRefundIsNotSettlement(String state) {
         refund = REFUND.replace("SUCCESS", state);
-        rejected(409, () -> controller.refundPayment(31L, REQUEST));
+        rejected(409, () -> controller.refundPayment(31L, "key-31", REQUEST));
         assertThat(calls).containsExactly("GET /api/v1/payments/31", "POST /api/v1/payments/31/refund");
     }
 
@@ -197,7 +199,7 @@ class PaymentServiceClientTest {
     void malformedOrUnrelatedRefundCannotSucceed(String input) {
         String[] parts = input.split("=>", 2);
         refund = parts.length == 1 ? input : REFUND.replace(parts[0], parts[1]);
-        rejected(503, () -> controller.refundPayment(31L, REQUEST));
+        rejected(503, () -> controller.refundPayment(31L, "key-31", REQUEST));
         assertThat(calls).containsExactly("GET /api/v1/payments/31", "POST /api/v1/payments/31/refund");
     }
 
@@ -205,14 +207,14 @@ class PaymentServiceClientTest {
     @ValueSource(strings = {"PAY-31", "ORD-31", "EUR", "REFUNDED", "9007199254740991.99"})
     void changedOriginalOrMissingFinalStateRequiresReconciliation(String field) {
         after = after.replace(field, field.equals("9007199254740991.99") ? "1" : "different");
-        rejected(503, () -> controller.refundPayment(31L, REQUEST));
+        rejected(503, () -> controller.refundPayment(31L, "key-31", REQUEST));
         assertThat(calls).hasSize(3);
     }
 
     @Test
     void alreadyRefundedPaymentIsNotSubmittedAgain() {
         payment = after;
-        rejected(409, () -> controller.refundPayment(31L, REQUEST));
+        rejected(409, () -> controller.refundPayment(31L, "key-31", REQUEST));
         assertThat(calls).containsExactly("GET /api/v1/payments/31");
     }
 
@@ -220,7 +222,7 @@ class PaymentServiceClientTest {
     void remainingRefundUsesPreviousPartialState() {
         payment = PAYMENT.replace("SUCCESS", "PARTIAL_REFUNDED");
         refund = REFUND.replace("9007199254740991.99", "1.00");
-        var result = controller.refundPayment(31L, Map.of("amount", "1.00", "reason", "return")).getData();
+        var result = controller.refundPayment(31L, "key-31", Map.of("amount", "1.00", "reason", "return")).getData();
         assertThat(result.status()).isEqualTo("REFUNDED");
         verify(audit).recordAction("PAYMENT", "31", "REFUND", "system", "SUCCESS", "PARTIAL_REFUNDED", "REFUNDED");
     }
@@ -228,7 +230,7 @@ class PaymentServiceClientTest {
     @Test
     void firstPartialRefundCannotBeAuditedAsFullSettlement() {
         refund = REFUND.replace("9007199254740991.99", "0.01");
-        rejected(503, () -> controller.refundPayment(31L, Map.of("amount", "0.01", "reason", "return")));
+        rejected(503, () -> controller.refundPayment(31L, "key-31", Map.of("amount", "0.01", "reason", "return")));
         assertThat(calls).hasSize(3);
     }
 
@@ -240,7 +242,7 @@ class PaymentServiceClientTest {
 
     private void returnPayment() {
         client.refundForReturn(31L, "PAY-31", "ORD-31", new java.math.BigDecimal(REQUEST.get("amount")),
-                "EUR", "return");
+                "EUR", "return", 7L);
     }
 
     @ParameterizedTest
@@ -264,5 +266,32 @@ class PaymentServiceClientTest {
         returnPayment();
         assertThat(calls).containsExactly("GET /api/v1/payments/31", "POST /api/v1/payments/31/refund",
                 "GET /api/v1/payments/31");
+    }
+
+    @Test
+    void missingCommandKeyStopsBeforeCallingPayment() {
+        rejected(400, () -> controller.refundPayment(31L, " ", REQUEST));
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void partialRetryPreservesCallerKeyButIndependentRefundDoesNotReuseIt() {
+        var body = Map.of("amount", "30", "reason", "return");
+        refund = REFUND.replace("9007199254740991.99", "30.00");
+        after = PAYMENT.replace("SUCCESS", "PARTIAL_REFUNDED");
+        for (var key : List.of("first", "first", "second")) {
+            assertThat(controller.refundPayment(31L, key, body).getData().status()).isEqualTo("PARTIAL_REFUNDED");
+        }
+        assertThat(refundKeys).containsExactly("first", "first", "second");
+    }
+
+    @Test
+    void fullRefundReadbackAfterLocalRollbackRequiresSameSagaReceipt() {
+        returnPayment();
+        payment = after;
+        returnPayment();
+        assertThat(refundKeys).containsExactly("return:7:PAY-31", "return:7:PAY-31");
+        refund = REFUND.replace("SUCCESS", "PENDING");
+        rejected(409, this::returnPayment);
     }
 }

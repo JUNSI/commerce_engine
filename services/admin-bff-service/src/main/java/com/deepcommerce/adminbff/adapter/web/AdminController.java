@@ -871,14 +871,16 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/refund")
-    public Result<PaymentDto> refundPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
+    public Result<PaymentDto> refundPayment(@PathVariable Long id,
+                                            @RequestHeader("Idempotency-Key") String key,
+                                            @RequestBody Map<String, String> request) {
         BigDecimal amount;
         try {
             amount = new BigDecimal(request.getOrDefault("amount", ""));
         } catch (NumberFormatException | NullPointerException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid refund amount");
         }
-        var result = paymentServiceClient.refundPayment(id, amount, request.get("reason"));
+        var result = paymentServiceClient.refundPayment(id, amount, request.get("reason"), key);
         if (result == null || !(result.get("data") instanceof Map<?, ?>)) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Missing refund readback");
         }

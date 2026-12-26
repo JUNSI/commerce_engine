@@ -683,7 +683,12 @@ public class SagaService {
     public void executeRefundPayment(SagaInstance saga, OrderEntity order, String reason) {
         requireActiveReturn(saga, order);
         logStepStart(saga, 2, "REFUND_PAYMENT", "ACTION");
-        List<Payment> payments = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
+        List<Payment> related = paymentRepository.findByOrderNo(order.getOrderNo());
+        if (related.stream().anyMatch(p -> "REFUNDING".equals(p.getStatus())
+                || "PARTIAL_REFUNDED".equals(p.getStatus()) || "PENDING".equals(p.getStatus()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Unresolved return payment");
+        }
+        List<Payment> payments = related.stream()
                 .filter(p -> "SUCCESS".equals(p.getStatus()))
                 .toList();
         if (payments.isEmpty() || payments.stream().map(Payment::getExternalPaymentId).distinct().count() != payments.size()
@@ -694,7 +699,7 @@ public class SagaService {
 
         for (Payment p : payments) {
             paymentServiceClient.refundForReturn(p.getExternalPaymentId(), p.getPaymentNo(),
-                    order.getOrderNo(), p.getAmount(), p.getCurrency(), reason);
+                    order.getOrderNo(), p.getAmount(), p.getCurrency(), reason, saga.getId());
             p.setStatus("REFUNDED");
             paymentRepository.save(p);
 

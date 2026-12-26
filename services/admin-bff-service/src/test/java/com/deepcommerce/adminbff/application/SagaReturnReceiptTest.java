@@ -125,11 +125,24 @@ class SagaReturnReceiptTest {
         verifyNoInteractions(client);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"REFUNDING", "PARTIAL_REFUNDED", "PENDING"})
+    void anUnresolvedSplitBlocksTheEntireReturnBeforeIssuingAnotherRefund(String status) {
+        var other = new Payment();
+        other.setStatus(status);
+        other.setOrderNo("ORD-7");
+        other.setExternalPaymentId(42L);
+        when(payments.findByOrderNo("ORD-7")).thenReturn(List.of(payment, other));
+        assertThatThrownBy(this::refund).isInstanceOf(ResponseStatusException.class);
+        unchanged();
+        verifyNoInteractions(client);
+    }
+
     @Test
     void uncertainOutcomeDoesNotCreateLocalSuccess() {
         when(payments.findByOrderNo("ORD-7")).thenReturn(List.of(payment));
         var failure = new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-        doThrow(failure).when(client).refundForReturn(41L, "PAY-41", "ORD-7", amount, "EUR", "return");
+        doThrow(failure).when(client).refundForReturn(41L, "PAY-41", "ORD-7", amount, "EUR", "return", 31L);
         assertThatThrownBy(this::refund).isSameAs(failure);
         unchanged();
         assertThat(payment.getStatus()).isEqualTo("SUCCESS");
@@ -169,7 +182,7 @@ class SagaReturnReceiptTest {
         assertThat(stock.getAvailableQty()).isEqualTo(10);
         var flow = inOrder(stocks, client, payments, transactions, orders, history);
         flow.verify(stocks).save(stock);
-        flow.verify(client).refundForReturn(41L, "PAY-41", "ORD-7", amount, "EUR", "return");
+        flow.verify(client).refundForReturn(41L, "PAY-41", "ORD-7", amount, "EUR", "return", 31L);
         flow.verify(payments).save(payment);
         flow.verify(transactions).save(argThat(tx -> "PAY-41-REFUND".equals(tx.getTxNo())
                 && tx.getPaymentId().equals(3L) && "REFUND".equals(tx.getType())

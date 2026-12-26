@@ -178,7 +178,10 @@ public class PaymentServiceClient {
     }
 
     // A Refund id is not a Payment id. Only project a payment after verifying both receipts.
-    public Map<String, Object> refundPayment(Long id, BigDecimal amount, String reason) {
+    public Map<String, Object> refundPayment(Long id, BigDecimal amount, String reason, String key) {
+        if (key == null || key.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing refund command key");
+        }
         if (amount == null || amount.signum() <= 0 || reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid refund request");
         }
@@ -191,31 +194,35 @@ public class PaymentServiceClient {
         if (amount.compareTo(paid) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Refund exceeds payment");
         }
-        return submitRefund(id, amount, reason, original);
+        return submitRefund(id, amount, reason, original, key);
     }
 
     // A return must match the local order and the entire original payment before submitting.
     public void refundForReturn(Long id, String paymentNo, String orderNo, BigDecimal amount,
-                                String currency, String reason) {
-        if (id == null || id <= 0 || paymentNo == null || paymentNo.isBlank()
+                                String currency, String reason, Long sagaId) {
+        if (sagaId == null || sagaId <= 0 || id == null || id <= 0 || paymentNo == null || paymentNo.isBlank()
                 || orderNo == null || orderNo.isBlank() || currency == null || currency.isBlank()
                 || amount == null || amount.signum() <= 0 || reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Incomplete return payment");
         }
         var original = payment(id);
         if (!paymentNo.equals(original.get("paymentNo")) || !orderNo.equals(original.get("orderNo"))
-                || !currency.equals(original.get("currency")) || !"SUCCESS".equals(original.get("status"))
+                || !currency.equals(original.get("currency"))
+                || !List.of("SUCCESS", "REFUNDED").contains(original.get("status"))
                 || amount.compareTo(decimal(original.get("amount"))) != 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Return payment mismatch");
         }
-        submitRefund(id, amount, reason, original);
+        // A local rollback must replay the same command, even if the remote payment is now fully refunded.
+        String key = "return:" + sagaId + ":" + paymentNo;
+        submitRefund(id, amount, reason, original, key);
     }
 
     private Map<String, Object> submitRefund(Long id, BigDecimal amount, String reason,
-                                             Map<String, Object> original) {
+                                             Map<String, Object> original, String key) {
         String previous = text(original.get("status"));
         BigDecimal paid = decimal(original.get("amount"));
         var refund = data(getClient().post().uri("/api/v1/payments/{id}/refund", id)
+                .header("Idempotency-Key", key)
                 .bodyValue(Map.of("amount", amount, "reason", reason)));
         if (integer(refund.get("id")) <= 0 || integer(refund.get("paymentId")) != id
                 || !original.get("currency").equals(refund.get("currency"))
@@ -233,6 +240,7 @@ public class PaymentServiceClient {
                 || !original.get("currency").equals(current.get("currency"))
                 || paid.compareTo(decimal(current.get("amount"))) != 0
                 || !List.of("REFUNDED", "PARTIAL_REFUNDED").contains(current.get("status"))
+                || ("REFUNDED".equals(previous) && !"REFUNDED".equals(current.get("status")))
                 || ("SUCCESS".equals(previous)
                     && (amount.compareTo(paid) == 0) != "REFUNDED".equals(current.get("status")))) {
             throw unavailable();

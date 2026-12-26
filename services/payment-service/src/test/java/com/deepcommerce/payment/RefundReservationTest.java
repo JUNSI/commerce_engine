@@ -1,6 +1,7 @@
 package com.deepcommerce.payment;
 
 import com.deepcommerce.payment.adapter.amqp.PaymentEventPublisher;
+import com.deepcommerce.payment.adapter.web.PaymentController;
 import com.deepcommerce.payment.application.channel.PaymentChannel;
 import com.deepcommerce.payment.application.channel.PaymentChannelRegistry;
 import com.deepcommerce.payment.application.service.PaymentService;
@@ -33,6 +34,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 @Testcontainers
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
@@ -240,5 +244,42 @@ class RefundReservationTest {
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo("REFUNDING");
         assertThatThrownBy(this::submit).isInstanceOf(DcException.class);
         verify(channel, only()).refund(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void httpRetriesRecoverTheCommittedReceiptAndPublishOnlyOncePerKey() throws Exception {
+        var mvc = standaloneSetup(new PaymentController(service)).build();
+        var url = "/api/v1/payments/{id}/refund";
+        String body = """
+                {"amount":30.00,"reason":"return"}
+                """;
+        mvc.perform(post(url, id).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+        assertThat(refunds.findByPaymentId(id)).isEmpty();
+        verifyNoInteractions(channel, events);
+        respond("SUCCESS");
+        var mapper = new ObjectMapper();
+        var numbers = new java.util.ArrayList<String>();
+        for (String key : java.util.List.of("first", "first", "second")) {
+            var response = mvc.perform(post(url, id).header("Idempotency-Key", key)
+                            .contentType("application/json").content(body))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            var data = mapper.readTree(response.getContentAsByteArray()).path("data");
+            assertThat(data.path("status").asText()).isEqualTo("SUCCESS");
+            assertThat(data.path("paymentId").asLong()).isEqualTo(id);
+            assertThat(data.path("amount").decimalValue()).isEqualByComparingTo("30");
+            numbers.add(data.path("refundNo").asText());
+        }
+        assertThat(numbers.get(0)).isNotBlank().isEqualTo(numbers.get(1)).isNotEqualTo(numbers.get(2));
+        var rows = refunds.findByPaymentId(id);
+        assertThat(rows).hasSize(2);
+        assertThat(rows.stream().map(Refund::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("60.00");
+        for (Refund row : rows) {
+            verify(channel).refund(any(), any(), eq("return"), eq(row.getRefundNo()));
+            verify(events).publishRefundRequested(any(), eq(row.getRefundNo()), any(), eq("alipay"));
+            verify(events).publishPaymentRefunded(any(), eq(row.getRefundNo()), any());
+        }
+        verifyNoMoreInteractions(channel, events);
     }
 }

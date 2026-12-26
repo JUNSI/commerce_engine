@@ -68,7 +68,7 @@ public class PaymentController {
 
     @PostMapping("/{id}/refund")
     public Result<Refund> refund(@PathVariable Long id, @RequestBody RefundRequest request,
-                                 @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+                                 @RequestHeader("Idempotency-Key") String key) {
         Refund refund = service.refund(id, request.amount(), request.reason(), key);
         return Result.ok(refund, TraceContext.getOrCreate());
     }
