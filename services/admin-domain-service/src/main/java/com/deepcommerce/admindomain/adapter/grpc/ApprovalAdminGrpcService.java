@@ -12,7 +12,6 @@ import net.devh.boot.grpc.server.service.GrpcService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -73,106 +72,31 @@ public class ApprovalAdminGrpcService extends ApprovalAdminServiceGrpc.ApprovalA
         }
     }
 
-    @Override
-    public void createApproval(CreateApprovalRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
-        try {
-            com.deepcommerce.admindomain.domain.approval.Approval a = new com.deepcommerce.admindomain.domain.approval.Approval();
-            a.setApprovalNo(request.getApprovalNo());
-            a.setType(request.getType());
-            a.setTargetType(request.getTargetType());
-            a.setTargetNo(request.getTargetNo());
-            a.setRequester(request.getRequester());
-            a.setStatus(request.getStatus());
-            a.setRequestedAt(LocalDateTime.now());
-            com.deepcommerce.admindomain.domain.approval.Approval saved = approvalRepository.save(a);
-            responseObserver.onNext(toProto(saved));
-            responseObserver.onCompleted();
-        } catch (Exception e) {
-            log.error("Failed to create approval", e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
-        }
+    // The legacy wire contract carries caller-supplied status and identity only.
+    // No write may reach persistence without a verified workspace and content binding.
+    private static void denyWrite(StreamObserver<?> observer) {
+        observer.onError(io.grpc.Status.PERMISSION_DENIED
+                .withDescription("Verified approval workflow required").asRuntimeException());
     }
 
     @Override
-    public void updateApprovalStatus(UpdateApprovalStatusRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
-        try {
-            com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
-                    .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
-            String oldStatus = a.getStatus();
-            a.setStatus(request.getStatus());
-            if (request.getComment() != null && !request.getComment().isEmpty()) {
-                a.setComment(request.getComment());
-            }
-            com.deepcommerce.admindomain.domain.approval.Approval saved = approvalRepository.save(a);
-            com.deepcommerce.admindomain.domain.approval.ApprovalHistory history = new com.deepcommerce.admindomain.domain.approval.ApprovalHistory();
-            history.setApprovalId(saved.getId());
-            history.setFromStatus(oldStatus);
-            history.setToStatus(saved.getStatus());
-            history.setOperator("SYSTEM");
-            history.setComment(request.getComment());
-            approvalHistoryRepository.save(history);
-            responseObserver.onNext(toProto(saved));
-            responseObserver.onCompleted();
-        } catch (Exception e) {
-            log.error("Failed to update approval status {}", request.getId(), e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
-        }
+    public void createApproval(CreateApprovalRequest request, StreamObserver<Approval> observer) {
+        denyWrite(observer);
     }
 
     @Override
-    public void approve(ApproveRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
-        try {
-            com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
-                    .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
-            String oldStatus = a.getStatus();
-            a.setStatus("APPROVED");
-            a.setApprover(request.getApprover());
-            a.setApprovedAt(LocalDateTime.now());
-            if (request.getComment() != null && !request.getComment().isEmpty()) {
-                a.setComment(request.getComment());
-            }
-            com.deepcommerce.admindomain.domain.approval.Approval saved = approvalRepository.save(a);
-            com.deepcommerce.admindomain.domain.approval.ApprovalHistory history = new com.deepcommerce.admindomain.domain.approval.ApprovalHistory();
-            history.setApprovalId(saved.getId());
-            history.setFromStatus(oldStatus);
-            history.setToStatus("APPROVED");
-            history.setOperator(request.getApprover());
-            history.setComment(request.getComment());
-            approvalHistoryRepository.save(history);
-            responseObserver.onNext(toProto(saved));
-            responseObserver.onCompleted();
-        } catch (Exception e) {
-            log.error("Failed to approve {}", request.getId(), e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
-        }
+    public void updateApprovalStatus(UpdateApprovalStatusRequest request, StreamObserver<Approval> observer) {
+        denyWrite(observer);
     }
 
     @Override
-    public void reject(RejectRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
-        try {
-            com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
-                    .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
-            String oldStatus = a.getStatus();
-            a.setStatus("REJECTED");
-            a.setApprover(request.getApprover());
-            a.setApprovedAt(LocalDateTime.now());
-            if (request.getComment() != null && !request.getComment().isEmpty()) {
-                a.setComment(request.getComment());
-            }
-            com.deepcommerce.admindomain.domain.approval.Approval saved = approvalRepository.save(a);
-            com.deepcommerce.admindomain.domain.approval.ApprovalHistory history = new com.deepcommerce.admindomain.domain.approval.ApprovalHistory();
-            history.setApprovalId(saved.getId());
-            history.setFromStatus(oldStatus);
-            history.setToStatus("REJECTED");
-            history.setOperator(request.getApprover());
-            history.setComment(request.getComment());
-            approvalHistoryRepository.save(history);
-            responseObserver.onNext(toProto(saved));
-            responseObserver.onCompleted();
-        } catch (Exception e) {
-            log.error("Failed to reject {}", request.getId(), e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
-        }
+    public void approve(ApproveRequest request, StreamObserver<Approval> observer) {
+        denyWrite(observer);
+    }
+
+    @Override
+    public void reject(RejectRequest request, StreamObserver<Approval> observer) {
+        denyWrite(observer);
     }
 
     private com.deepcommerce.proto.approval.Approval toProto(com.deepcommerce.admindomain.domain.approval.Approval a) {

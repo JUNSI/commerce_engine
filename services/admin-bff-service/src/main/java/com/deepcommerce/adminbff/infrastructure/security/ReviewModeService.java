@@ -22,6 +22,7 @@ public class ReviewModeService {
 
     private final StringRedisTemplate redisTemplate;
 
+    static final Set<String> REVIEW_PERMISSIONS = Set.of("sc:rol:view", "sc:usr:view", "sc:aud:view");
     private static final Duration REVIEW_TTL = Duration.ofHours(72);
     private static final String KEY_PREFIX = "review_mode:";
 
@@ -32,7 +33,7 @@ public class ReviewModeService {
         String expiry = Instant.now().plus(REVIEW_TTL).toString();
         String value = reason + "|" + expiry;
         redisTemplate.opsForValue().set(KEY_PREFIX + userId, value, REVIEW_TTL);
-        log.info("Review mode activated for user={}, expiry={}, reason={}", userId, expiry, reason);
+        log.info("Review mode activated for user={}, expiry={}", userId, expiry);
         return true;
     }
 
@@ -55,7 +56,7 @@ public class ReviewModeService {
     }
 
     public Set<String> reviewModePermissions() {
-        return Set.of("sc:rol:view", "sc:usr:view", "sc:aud:view");
+        return REVIEW_PERMISSIONS;
     }
 
     public record ReviewModeStatus(boolean active, String reason, String expiry) {}
