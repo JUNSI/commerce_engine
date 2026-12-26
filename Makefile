@@ -1,5 +1,7 @@
-export JAVA_HOME := $(CURDIR)/.jdks/jdk-17.0.14+7/Contents/Home
+# Use the JDK selected by the caller or actions/setup-java.
+ifneq ($(strip $(JAVA_HOME)),)
 export PATH := $(JAVA_HOME)/bin:$(PATH)
+endif
 
 .PHONY: build-all test-all start-infra stop-infra start-apps stop-apps start-console build-console clean harness-check
 
@@ -33,7 +35,7 @@ clean:
 harness-check:
 	python3 scripts/check_task_ledgers.py
 	python3 scripts/ce_harness.py validate
-	python3 scripts/ce_harness.py migrations
+	python3 scripts/ce_harness.py migrations --canonical
 	python3 scripts/ce_harness.py doctor
 	python3 scripts/scan_secrets.py
 	python3 scripts/scan_dependencies.py || true
