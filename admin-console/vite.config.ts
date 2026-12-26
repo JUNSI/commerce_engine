@@ -15,7 +15,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/admin/api': 'http://localhost:8104'
+      '/admin/api': 'http://localhost:8084'
     },
     headers: {
       'Cache-Control': 'no-store',
