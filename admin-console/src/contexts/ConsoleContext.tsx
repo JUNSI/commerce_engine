@@ -2,6 +2,7 @@ import { createContext, useContext, useReducer, useCallback, useEffect, useRef }
 import { useQueryClient } from '@tanstack/react-query'
 import { workspaceApi, resetApiGeneration, getApiGeneration, isStaleError } from '@/services/api'
 import { clearAuth, getToken, getUserRoles, parseToken, setAuth } from '@/services/auth'
+import { currentPrincipal, readSalesRecord } from '@/utils/salesStorage'
 import { apiErrorMessage } from '@/utils/errors'
 import { confirmDialog } from '@/utils/confirm'
 import i18n from '@/i18n'
@@ -164,31 +165,60 @@ function clearAllDrafts() {
 function hasInProgressWork(workspaceId: string | null): boolean {
   if (!workspaceId) return false
   try {
-    const raw = localStorage.getItem(`ce:sales:state:${workspaceId}`)
-    if (raw) {
-      const state = JSON.parse(raw)
-      if (state && typeof state === 'object') {
-        const activeFields = ['masterId', 'checkoutId', 'quoteNo', 'orderNo', 'intentNo', 'intentKey']
-        const hasActiveField = activeFields.some((key) => {
-          const value = (state as Record<string, unknown>)[key]
-          return value !== null && value !== undefined && String(value).trim() !== ''
-        })
-        if (hasActiveField) return true
-        const hasOtherValue = Object.entries(state as Record<string, unknown>).some(([key, value]) => {
-          if (activeFields.includes(key)) return false
-          return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
-        })
-        if (hasOtherValue) return true
-      }
+    const principal = currentPrincipal()
+    const state = readSalesRecord<Record<string, unknown>>(`ce:sales:state:${workspaceId}`, principal)
+    if (state && typeof state === 'object') {
+      const activeFields = ['masterId', 'checkoutId', 'quoteNo', 'orderNo', 'intentNo', 'intentKey']
+      const hasActiveField = activeFields.some((key) => {
+        const value = state[key]
+        return value !== null && value !== undefined && String(value).trim() !== ''
+      })
+      if (hasActiveField) return true
+      const hasOtherValue = Object.entries(state).some(([key, value]) => {
+        if (activeFields.includes(key) || key === '_ceOwner') return false
+        return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+      })
+      if (hasOtherValue) return true
     }
-    const splitKey = localStorage.getItem(`ce:sales:split-key:${workspaceId}`)
-    if (splitKey && splitKey.trim() !== '') return true
+    const splitKey = readSalesRecord(`ce:sales:split-key:${workspaceId}`, principal)
+    if (splitKey) return true
     const registryDraft = localStorage.getItem('ce:draft:registry-yaml')
     if (registryDraft && registryDraft.trim() !== '') return true
   } catch {
     return false
   }
   return false
+}
+
+class IncompleteWorkspaceSessionError extends Error {
+  readonly code = 'INCOMPLETE_WORKSPACE_SESSION'
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'IncompleteWorkspaceSessionError'
+  }
+}
+
+function assertCompleteWorkspaceSession(session: any, requestedWorkspaceId: string) {
+  if (!session || !session.workspace || !session.workspace.id
+      || String(session.workspace.id) !== String(requestedWorkspaceId)) {
+    throw new IncompleteWorkspaceSessionError('Workspace session workspace does not match request')
+  }
+  if (typeof session.token !== 'string' || !session.token.trim()) {
+    throw new IncompleteWorkspaceSessionError('Workspace session response is missing a scoped token')
+  }
+  const payload = parseToken(session.token)
+  if (!payload || !payload.sub || !Number.isFinite(payload.exp) || payload.exp <= Date.now()) {
+    throw new IncompleteWorkspaceSessionError('Workspace session token is missing an active identity')
+  }
+  if (payload.workspaceId && String(payload.workspaceId) !== String(session.workspace.id)) {
+    throw new IncompleteWorkspaceSessionError('Workspace session token scope does not match workspace')
+  }
+  if (payload.tenant && session.workspace.tenantId
+      && String(payload.tenant) !== String(session.workspace.tenantId)) {
+    throw new IncompleteWorkspaceSessionError('Workspace session token tenant does not match workspace')
+  }
+  return payload
 }
 
 export function ConsoleProvider({ children }: { children: React.ReactNode }) {
@@ -216,9 +246,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
     try {
       const session = await workspaceApi.session(workspaceId)
       if (seq !== switchSeq.current) return false
-      if (!session || !session.workspace) {
-        throw new Error('Workspace session response is incomplete')
-      }
+      const payload = assertCompleteWorkspaceSession(session, workspaceId)
       const previous = stateRef.current.currentWorkspace
       const nextWorkspaceId = session.workspace.id
       const changed = Boolean(previous && previous.id !== nextWorkspaceId)
@@ -232,13 +260,10 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
         generation = getApiGeneration()
       }
 
-      const newToken = session.token
-      if (newToken) {
-        const payload = parseToken(newToken)
-        const roles = payload?.roles?.length ? payload.roles : getUserRoles()
-        const userId = payload?.sub || localStorage.getItem('user_id') || ''
-        setAuth(newToken, roles, userId)
-      }
+      const newToken = String(session.token)
+      const roles = payload.roles?.length ? payload.roles : getUserRoles()
+      const userId = payload.sub || localStorage.getItem('user_id') || ''
+      setAuth(newToken, roles, userId)
       // Keep the persisted workspace scope in sync before any remounted page issues requests.
       try {
         localStorage.setItem('current_workspace_id', nextWorkspaceId)
@@ -268,6 +293,16 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
       return true
     } catch (error: any) {
       if (seq !== switchSeq.current || isStaleError(error)) return false
+      if (error?.code === 'INCOMPLETE_WORKSPACE_SESSION') {
+        clearAuth()
+        resetApiGeneration()
+        queryClient.clear()
+        dispatch({ type: 'RESET_SESSION' })
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.replace('/login?reason=session')
+        }
+        return false
+      }
       const translated = apiErrorMessage(error, i18n.t.bind(i18n), 'errors.workspaceFailed')
       dispatch({ type: 'SET_WORKSPACE_ERROR', payload: translated })
       return false

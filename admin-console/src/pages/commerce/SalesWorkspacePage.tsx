@@ -36,6 +36,7 @@ import {
 } from '@/services/api'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errors'
+import { currentPrincipal, readSalesRecord, removeSalesRecord, writeSalesRecord } from '@/utils/salesStorage'
 import { useRoles } from '@/hooks/useRoles'
 import { hasPermission } from '@/services/permissions'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -146,15 +147,129 @@ interface PendingSplit {
   hash: string
 }
 
-function parsePendingSplit(raw: string | null): PendingSplit | null {
+interface PendingIntentRecord {
+  key: string
+  signature: string
+  orderNo?: string
+  quoteNo?: string
+  createdAt?: number
+}
+
+interface ShippingAddressForm {
+  name: string
+  phone: string
+  city: string
+  detail: string
+}
+
+interface PaymentIntentContext {
+  orderNo: string
+  quoteNo: string
+  amount: string
+  currency: string
+  channel: string
+  paymentMethod: string
+  signature: string
+}
+
+function trimText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function parsePendingSplit(raw: unknown): PendingSplit | null {
   if (!raw) return null
-  try {
-    const parsed = JSON.parse(raw)
-    if (parsed && parsed.key && Array.isArray(parsed.lines) && parsed.masterId !== undefined) {
-      return parsed as PendingSplit
+  let parsed: any = raw
+  if (typeof raw === 'string') {
+    try { parsed = JSON.parse(raw) } catch { return null }
+  }
+  if (parsed && typeof parsed === 'object' && parsed.key && Array.isArray(parsed.lines) && parsed.masterId !== undefined) {
+    return {
+      masterId: parsed.masterId,
+      key: String(parsed.key),
+      lines: parsed.lines,
+      hash: typeof parsed.hash === 'string' ? parsed.hash : '',
     }
-  } catch { /* ignore malformed pending split */ }
+  }
   return null
+}
+
+function orderReferenceFromRecord(record: any): string {
+  const orderNo = trimText(record?.orderNo)
+  const orderNumber = trimText(record?.orderNumber)
+  if (orderNo && orderNumber && orderNo !== orderNumber) return ''
+  return orderNo || orderNumber
+}
+
+function normalizeOrderRecord(record: any, expectedNo: string, expectedQuoteNo?: string): any | null {
+  if (!record || typeof record !== 'object') return null
+  const expected = trimText(expectedNo)
+  if (!expected) return null
+  const orderNo = trimText(record.orderNo)
+  const orderNumber = trimText(record.orderNumber)
+  if (!orderNo && !orderNumber) return null
+  if ((orderNo && orderNo !== expected) || (orderNumber && orderNumber !== expected)) return null
+  const quoteNo = trimText(expectedQuoteNo)
+  const returnedQuoteNo = trimText(record.quoteNo)
+  if (quoteNo && returnedQuoteNo && returnedQuoteNo !== quoteNo) return null
+  return { ...record, orderNo: expected, orderNumber: expected }
+}
+
+function normalizeOrderChannel(channel: unknown): string {
+  const raw = String(channel || 'web').trim().toLowerCase().replace(/-/g, '_')
+  const aliases: Record<string, string> = {
+    web: 'WEB',
+    wechat: 'WECHAT',
+    mini_program: 'WECHAT',
+    miniprogram: 'WECHAT',
+    phone: 'PHONE',
+    retail: 'RETAIL',
+    popup: 'RETAIL',
+    family: 'RETAIL',
+    tmall: 'TMALL',
+    ccp: 'CCP',
+    crc: 'CRC',
+  }
+  return aliases[raw] || raw.toUpperCase()
+}
+
+function paymentIntentContext(
+  order: any,
+  quote: any,
+  fallbackChannel: string,
+  fallbackCurrency: string,
+  paymentMethod: string,
+): PaymentIntentContext | null {
+  const orderNo = trimText(order?.orderNo)
+  const quoteNo = trimText(quote?.quoteNo)
+  const orderQuoteNo = trimText(order?.quoteNo)
+  // An order may outlive a newer quote on the page. Never pair an order with an unrelated quote.
+  const effectiveQuoteNo = orderNo ? orderQuoteNo : quoteNo
+  if (!orderNo && !effectiveQuoteNo) return null
+  const amountValue = order?.totalAmount ?? quote?.totalAmount
+  const currency = String(order?.currency ?? quote?.currency ?? fallbackCurrency ?? '').trim().toUpperCase()
+  const channel = String(order?.channel || quote?.channel || fallbackChannel || 'web').trim()
+  const signature = JSON.stringify([
+    orderNo,
+    effectiveQuoteNo,
+    amountValue === null || amountValue === undefined ? '' : String(amountValue),
+    currency,
+    channel,
+    paymentMethod,
+  ])
+  return {
+    orderNo,
+    quoteNo: effectiveQuoteNo,
+    amount: amountValue === null || amountValue === undefined ? '' : String(amountValue),
+    currency,
+    channel,
+    paymentMethod,
+    signature,
+  }
+}
+
+function isRecoveryDenied(error: any): boolean {
+  const status = error?.response?.status
+  return status === 401 || status === 403
 }
 
 function compactId(value?: string | null): string {
@@ -224,10 +339,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const workspaceKey = workspace?.id || ''
   const generation = state.generation
 
+  const principal = currentPrincipal()
   const selectionKey = workspaceKey ? `ce:sales:selection:${workspaceKey}` : ''
   const stateKey = workspaceKey ? `ce:sales:state:${workspaceKey}` : ''
   const linesKey = workspaceKey ? `ce:sales:lines:${workspaceKey}` : ''
   const splitKey = workspaceKey ? `ce:sales:split-key:${workspaceKey}` : ''
+  const lastOrderKey = workspaceKey ? `ce:sales:last-order:${workspaceKey}` : ''
+  const shippingKey = workspaceKey ? `ce:sales:shipping:${workspaceKey}` : ''
+  const intentPendingKey = workspaceKey ? `ce:sales:intent-pending:${workspaceKey}` : ''
 
   const [reference, setReference] = useState<ReferenceState | null>(null)
   const [referenceLoading, setReferenceLoading] = useState(false)
@@ -252,6 +371,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [sku, setSku] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [lineServices, setLineServices] = useState('')
+  const [shippingAddress, setShippingAddress] = useState<ShippingAddressForm>({ name: '', phone: '', city: '', detail: '' })
 
   const [master, setMaster] = useState<any | null>(null)
   const [masterItems, setMasterItems] = useState<any[]>([])
@@ -484,8 +604,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setCheckoutItems([])
     setLinks([])
     setContinuityDecision(null)
+    setShippingAddress({ name: '', phone: '', city: '', detail: '' })
 
     const run = async () => {
+      const owner = currentPrincipal()
       try {
         const [refSettled, priceSettled] = await Promise.allSettled([
           referenceApi.salesContext(),
@@ -526,8 +648,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         if (!sku && products.length > 0) setSku(products[0].sku)
         else if (!sku && priceRows.length > 0) setSku(priceRows[0].sku)
 
-        let savedSel: Partial<SalesSelection> = {}
-        try { savedSel = JSON.parse(localStorage.getItem(selectionKey) || '{}') } catch { savedSel = {} }
+        const savedSel = readSalesRecord<Partial<SalesSelection>>(selectionKey, owner) || {}
         let restoredIdentity = identities.find((i: any) => i.customerId === savedSel.customerId) || null
         if (!restoredIdentity && savedSel.customerId && savedSel.customerId !== '__guest__') {
           try {
@@ -568,11 +689,19 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         setSelection(nextSel)
         setSelectedIdentityExtra(restoredIdentity)
         setSelectedStoreExtra(restoredStore || store)
-        localStorage.setItem(selectionKey, JSON.stringify(nextSel))
+        writeSalesRecord(selectionKey, nextSel, owner)
+        const savedShipping = readSalesRecord<Partial<ShippingAddressForm>>(shippingKey, owner)
+        if (savedShipping) {
+          setShippingAddress({
+            name: trimText(savedShipping.name),
+            phone: trimText(savedShipping.phone),
+            city: trimText(savedShipping.city),
+            detail: trimText(savedShipping.detail),
+          })
+        }
 
         const headers = workspace ? scopeHeaders(workspace, store, customerId, persistedSessionId, restoredIdentity) : {}
-        let savedState: any = {}
-        try { savedState = JSON.parse(localStorage.getItem(stateKey) || '{}') } catch { savedState = {} }
+        let savedState: any = readSalesRecord<any>(stateKey, owner) || {}
         const hasDeepLink = Boolean(deepLinkQuoteNo || deepLinkOrderNo || deepLinkIntentNo)
         if (hasDeepLink) {
           savedState = {}
@@ -580,58 +709,69 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           if (deepLinkOrderNo) savedState.orderNo = deepLinkOrderNo
           if (deepLinkIntentNo) savedState.intentNo = deepLinkIntentNo
         }
-        const lastOrder = hasDeepLink ? '' : (localStorage.getItem(`ce:sales:last-order:${workspaceKey}`) || '')
+        const lastOrderRecord = readSalesRecord<any>(lastOrderKey, owner)
+        const lastOrder = hasDeepLink ? '' : (
+          typeof lastOrderRecord === 'string'
+            ? lastOrderRecord
+            : (trimText(lastOrderRecord?.orderNo) || trimText(lastOrderRecord?.value))
+        )
         const restoredOrderNo = savedState.orderNo || lastOrder || ''
         const restoredParts: string[] = []
         const restoreFailures: string[] = []
+        let recoveryStopped = false
+        let masterRead = false
 
         if (savedState.masterId) {
           try {
             const cart = await cartApi.get(savedState.masterId, headers)
+            const items = await cartApi.items(savedState.masterId, headers)
             if (!cancelled) {
               setMaster(cart)
-              const items = await cartApi.items(savedState.masterId, headers)
-              if (!cancelled) {
-                setMasterItems(items || [])
-                let savedLines: Record<string, LineSelection> = {}
-                try { savedLines = JSON.parse(localStorage.getItem(linesKey) || '{}') } catch { savedLines = {} }
-                const nextLines: Record<string, LineSelection> = {}
-                const nextDraft: Record<string, string> = {}
-                for (const item of items || []) {
-                  const existing = savedLines[item.lineId]
-                  nextLines[item.lineId] = existing
-                    ? { selected: existing.selected, qty: Math.min(Math.max(existing.qty, 1), item.qty || 1) }
-                    : { selected: true, qty: item.qty || 1 }
-                  nextDraft[item.lineId] = String(item.qty ?? 1)
-                }
-                setLineSelection(nextLines)
-                setLineQtyDraft(nextDraft)
+              setMasterItems(items || [])
+              const savedLines = readSalesRecord<Record<string, LineSelection>>(linesKey, owner) || {}
+              const nextLines: Record<string, LineSelection> = {}
+              const nextDraft: Record<string, string> = {}
+              for (const item of items || []) {
+                const existing = savedLines[item.lineId]
+                nextLines[item.lineId] = existing
+                  ? { selected: existing.selected, qty: Math.min(Math.max(existing.qty, 1), item.qty || 1) }
+                  : { selected: true, qty: item.qty || 1 }
+                nextDraft[item.lineId] = String(item.qty ?? 1)
               }
+              setLineSelection(nextLines)
+              setLineQtyDraft(nextDraft)
               restoredParts.push(t('commerce.basketSection'))
-              try {
-                const linkRows = await cartApi.lineLinks(savedState.masterId, headers)
-                if (!cancelled) setLinks(linkRows || [])
-              } catch { /* non-fatal readback */ }
+            }
+            masterRead = true
+            try {
+              const linkRows = await cartApi.lineLinks(savedState.masterId, headers)
+              if (!cancelled) setLinks(linkRows || [])
+            } catch (linkErr: any) {
+              if (isRecoveryDenied(linkErr)) recoveryStopped = true
             }
           } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled && !isStaleError(err)) restoreFailures.push(t('commerce.basketSection'))
           }
         }
         // Recover an already-sent partial checkout with its original Idempotency-Key and body.
         // This covers a committed split whose response was lost before the page saved checkoutId.
-        let pendingSplit = parsePendingSplit(localStorage.getItem(splitKey))
-        if (pendingSplit && savedState.masterId && String(pendingSplit.masterId) === String(savedState.masterId)) {
+        const pendingSplit = parsePendingSplit(readSalesRecord<Record<string, any>>(splitKey, owner))
+        if (!recoveryStopped && masterRead && pendingSplit && savedState.masterId
+            && String(pendingSplit.masterId) === String(savedState.masterId)) {
           try {
             const recoveredCheckout = await cartApi.splitCheckout(savedState.masterId, pendingSplit.lines, headers, pendingSplit.key)
+            removeSalesRecord(splitKey, owner)
             if (!cancelled) {
-              localStorage.removeItem(splitKey)
               setCheckout(recoveredCheckout)
               const recoveredItems = await cartApi.items(recoveredCheckout.id, headers)
               if (!cancelled) setCheckoutItems(recoveredItems || [])
               try {
                 const recoveredLinks = await cartApi.lineLinks(recoveredCheckout.id, headers)
                 if (!cancelled) setLinks(recoveredLinks || [])
-              } catch { /* non-fatal */ }
+              } catch (linkErr: any) {
+                if (isRecoveryDenied(linkErr)) recoveryStopped = true
+              }
               const refreshedMaster = await cartApi.get(savedState.masterId, headers)
               if (!cancelled) setMaster(refreshedMaster)
               const refreshedItems = await cartApi.items(savedState.masterId, headers)
@@ -657,13 +797,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               }
             }
           } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled && !isStaleError(err)) {
               restoreFailures.push(t('commerce.checkoutId'))
               setBasketError(apiErrorMessage(err, t, 'commerce.splitFailed'))
             }
           }
         }
-        if (savedState.checkoutId) {
+        if (!recoveryStopped && savedState.checkoutId) {
           try {
             const cart = await cartApi.get(savedState.checkoutId, headers)
             if (!cancelled) {
@@ -673,70 +814,94 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               try {
                 const linkRows = await cartApi.lineLinks(savedState.checkoutId, headers)
                 if (!cancelled) setLinks(linkRows || [])
-              } catch { /* non-fatal */ }
+              } catch (linkErr: any) {
+                if (isRecoveryDenied(linkErr)) recoveryStopped = true
+              }
               restoredParts.push(t('commerce.checkoutId'))
             }
-          } catch {
+          } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled) restoreFailures.push(t('commerce.checkoutId'))
           }
         }
-        if (savedState.quoteNo) {
+        if (!recoveryStopped && savedState.quoteNo) {
           try {
             const restoredQuote = await quoteApi.get(savedState.quoteNo, { headers })
             if (!cancelled) {
               setQuote(restoredQuote)
               restoredParts.push(t('commerce.quoteSection'))
             }
-          } catch {
+          } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled) {
               setQuote(null)
               restoreFailures.push(t('commerce.quoteSection'))
             }
           }
         }
-        if (restoredOrderNo) {
+        if (!recoveryStopped && restoredOrderNo) {
           setSavedOrderNo(restoredOrderNo)
           try {
             const restoredOrder = await commerceOrderApi.get(restoredOrderNo, { headers })
+            const acceptedOrder = normalizeOrderRecord(restoredOrder, restoredOrderNo, savedState.quoteNo)
+            if (!acceptedOrder) throw new Error('ORDER_REFERENCE_MISMATCH')
             if (!cancelled) {
-              setOrder(restoredOrder)
+              setOrder(acceptedOrder)
               restoredParts.push(t('commerce.orderReadback'))
             }
-          } catch {
+          } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled) restoreFailures.push(t('commerce.orderReadback'))
           }
         }
         // Restore payment intent by saved intentNo first, then by original order/quote reference.
-        if (!cancelled) {
+        if (!recoveryStopped && !cancelled) {
           try {
             let restoredIntent: any = null
             if (savedState.intentNo) {
               try {
                 restoredIntent = await paymentIntentApi.get(savedState.intentNo)
-              } catch {
+              } catch (err: any) {
+                if (isRecoveryDenied(err)) throw err
                 restoredIntent = null
               }
+            }
+            if (restoredIntent && (
+              (restoredOrderNo && trimText(restoredIntent.orderNo) && trimText(restoredIntent.orderNo) !== restoredOrderNo)
+              || (!restoredOrderNo && savedState.quoteNo && trimText(restoredIntent.quoteNo) && trimText(restoredIntent.quoteNo) !== savedState.quoteNo)
+            )) {
+              restoredIntent = null
             }
             if (!restoredIntent && (restoredOrderNo || savedState.quoteNo)) {
               const intents = await paymentIntentApi.list({
                 orderNo: restoredOrderNo || undefined,
-                quoteNo: savedState.quoteNo || undefined,
+                quoteNo: restoredOrderNo ? undefined : (savedState.quoteNo || undefined),
               })
-              restoredIntent = (intents || []).find((item: any) => item.status !== 'CLOSED') || (intents || [])[0] || null
+              restoredIntent = (intents || []).find((item: any) => {
+                if (String(item.status) === 'CLOSED') return false
+                if (restoredOrderNo && trimText(item.orderNo) && trimText(item.orderNo) !== restoredOrderNo) return false
+                if (!restoredOrderNo && savedState.quoteNo && trimText(item.quoteNo)
+                    && trimText(item.quoteNo) !== savedState.quoteNo) return false
+                return true
+              }) || null
             }
             if (restoredIntent && !cancelled) {
               setIntent(restoredIntent)
-              setIntentKey(savedState.intentKey || null)
+              const pendingIntent = readSalesRecord<PendingIntentRecord>(intentPendingKey, owner)
+              setIntentKey(savedState.intentKey || pendingIntent?.key || null)
               restoredParts.push(t('commerce.paymentSection'))
               if (!savedState.orderNo && restoredIntent.orderNo) {
                 try {
                   const relatedOrder = await commerceOrderApi.get(restoredIntent.orderNo, { headers })
-                  if (!cancelled) {
-                    setOrder(relatedOrder)
-                    setSavedOrderNo(restoredIntent.orderNo)
+                  const acceptedRelated = normalizeOrderRecord(relatedOrder, restoredIntent.orderNo, restoredIntent.quoteNo)
+                  if (!cancelled && acceptedRelated) {
+                    setOrder(acceptedRelated)
+                    setSavedOrderNo(trimText(restoredIntent.orderNo))
                     restoredParts.push(t('commerce.orderReadback'))
                   }
-                } catch { /* optional deep-link hydration */ }
+                } catch (relatedErr: any) {
+                  if (isRecoveryDenied(relatedErr)) recoveryStopped = true
+                }
               }
               if (!savedState.quoteNo && restoredIntent.quoteNo) {
                 try {
@@ -745,10 +910,13 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                     setQuote(relatedQuote)
                     restoredParts.push(t('commerce.quoteSection'))
                   }
-                } catch { /* optional deep-link hydration */ }
+                } catch (relatedErr: any) {
+                  if (isRecoveryDenied(relatedErr)) recoveryStopped = true
+                }
               }
             }
-          } catch {
+          } catch (err: any) {
+            if (isRecoveryDenied(err)) recoveryStopped = true
             if (!cancelled) restoreFailures.push(t('commerce.paymentSection'))
           }
         }
@@ -779,40 +947,52 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
 
   useEffect(() => {
     if (!workspaceKey || (!selection.customerId && !selection.storeId)) return
-    localStorage.setItem(selectionKey, JSON.stringify(selection))
-  }, [workspaceKey, selectionKey, selection])
+    writeSalesRecord(selectionKey, selection, principal)
+  }, [workspaceKey, selectionKey, selection, principal])
 
   useEffect(() => {
     if (!workspaceKey || !hydratedRef.current) return
-    localStorage.setItem(linesKey, JSON.stringify(lineSelection))
-  }, [workspaceKey, linesKey, lineSelection])
+    writeSalesRecord(linesKey, lineSelection, principal)
+  }, [workspaceKey, linesKey, lineSelection, principal])
 
   useEffect(() => {
     if (!workspaceKey || !hydratedRef.current) return
-    localStorage.setItem(stateKey, JSON.stringify({
+    writeSalesRecord(shippingKey, shippingAddress, principal)
+  }, [workspaceKey, shippingKey, shippingAddress, principal])
+
+  useEffect(() => {
+    if (!workspaceKey || !hydratedRef.current) return
+    writeSalesRecord(stateKey, {
       masterId: master?.id || null,
       checkoutId: checkout?.id || null,
       quoteNo: quote?.quoteNo || null,
       orderNo: order?.orderNo || savedOrderNo || null,
       intentNo: intent?.intentNo || null,
       intentKey: intentKey || null,
-    }))
-  }, [workspaceKey, stateKey, master, checkout, quote, order, savedOrderNo, intent, intentKey])
+    }, principal)
+  }, [workspaceKey, stateKey, master, checkout, quote, order, savedOrderNo, intent, intentKey, principal])
 
   const lookupOrder = useCallback(async (orderNo: string, headers?: Record<string, string>) => {
-    if (!orderNo) return
+    const expectedNo = trimText(orderNo)
+    if (!expectedNo) return
     setOrderLoading(true)
     setOrderLookupError(null)
     try {
-      const found = await commerceOrderApi.get(orderNo, { headers: headers || currentHeaders })
-      setOrder(found)
-      setSavedOrderNo(found.orderNo || orderNo)
-      localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, found.orderNo || orderNo)
+      const found = await commerceOrderApi.get(expectedNo, { headers: headers || currentHeaders })
+      const accepted = normalizeOrderRecord(found, expectedNo)
+      if (!accepted) throw new Error('ORDER_REFERENCE_MISMATCH')
+      setOrder(accepted)
+      setSavedOrderNo(accepted.orderNo)
+      writeSalesRecord(lastOrderKey, { orderNo: accepted.orderNo }, currentPrincipal())
       try {
-        const intents = await paymentIntentApi.list({ orderNo: found.orderNo || orderNo })
-        const latest = (intents || []).find((item: any) => String(item.status) !== 'CLOSED') || (intents || [])[0] || null
+        const intents = await paymentIntentApi.list({ orderNo: accepted.orderNo })
+        const latest = (intents || []).find((item: any) =>
+          String(item.status) !== 'CLOSED'
+          && (!trimText(item.orderNo) || trimText(item.orderNo) === accepted.orderNo)
+        ) || null
         setIntent(latest)
-        setIntentKey(latest?.intentNo || null)
+        const pendingIntent = readSalesRecord<PendingIntentRecord>(intentPendingKey, currentPrincipal())
+        setIntentKey(latest ? (pendingIntent?.key || null) : null)
       } catch { /* payment intent readback is optional */ }
     } catch (err: any) {
       if (!isStaleError(err)) {
@@ -821,7 +1001,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     } finally {
       setOrderLoading(false)
     }
-  }, [t, currentHeaders, workspaceKey])
+  }, [t, currentHeaders, lastOrderKey, intentPendingKey])
 
   const handleChannelChange = (channel: string) => {
     const localStore = (reference?.stores || []).find((s: any) => s.channel === channel) || null
@@ -872,10 +1052,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setCreatedPendingNo(null)
     setBasketExpanded(false)
     setQuoteExpanded(false)
-    localStorage.removeItem(stateKey)
-    localStorage.removeItem(linesKey)
-    localStorage.removeItem(splitKey)
-    localStorage.removeItem(`ce:sales:last-order:${workspaceKey}`)
+    const owner = currentPrincipal()
+    removeSalesRecord(stateKey, owner)
+    removeSalesRecord(linesKey, owner)
+    removeSalesRecord(splitKey, owner)
+    removeSalesRecord(lastOrderKey, owner)
+    removeSalesRecord(intentPendingKey, owner)
   }
 
   const handleNewOrder = () => {
@@ -931,8 +1113,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setIntent(null)
       setIntentKey(null)
       setIntentError(null)
-      localStorage.removeItem(stateKey)
-      localStorage.removeItem(splitKey)
+      const owner = currentPrincipal()
+      removeSalesRecord(stateKey, owner)
+      removeSalesRecord(splitKey, owner)
+      removeSalesRecord(intentPendingKey, owner)
       setBasketNotice(t('commerce.basketCreated'))
     } catch (err: any) {
       if (!isStaleError(err)) setBasketError(apiErrorMessage(err, t, 'commerce.basketFailed'))
@@ -1035,8 +1219,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setBasketBusy(true)
     setBasketError(null)
     setBasketNotice(null)
+    const owner = currentPrincipal()
     try {
-      const stored = pending || parsePendingSplit(localStorage.getItem(splitKey))
+      const stored = pending || parsePendingSplit(readSalesRecord<Record<string, any>>(splitKey, owner))
       const reusable = stored && String(stored.masterId) === String(master.id) ? stored : null
       const payloadLines = reusable ? reusable.lines : lines
       const contentHash = JSON.stringify(payloadLines)
@@ -1049,12 +1234,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           lines: payloadLines,
           hash: contentHash,
         }
-        localStorage.setItem(splitKey, JSON.stringify(pendingRecord))
+        writeSalesRecord(splitKey, pendingRecord, owner)
       }
       const createdCheckout = await cartApi.splitCheckout(master.id, payloadLines, currentHeaders, key)
       await refreshBasket(master.id, currentHeaders, { syncDrafts: true })
       await refreshCheckout(createdCheckout.id, currentHeaders)
-      localStorage.removeItem(splitKey)
+      removeSalesRecord(splitKey, owner)
       setCheckout(createdCheckout)
       setQuote(null)
       setQuoteStale(false)
@@ -1072,7 +1257,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
 
   const handleSplitCheckout = async () => {
     if (!master || !canHandleOrder) return
-    const pending = parsePendingSplit(localStorage.getItem(splitKey))
+    const pending = parsePendingSplit(readSalesRecord<Record<string, any>>(splitKey, currentPrincipal()))
     if (pending && String(pending.masterId) === String(master.id)) {
       await performSplitCheckout([], pending)
       return
@@ -1141,6 +1326,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     if (!quote?.quoteNo) return
     try {
       const refreshed = await quoteApi.get(quote.quoteNo, { headers: currentHeaders })
+      const refreshedNo = trimText(refreshed?.quoteNo)
+      if (refreshedNo && refreshedNo !== quote.quoteNo) return
       setQuote(refreshed)
     } catch { /* keep last known quote view */ }
   }
@@ -1151,35 +1338,51 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setOrderError(null)
     setOrderNotice(null)
     try {
+      const orderCartNo = trimText(quote.checkoutCartId) || trimText(checkout?.cartNo)
+      if (!orderCartNo) throw new Error('ORDER_CONTEXT_MISSING')
+      const owner = currentPrincipal()
       const keyStore = `ce:sales:order-key:${workspaceKey}:${quote.quoteNo}`
-      const idempotencyKey = localStorage.getItem(keyStore) || newKey()
-      localStorage.setItem(keyStore, idempotencyKey)
-      const orderChannel = String(quote.channel || selection.channel || 'web').toUpperCase()
+      const existingKeyRecord = readSalesRecord<{ key?: string; value?: string }>(keyStore, owner)
+      const idempotencyKey = trimText(existingKeyRecord?.key) || trimText(existingKeyRecord?.value) || newKey()
+      writeSalesRecord(keyStore, { key: idempotencyKey }, owner)
+      const orderChannel = normalizeOrderChannel(quote.channel || selection.channel || 'web')
+
+      // Platform #39 checkout contract: only cartId, shippingAddress (allowed address fields)
+      // and optional draft/posId/invoice/corporateFields are accepted by the strict binder.
+      const shippingPayload: Record<string, string> = {}
+      const shippingName = trimText(shippingAddress.name)
+        || trimText(selectedIdentity?.displayName)
+        || trimText(selectedIdentity?.customerId)
+      if (shippingName) shippingPayload.name = shippingName
+      const shippingPhone = trimText(shippingAddress.phone)
+      if (shippingPhone) shippingPayload.phone = shippingPhone
+      const shippingCity = trimText(shippingAddress.city)
+      if (shippingCity) shippingPayload.city = shippingCity
+      const shippingDetail = trimText(shippingAddress.detail)
+      if (shippingDetail) shippingPayload.detail = shippingDetail
+      const boutiqueCode = trimText(selectedStore?.code) || trimText(quote.boutiqueCode) || trimText(quote.storeCode)
+      if (boutiqueCode) shippingPayload.boutiqueCode = boutiqueCode
+
       const payload = {
-        quoteId: quote.quoteNo,
-        channel: quote.channel,
-        storeCode: quote.storeCode,
-        currency: quote.currency,
-        customerId: quote.customerId,
-        cartId: quote.cartId || master?.cartNo,
-        checkoutCartId: quote.checkoutCartId || checkout?.cartNo,
-        totalAmount: quote.totalAmount,
-        items: (quote.lines || []).map((line: any) => ({
-          sku: line.sku,
-          quantity: line.quantity,
-          price: line.unitPrice,
-        })),
+        cartId: orderCartNo,
+        shippingAddress: shippingPayload,
+        draft: true,
       }
       const created = await commerceOrderApi.create(payload, idempotencyKey, {
         headers: { ...currentHeaders, 'X-Channel': orderChannel },
       })
-      const createdNo = created?.orderNumber || created?.orderNo
+      const createdNo = orderReferenceFromRecord(created)
       if (!createdNo) {
         throw new Error('ORDER_REFERENCE_MISSING')
       }
-      const normalizedCreated = { ...created, orderNo: createdNo, orderNumber: createdNo }
+      const normalizedCreated = normalizeOrderRecord(created, createdNo, quote.quoteNo)
+      if (!normalizedCreated) {
+        throw new Error('ORDER_REFERENCE_MISMATCH')
+      }
       const enriched = {
         ...normalizedCreated,
+        orderNo: createdNo,
+        orderNumber: createdNo,
         quoteNo: quote.quoteNo,
         cartId: quote.cartId || master?.cartNo,
         checkoutCartId: quote.checkoutCartId || checkout?.cartNo,
@@ -1196,7 +1399,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setIntentKey(null)
       setIntentError(null)
       setSavedOrderNo(createdNo)
-      localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, createdNo)
+      writeSalesRecord(lastOrderKey, { orderNo: createdNo }, owner)
       if (normalizedCreated.status === 'REJECTED') {
         setOrderNotice(t('commerce.orderRejected'))
       } else if (normalizedCreated.status === 'PENDING_REVIEW' || normalizedCreated.status === 'RISK_UNAVAILABLE') {
@@ -1204,27 +1407,42 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       }
       try {
         const full = await commerceOrderApi.get(createdNo, { headers: currentHeaders })
-        setOrder({ ...enriched, ...full })
-      } catch { /* readback is optional right after create */ }
+        const acceptedFull = normalizeOrderRecord(full, createdNo, quote.quoteNo)
+        if (acceptedFull) {
+          // Wrong-number or wrong-quote readback never overwrites the validated create receipt.
+          setOrder({
+            ...enriched,
+            ...acceptedFull,
+            orderNo: createdNo,
+            orderNumber: createdNo,
+            quoteNo: quote.quoteNo,
+            cartId: enriched.cartId,
+            checkoutCartId: enriched.checkoutCartId,
+          })
+        }
+      } catch { /* fall back to the validated create receipt */ }
       await handleCreateQuoteAfterOrder()
     } catch (err: any) {
       if (isStaleError(err)) return
-      if (err?.message === 'ORDER_REFERENCE_MISSING') {
+      if (['ORDER_REFERENCE_MISSING', 'ORDER_REFERENCE_MISMATCH', 'ORDER_CONTEXT_MISSING'].includes(String(err?.message))) {
         setOrderError(t('commerce.orderFailed'))
         return
       }
       const data = err?.response?.data
-      const responseOrderNo = data?.orderNumber || data?.orderNo
-      if (responseOrderNo) {
+      const responseOrderNo = orderReferenceFromRecord(data)
+      const acceptedErrorOrder = responseOrderNo
+        ? normalizeOrderRecord(data, responseOrderNo, quote.quoteNo)
+        : null
+      if (acceptedErrorOrder) {
+        const owner = currentPrincipal()
+        const acceptedNo = acceptedErrorOrder.orderNo
         setOrder({
-          ...data,
-          orderNo: responseOrderNo,
-          orderNumber: responseOrderNo,
+          ...acceptedErrorOrder,
           quoteNo: quote.quoteNo,
           cartId: quote.cartId || master?.cartNo,
           checkoutCartId: quote.checkoutCartId || checkout?.cartNo,
-          totalAmount: data.totalAmount ?? quote.totalAmount,
-          currency: data.currency ?? quote.currency,
+          totalAmount: acceptedErrorOrder.totalAmount ?? quote.totalAmount,
+          currency: acceptedErrorOrder.currency ?? quote.currency,
           items: (quote.lines || []).map((line: any) => ({
             sku: line.sku, quantity: line.quantity, unitPrice: line.unitPrice,
             lineTotal: line.lineTotal, currency: line.currency,
@@ -1232,9 +1450,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         })
         setIntent(null)
         setIntentKey(null)
-        setSavedOrderNo(responseOrderNo)
-        localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, responseOrderNo)
-        setOrderNotice(data.status === 'REJECTED' ? t('commerce.orderRejected') : t('commerce.orderRiskPending'))
+        setSavedOrderNo(acceptedNo)
+        writeSalesRecord(lastOrderKey, { orderNo: acceptedNo }, owner)
+        setOrderNotice(acceptedErrorOrder.status === 'REJECTED' ? t('commerce.orderRejected') : t('commerce.orderRiskPending'))
       } else {
         setOrderError(apiErrorMessage(err, t, 'commerce.orderFailed'))
       }
@@ -1246,38 +1464,80 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const handleCreateIntent = async () => {
     if (!canHandlePayment) return
     if ((!quote && !order) || ['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || ''))) return
+    if (order && !trimText(order.orderNo)) {
+      setIntentError(t('commerce.paymentRequiresContext'))
+      return
+    }
+    const context = paymentIntentContext(order, quote, selection.channel, transactionCurrency, paymentMethod)
+    if (!context) {
+      setIntentError(t('commerce.paymentRequiresContext'))
+      return
+    }
     setIntentLoading(true)
     setIntentError(null)
+    const owner = currentPrincipal()
+    const pendingIntent = readSalesRecord<PendingIntentRecord>(intentPendingKey, owner)
+    const stableKey = (pendingIntent && pendingIntent.signature === context.signature && trimText(pendingIntent.key))
+      || newKey()
+    // Persist the idempotency key before any network call so lost responses, query failures
+    // and refreshes keep using the same logical payment command key.
+    writeSalesRecord(intentPendingKey, {
+      key: stableKey,
+      signature: context.signature,
+      orderNo: context.orderNo || undefined,
+      quoteNo: context.quoteNo || undefined,
+      createdAt: pendingIntent?.signature === context.signature && pendingIntent.createdAt
+        ? pendingIntent.createdAt
+        : Date.now(),
+    }, owner)
+    setIntentKey(stableKey)
     try {
       // Recover an existing active intent first so refresh/expired quote cannot create a duplicate payment.
-      if (order?.orderNo || quote?.quoteNo) {
+      if (context.orderNo || context.quoteNo) {
         try {
           const existing = await paymentIntentApi.list({
-            orderNo: order?.orderNo || undefined,
-            quoteNo: quote?.quoteNo || undefined,
+            orderNo: context.orderNo || undefined,
+            quoteNo: context.quoteNo || undefined,
           })
-          const reusable = (existing || []).find((item: any) => !['CLOSED'].includes(String(item.status)))
+          const reusable = (existing || []).find((item: any) => {
+            if (String(item.status) === 'CLOSED') return false
+            if (context.orderNo && trimText(item.orderNo) && trimText(item.orderNo) !== context.orderNo) return false
+            if (context.quoteNo && trimText(item.quoteNo) && trimText(item.quoteNo) !== context.quoteNo) return false
+            return true
+          })
           if (reusable) {
             setIntent(reusable)
-            setIntentKey(intentKey || null)
             return
           }
-        } catch {
-          // fallthrough to create; backend idempotency/constraint remains authoritative
+        } catch (err: any) {
+          if (isStaleError(err)) return
+          if (isRecoveryDenied(err)) {
+            // Permission denial is not an uncertain outcome: stop without attempting a new write.
+            setIntentError(apiErrorMessage(err, t, 'commerce.intentFailed'))
+            return
+          }
+          // Network/5xx query failure is uncertain; continue with the persisted key so the
+          // create endpoint can replay the original committed intent idempotently.
         }
       }
-      const stableKey = intentKey || newKey()
-      const created = await paymentIntentApi.create({
-        quoteNo: quote?.quoteNo,
-        orderNo: order?.orderNo,
-        amount: order?.totalAmount ?? quote?.totalAmount,
-        currency: order?.currency ?? quote?.currency ?? transactionCurrency,
-        channel: quote?.channel || selection.channel,
-        paymentMethod,
+      const body: Record<string, any> = {
+        amount: context.amount,
+        currency: context.currency,
+        channel: context.channel,
+        paymentMethod: context.paymentMethod,
         policyReleaseId: order?.policyReleaseId ?? quote?.policyReleaseId,
         policyVersion: order?.policyVersion ?? quote?.policyVersion,
-      }, stableKey)
-      setIntentKey(stableKey)
+      }
+      if (context.orderNo) body.orderNo = context.orderNo
+      if (context.quoteNo) body.quoteNo = context.quoteNo
+      const created = await paymentIntentApi.create(body, stableKey)
+      if (!created || typeof created !== 'object') throw new Error('PAYMENT_INTENT_EMPTY')
+      const returnedOrderNo = trimText(created.orderNo)
+      const returnedQuoteNo = trimText(created.quoteNo)
+      if ((context.orderNo && returnedOrderNo && returnedOrderNo !== context.orderNo)
+          || (context.quoteNo && returnedQuoteNo && returnedQuoteNo !== context.quoteNo)) {
+        throw new Error('PAYMENT_INTENT_MISMATCH')
+      }
       setIntent(created)
     } catch (err: any) {
       if (!isStaleError(err)) {
@@ -1331,10 +1591,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setContinuityError(null)
     setCreatedPendingNo(null)
     try {
+      const orderNo = trimText(order?.orderNo)
+      const quoteNo = orderNo ? trimText(order?.quoteNo) : trimText(quote?.quoteNo)
       const decision = await continuityApi.evaluate({
         failureType,
-        quoteNo: quote?.quoteNo || order?.quoteNo,
-        orderNo: order?.orderNo,
+        quoteNo: quoteNo || undefined,
+        orderNo: orderNo || undefined,
       })
       setContinuityDecision(decision)
     } catch (err: any) {
@@ -1352,7 +1614,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setContinuityError(t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }))
       return
     }
-    if (!quote?.quoteNo && !order?.orderNo) {
+    const pendingOrderNo = trimText(order?.orderNo)
+    const pendingQuoteNo = pendingOrderNo ? trimText(order?.quoteNo) : trimText(quote?.quoteNo)
+    if (!pendingQuoteNo && !pendingOrderNo) {
       setContinuityError(t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required before creating a pending confirmation request.' }))
       return
     }
@@ -1366,10 +1630,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     try {
       const created = await continuityApi.create({
         failureType,
-        quoteNo: quote?.quoteNo || order?.quoteNo,
-        orderNo: order?.orderNo,
+        quoteNo: pendingQuoteNo || undefined,
+        orderNo: pendingOrderNo || undefined,
         message: continuityDecision?.message,
-      }, `pnd-${workspaceKey}-${quote?.quoteNo || order?.orderNo}-${failureType}`)
+      }, `pnd-${workspaceKey}-${pendingQuoteNo || pendingOrderNo}-${failureType}`)
       setContinuityDecision(created.decision || continuityDecision)
       setCreatedPendingNo(created.requestNo || null)
       await Promise.all([
@@ -1479,6 +1743,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const lineLinksForDisplay = links || []
   const canQuote = Boolean(master && checkout && canHandleOrder && !quoteStale)
   const canCreateIntent = Boolean(canHandlePayment && (quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
+  const orderKeyRecord = quote?.quoteNo
+    ? readSalesRecord<{ key?: string; value?: string }>(`ce:sales:order-key:${workspaceKey}:${quote.quoteNo}`, principal)
+    : null
+  const displayedOrderKey = trimText(orderKeyRecord?.key) || trimText(orderKeyRecord?.value) || '—'
   const hasOrderContext = Boolean(quote?.quoteNo || order?.orderNo)
   const decisionMatches = Boolean(continuityDecision && continuityDecision.failureType === failureType)
   const canCreatePending = Boolean(canHandleOrder && decisionMatches && continuityDecision?.requiresPendingConfirmation && hasOrderContext)
@@ -2096,7 +2364,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               <span className="text-surface-muted">{t('commerce.priceSource')}: {quote.priceSource || quote.source || '—'}{quote.priceSourceVersion ? ` · ${quote.priceSourceVersion}` : ''} {quote.roundingMode || ''}</span>
               <button
                 type="button"
-                onClick={() => quote?.quoteNo && void quoteApi.get(quote.quoteNo, { headers: currentHeaders }).then(setQuote).catch(() => undefined)}
+                onClick={() => quote?.quoteNo && void quoteApi.get(quote.quoteNo, { headers: currentHeaders }).then((refreshed) => {
+                  const refreshedNo = trimText(refreshed?.quoteNo)
+                  if (!refreshedNo || refreshedNo === quote.quoteNo) setQuote(refreshed)
+                }).catch(() => undefined)}
                 className="inline-flex items-center gap-1 underline text-surface-muted"
               ><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.requeryQuote')}</button>
             </div>
@@ -2134,6 +2405,57 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               </table>
             </div>
             {!order && (
+              <div className="rounded-md border border-surface-border bg-surface-card p-3 space-y-2" data-testid="shipping-address-form">
+                <div className="font-medium text-surface-secondary">{t('commerce.shippingAddress')}</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label htmlFor="sales-shipping-name" className="mb-1 block text-[12px] font-medium text-surface-secondary">{t('commerce.shippingName')}</label>
+                    <input
+                      id="sales-shipping-name"
+                      type="text"
+                      value={shippingAddress.name}
+                      disabled={readOnly || orderLoading}
+                      onChange={(e) => setShippingAddress((prev) => ({ ...prev, name: e.target.value }))}
+                      className="min-h-[36px] w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sales-shipping-phone" className="mb-1 block text-[12px] font-medium text-surface-secondary">{t('commerce.shippingPhone')}</label>
+                    <input
+                      id="sales-shipping-phone"
+                      type="text"
+                      value={shippingAddress.phone}
+                      disabled={readOnly || orderLoading}
+                      onChange={(e) => setShippingAddress((prev) => ({ ...prev, phone: e.target.value }))}
+                      className="min-h-[36px] w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sales-shipping-city" className="mb-1 block text-[12px] font-medium text-surface-secondary">{t('commerce.shippingCity')}</label>
+                    <input
+                      id="sales-shipping-city"
+                      type="text"
+                      value={shippingAddress.city}
+                      disabled={readOnly || orderLoading}
+                      onChange={(e) => setShippingAddress((prev) => ({ ...prev, city: e.target.value }))}
+                      className="min-h-[36px] w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sales-shipping-detail" className="mb-1 block text-[12px] font-medium text-surface-secondary">{t('commerce.shippingDetail')}</label>
+                    <input
+                      id="sales-shipping-detail"
+                      type="text"
+                      value={shippingAddress.detail}
+                      disabled={readOnly || orderLoading}
+                      onChange={(e) => setShippingAddress((prev) => ({ ...prev, detail: e.target.value }))}
+                      className="min-h-[36px] w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+            {!order && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button
                   type="button"
@@ -2146,7 +2468,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                   {orderLoading ? t('common.processing') : t('commerce.createOrder')}
                 </Button>
                 <span className="text-surface-muted">
-                  {t('commerce.idempotencyKey')}: <span className="font-mono">{quote?.quoteNo ? (localStorage.getItem(`ce:sales:order-key:${workspaceKey}:${quote.quoteNo}`) || '—') : '—'}</span>
+                  {t('commerce.idempotencyKey')}: <span className="font-mono">{displayedOrderKey}</span>
                 </span>
               </div>
             )}

@@ -38,3 +38,31 @@
   - 退出登录 → `/login`，token/roles/user/workspace/sales draft/oidc sessionStorage 全清，刷新保持登出
   - 证据：`/tmp/ce-p01-prod-login-report.json`、`/tmp/ce-p01-workspace-maison.png`（本机临时证据，脱敏摘要见 #4）
 - 限制：本机无 `nginx` 二进制与 Docker，无法直接执行 `nginx -t`/容器构建；已用 `check-proxy-config.mjs` 验证配置路由并为生产构建执行等价同源代理联调。真实 nginx 容器验证待具备 nginx/Docker 环境补跑。
+
+## 审查整改与 P0-2/P0-3 验证补充（2026-12-26 第二轮）
+
+- **账号与恢复隔离**
+  - 新增 `admin-console/src/utils/salesStorage.ts`：所有 `ce:sales:*` 状态按当前登录主体（token sub/userId）写独立作用域并保留主体标记；旧无主体键按兼容规则读取，跨主体记录不读取、不自动重放，另一主体的兼容键在覆盖前归档。
+  - 会话 401 清认证但保留草稿；同主体重新登录可用原键恢复。退出登录仍清除全部本地草稿/会话。
+  - 恢复流程在任何 401/403 后停止后续自动恢复（包括原篮读取 403 不再提交原 pending split 键/正文）。
+  - `ConsoleContext.activateWorkspace` 要求 session 同时具备 workspace、有效未过期且范围匹配的 token；缺失/范围不符清除认证并回登录页。
+  - 新增组件回归：A 未决拆篮 → 401 → B 同 Maison 不读取/不重放、A 返回仍用原键恢复；403 停止恢复；缺 token 登录/已有 token 引导均拒绝。
+
+- **P0-2 订单与支付对齐**
+  - 下单请求切换 Platform #39 严格合同：仅发送 `cartId`（checkout cartNo）、`shippingAddress`（仅允许地址字段）、`draft: true`；`X-Channel` 规范化；报价页增加收件人/电话/城市/详细地址输入并按主体保存。组件测试内置严格 #39 绑定器，旧字段/错误 cartId/缺失地址/非法渠道直接 400。
+  - 错号回读保护：创建回执、创建后回读、手工原单回查均校验 `orderNo/orderNumber`（及返回的 `quoteNo`）；错号/错报价读取不覆盖已确认订单、不关联支付；回读失败保留已校验创建回执。支付意图上下文优先订单自身报价，不把订单和另一报价拼接；新增错号回读及支付关联回归。
+  - 支付意图幂等键在查询/创建前按主体持久化；首次提交丢响应后，同页/刷新遇到列表查询 503 或网络异常继续用原键、原参数重试，只生成一个意图；列表查询 403 不发起新写入，权限恢复后可查询回原意图；已有 UNKNOWN 只走原引用查询。新增 `sales-payment-recovery.component.spec.ts` 4 个用例。
+
+- **本轮实测**
+  - `cd admin-console && npm run verify`：PASS（i18n parity 4997 keys、hygiene、proxy gate、tsc、Vitest 33、`build:prod`）。
+  - 全量 Playwright：**346 passed**（含新增支付/隔离/错号回归；`transformation-console` 两 toast 严格定位去抖，不改断言语义）。
+  - 生产构建 + 同源代理 + 本机真实四 Runtime/Admin BFF（空缓存、无 Mock）：
+    - P0-1 复验：31 个真实 API 调用全部 2xx、0 console error；失败登录无 token、真实登录/工作区切换/退出清理通过。
+    - P0-2 真实部分结账+可信报价：`CRT2B530CB9ADE848` 拆 1 留 2 → checkout `CRT1751AB606A9047` → quote `QTE-4D0FD8A7A90A4171B766`，余量 2、引用可追溯；证据 `/tmp/ce-p02-partial-prod-report.json`。
+    - P0-3 生产构建真实页面核查：Group Overview、Maison Workspace、Channel Matrix、Policy & Approval、Sales Workspace、Order & Payment、Integration & Trace 及 Trace 原引用页面，共 8 路由 × 中/英 × 1440/1366/1280/1024px，64 张截图，刷新保持标题，0 console error，0 非 2xx API，四视口无页面横向溢出；Trace 使用真实最近引用 `QTE-4D0FD8A7A90A4171B766`。证据 `/tmp/ce-p03-prod-report.json`、`/tmp/ce-p03-screenshots/`（本机临时证据，不提交二进制）。
+
+- **仍待上游/未执行**
+  - **Platform**：#39 订单入口与 quote HTTP 合同尚未合入同一候选。本机旧栈为 #32 后端，仅复验到真实部分结账/报价；真实 Retail 下单、原号回读、支付关联与续付需 Platform 提供统一可联验 SHA 后执行，当前不计通过。
+  - **Governance**：`/api/v1/workspaces` 服务端工作空间提取需进入 main，合并 #51 后真实登录才持续可用。
+  - P0-3 失败/403/503/权限拒绝和双语交互由既有及新增组件用例覆盖；生产构建真实栈本轮验证正常路径、刷新、双语与视口，未把组件结果当作实联。
+  - 独立 Java 购物篮 PR 仍受 #36 Governance 鉴权/归属接口未闭合及 Platform 迁移版本登记约束；独立合成数据 PR 需与 Admin BFF 表结构及 Governance 身份样例对齐，未混入本 UI PR。

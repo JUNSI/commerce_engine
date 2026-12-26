@@ -155,4 +155,85 @@ test.describe('P0-1 real login & workspace session delivery', () => {
     await expect(page).toHaveURL(/\/login/)
     expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBeNull()
   })
+
+  test('workspace session response without a token is rejected and never enters the console', async ({ page }) => {
+    await installMockPlatform(page)
+    await page.route(/\/admin\/api\/v1\/auth\/login$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'missing-token-login',
+          data: { success: true, token: mockJwt('admin', ['sys_admin']), userId: 'admin', roles: ['sys_admin'], expiresIn: 3600 },
+        }),
+      })
+    })
+    await page.route(/\/api\/v1\/workspaces\/[^/]+\/session$/, async (route) => {
+      const id = decodeURIComponent(route.request().url().match(/workspaces\/([^/]+)\/session/)?.[1] || 'group-richemont')
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'missing-session-token',
+          data: {
+            workspace: {
+              id, name: id.startsWith('group') ? 'Richemont Group' : 'Cartier Maison',
+              type: id.startsWith('group') ? 'group' : 'maison',
+              tenantId: id.startsWith('group') ? 'group' : 'maison-a',
+            },
+            capabilities: [],
+            brands: [],
+          },
+        }),
+      })
+    })
+
+    await page.goto('/login')
+    await page.getByLabel('Username').fill('admin')
+    await page.getByRole('textbox', { name: 'Password' }).fill('local-dev')
+    await page.getByRole('button', { name: 'Sign In' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.locator('#workspace-switcher')).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBeNull()
+    await page.reload()
+    await expect(page).toHaveURL(/\/login/)
+    expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBeNull()
+  })
+
+  test('existing token bootstrap with an incomplete workspace session clears auth and redirects to login', async ({ page }) => {
+    await installMockPlatform(page)
+    await page.route(/\/api\/v1\/workspaces\/[^/]+\/session$/, async (route) => {
+      const id = decodeURIComponent(route.request().url().match(/workspaces\/([^/]+)\/session/)?.[1] || 'maison-cartier')
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'missing-session-token-bootstrap',
+          data: {
+            workspace: {
+              id, name: 'Cartier Maison', type: id.startsWith('group') ? 'group' : 'maison',
+              tenantId: id.startsWith('group') ? 'group' : 'maison-a',
+            },
+            capabilities: [],
+            brands: [],
+          },
+        }),
+      })
+    })
+    await page.goto('/login')
+    await page.evaluate(() => {
+      localStorage.setItem('access_token', btoa(JSON.stringify({
+        sub: 'admin', roles: ['sys_admin'], iat: Date.now(), exp: Date.now() + 3600_000,
+        tenant: 'maison-a', maison: 'maison-a', workspaceId: 'maison-cartier',
+      })))
+      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
+      localStorage.setItem('user_id', 'admin')
+      localStorage.setItem('current_workspace_id', 'maison-cartier')
+    })
+    await page.goto('/commerce')
+    await expect(page).toHaveURL(/\/login/)
+    expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBeNull()
+    await expect(page.locator('#workspace-switcher')).toHaveCount(0)
+  })
 })

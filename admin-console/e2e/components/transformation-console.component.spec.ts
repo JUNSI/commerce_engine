@@ -81,7 +81,7 @@ test.describe('Access governance & privacy console coverage', () => {
     await page.getByRole('button', { name: 'Approve' }).click()
     await expect(page.getByText('Partner updated')).toBeVisible()
     await page.getByRole('button', { name: 'Offboard' }).click()
-    await expect(page.getByText('Partner updated')).toBeVisible()
+    await expect(page.getByText('Partner updated').last()).toBeVisible()
   })
 
   test('high-risk approvals page shows anomalies, allows decision and expiry sweep', async ({ page }) => {
