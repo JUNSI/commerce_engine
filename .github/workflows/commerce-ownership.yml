@@ -1,0 +1,61 @@
+name: Commerce ownership
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'apps/commerce-runtime/**'
+      - 'services/order-service/**'
+      - 'services/cart-service/**'
+      - 'platform/common-core/**'
+      - 'platform/common-persistence/**'
+      - '.github/workflows/commerce-ownership.yml'
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-ownership:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Run exact scope and pagination regressions against MySQL
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -pl apps/commerce-runtime -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            -Dtest=CommerceOwnershipReadMySqlTest,CommerceIdentityVerifierTest,VerifiedOrderSearchAccessTest,CustomerOrderReadTransportTest -Dsurefire.failIfNoSpecifiedTests=false
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse("apps/commerce-runtime/target/surefire-reports/"
+                           "TEST-com.deepcommerce.apps.commerce.ownership.CommerceOwnershipReadMySqlTest.xml").getroot()
+          if len(suite.findall("testcase")) < 9 or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
+              raise SystemExit("Missing or unsuccessful MySQL scope checks")
+          identity = ET.parse("apps/commerce-runtime/target/surefire-reports/"
+                              "TEST-com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifierTest.xml").getroot()
+          if len(identity.findall("testcase")) < 15 or any(int(identity.attrib[k]) for k in ("failures", "errors", "skipped")):
+              raise SystemExit("Missing or unsuccessful identity scope checks")
+          transport = ET.parse("apps/commerce-runtime/target/surefire-reports/"
+                               "TEST-com.deepcommerce.apps.commerce.CustomerOrderReadTransportTest.xml").getroot()
+          if not transport.findall("testcase") or any(int(transport.attrib[k]) for k in ("failures", "errors", "skipped")):
+              raise SystemExit("Missing or unsuccessful HTTP and gRPC checks")
+          PY
