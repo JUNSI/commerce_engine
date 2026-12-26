@@ -1,6 +1,8 @@
 package com.deepcommerce.common.web.exception;
 
 import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.common.web.idempotency.IdempotencyConflictException;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -45,6 +47,21 @@ public class GlobalExceptionHandler {
         log.warn("Illegal state: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Result.error("409", e.getMessage()));
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<Result<Void>> handleKeyConflict(IdempotencyConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Result.error("409", "Idempotency-Key conflict"));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Result<Void>> handleHttpStatus(ResponseStatusException e) {
+        var status = e.getStatusCode();
+        var standard = HttpStatus.resolve(status.value());
+        return ResponseEntity.status(status).headers(e.getHeaders())
+                .body(Result.error(Integer.toString(status.value()),
+                        standard == null ? "Request failed" : standard.getReasonPhrase()));
     }
 
     @ExceptionHandler(Exception.class)
